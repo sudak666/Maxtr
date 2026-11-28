@@ -79,7 +79,6 @@
     <string name="recurring_add">Add recurring payment</string><string name="recurring_delete_title">Delete recurring payment</string>
     <string name="recurring_delete_body">Delete this recurring payment?</string>
     <string name="frequency_daily">Daily</string><string name="frequency_weekly">Weekly</string><string name="frequency_monthly">Monthly</string><string name="frequency_label">Frequency</string>
-    <string name="recurring_summary">%1$s · %2$s · %3$s · %4$s</string><string name="recurring_summary_inactive">%1$s · %2$s · %3$s · %4$s · paused</string>
     <string name="recurring_next_date">Next date</string><string name="recurring_active">Active</string>
     <string name="tools_title">Currencies</string><string name="period_month">This month</string><string name="period_previous">Previous month</string><string name="period_three_months">3 months</string><string name="period_all">All time</string>
     <string name="analytics_title">Expense and income analytics</string><string name="analytics_income_label">Income</string><string name="analytics_expense_label">Expenses</string><string name="analytics_average_uah">Monthly average: %1$s\u00A0₴</string><string name="analytics_maximum_uah">Highest: %1$s\u00A0₴</string>
@@ -533,7 +532,6 @@
     <string name="month_summary_empty">No transactions this month.</string>
     <string name="month_summary_saved">Left over +%1$s</string>
     <string name="month_summary_overspent">Spent more than earned: −%1$s</string>
-    
     <string name="month_summary_top">Top categories</string>
     <string name="month_summary_vs_previous">%1$s vs previous</string>
     <string name="month_summary_notification_body">Spent %1$s · earned %2$s. Tap to see more.</string>
@@ -563,9 +561,7 @@
     <string name="notifications_weekly_title">Family week</string>
     <string name="notifications_weekly_subtitle">Sunday, 19:00: who spent what this week in a shared profile, and who owes whom to make it even</string>
     <string name="categories_empty">No categories here yet. Add the first one below.</string>
-    
     <string name="story_biggest">Biggest purchase</string>
-    
     <string name="finance_search_what_all">operations</string><string name="finance_search_what_merchant">“Silpo”</string><string name="finance_search_what_month">“cafe october”</string>
     <string name="finance_search_what_amount">“over 500”</string>
     <string name="settings_version">Rytm %1$s (%2$d)</string>
@@ -843,4 +839,6 @@
     <string name="premium_plan_monthly">Monthly plan</string>
     <string name="budgets_left">%1$s\u00A0₴ left</string>
     <string name="budgets_over">%1$s\u00A0₴ over</string>
+    <string name="recurring_meta">%1$s\u00A0· %2$s</string>
+    <string name="recurring_paused_badge">Paused</string>
 </resources>
