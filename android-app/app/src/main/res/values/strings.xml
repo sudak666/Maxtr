@@ -85,7 +85,6 @@
     <string name="recurring_add">Додати регулярний платіж</string><string name="recurring_delete_title">Видалити регулярний платіж</string>
     <string name="recurring_delete_body">Видалити цей регулярний платіж?</string>
     <string name="frequency_daily">Щодня</string><string name="frequency_weekly">Щотижня</string><string name="frequency_monthly">Щомісяця</string><string name="frequency_label">Частота</string>
-    <string name="recurring_summary">%1$s · %2$s · %3$s · %4$s</string><string name="recurring_summary_inactive">%1$s · %2$s · %3$s · %4$s · на паузі</string>
     <string name="recurring_next_date">Наступного разу</string><string name="recurring_active">Активна</string>
     <string name="tools_title">Валюти</string><string name="period_month">Цей місяць</string><string name="period_previous">Минулий місяць</string><string name="period_three_months">3 місяці</string><string name="period_all">Весь час</string>
     <string name="analytics_title">Аналітика витрат і доходів</string><string name="analytics_income_label">Дохід</string><string name="analytics_expense_label">Витрати</string><string name="analytics_average_uah">Середнє за місяць: %1$s\u00A0₴</string><string name="analytics_maximum_uah">Найбільше: %1$s\u00A0₴</string>
@@ -543,7 +542,6 @@
     <string name="month_summary_empty">За цей місяць операцій немає.</string>
     <string name="month_summary_saved">Залишилось +%1$s</string>
     <string name="month_summary_overspent">Витрачено більше, ніж заробили: −%1$s</string>
-    
     <string name="month_summary_top">Найбільші категорії</string>
     <string name="month_summary_vs_previous">%1$s до попереднього</string>
     <string name="month_summary_notification_body">Витрати %1$s · дохід %2$s. Торкнись, щоб подивитись.</string>
@@ -573,9 +571,7 @@
     <string name="notifications_weekly_title">Тиждень родини</string>
     <string name="notifications_weekly_subtitle">Неділя, 19:00: хто скільки витратив за тиждень у спільному профілі й хто кому винен, щоб порівну</string>
     <string name="categories_empty">Тут поки немає категорій. Додай першу нижче.</string>
-    
     <string name="story_biggest">Найбільша покупка</string>
-    
     <string name="finance_search_what_all">операції</string><string name="finance_search_what_merchant">«Сільпо»</string><string name="finance_search_what_month">«кафе жовтень»</string>
     <string name="finance_search_what_amount">«більше 500»</string>
     <string name="settings_version">Rytm %1$s (%2$d)</string>
@@ -857,4 +853,6 @@
     <string name="premium_plan_monthly">Місячний план</string>
     <string name="budgets_left">залишилось %1$s\u00A0₴</string>
     <string name="budgets_over">понад ліміт на %1$s\u00A0₴</string>
+    <string name="recurring_meta">%1$s\u00A0· %2$s</string>
+    <string name="recurring_paused_badge">Пауза</string>
 </resources>

@@ -1,4 +1,9 @@
 package ua.rytm.app.ui.screens.finance
+import ua.rytm.app.ui.theme.tabularNums
+import ua.rytm.app.ui.theme.RytmSemantic
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
 import ua.rytm.app.ui.theme.RytmSpacing
 import ua.rytm.app.ui.components.RytmModalBottomSheet
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -236,10 +241,22 @@ private fun RecurringRow(
     val expenseLabel = stringResource(R.string.tx_expense)
     val frequencyOptions = listOf("daily" to stringResource(R.string.frequency_daily), "weekly" to stringResource(R.string.frequency_weekly), "monthly" to stringResource(R.string.frequency_monthly))
     val freqLabel = frequencyOptions.firstOrNull { it.first == r.frequency }?.second ?: stringResource(R.string.frequency_monthly)
-    val summary = stringResource(if (r.active) R.string.recurring_summary else R.string.recurring_summary_inactive, localizedDomainText(r.category),
-        formatMoney(r.amount) + " " + currencySymbol(wallets.firstOrNull { it.id == r.walletId }?.currency ?: "UAH"),
-        freqLabel,
-        runCatching { java.time.LocalDate.parse(r.nextDate).format(ua.rytm.app.ui.components.NumericDateFormatter) }.getOrDefault(r.nextDate))
+    // Outside review 2026-11-28: the card's title was «Дохід» / «Витрата» —
+    // the icon and the amount's colour already say that — while the name sat
+    // in a grey run-on line that wrapped before a «·». Now the name is the
+    // title, the amount sits on the right in its colour (monobank's layout),
+    // and the line under the name is only how often and when.
+    val label = CashForecast.eventLabel(r)
+    val title = if (label.startsWith(r.category)) localizedDomainText(r.category) + label.removePrefix(r.category) else label
+    // «30.11» this year, «09.01.27» otherwise: with the «Пауза» badge beside it
+    // the full «30.11.2026» was cut to «30.11…» (seen on the emulator).
+    val nextDate = runCatching {
+        val d = java.time.LocalDate.parse(r.nextDate)
+        d.format(java.time.format.DateTimeFormatter.ofPattern(if (d.year == java.time.LocalDate.now().year) "dd.MM" else "dd.MM.yy"))
+    }.getOrDefault(r.nextDate)
+    val meta = stringResource(R.string.recurring_meta, freqLabel, nextDate)
+    val currency = currencySymbol(wallets.firstOrNull { it.id == r.walletId }?.currency ?: "UAH")
+    val cardAmount = ua.rytm.app.ui.maskedAmount((if (r.type == TxType.INCOME) "+" else "\u2212") + formatMoney(r.amount) + "\u00A0" + currency)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -248,10 +265,37 @@ private fun RecurringRow(
     ) {
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
         Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.action_edit), role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleEdit), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
-            CategoryIconBadge(r.category, iconOverride = iconOverride, size = 32.dp)
-            Column(Modifier.weight(1f)) {
-                Text(if (r.type == TxType.INCOME) incomeLabel else expenseLabel, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // A paused payment is dimmed and badged, so what runs and what waits
+            // reads at a glance («на паузі» at the end of a grey line did not).
+            val dim = if (r.active) 1f else 0.55f
+            Row(
+                Modifier.weight(1f).graphicsLayer { alpha = dim },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
+            ) {
+                CategoryIconBadge(r.category, iconOverride = iconOverride, size = 32.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (!r.active) Text(
+                            stringResource(R.string.recurring_paused_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), androidx.compose.foundation.shape.RoundedCornerShape(RytmRadii.Pill))
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                Text(
+                    cardAmount,
+                    style = MaterialTheme.typography.bodyMedium.tabularNums(),
+                    fontWeight = FontWeight.Bold,
+                    color = if (r.type == TxType.INCOME) RytmSemantic.income else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
             }
             Icon(if (expanded) RytmIcons.ExpandLess else RytmIcons.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
