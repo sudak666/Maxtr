@@ -16,7 +16,7 @@ class ProfileAvatarAccessibilityTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun allAvatarVariantsExposeTheActionLabel() {
-        val photo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a97sAAAAASUVORK5CYII="
+        val photo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIm7UaAALlAZx9l7JOAAAAAElFTkSuQmCC"
         val cases = listOf(
             Triple(ProfileAppearance(), "", "Empty profile"),
             Triple(ProfileAppearance(), "Max", "Initial profile"),
