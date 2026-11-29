@@ -63,6 +63,9 @@ jobs:
       - name: Run transaction validation tests
         run: node tests/tx-validation.mjs
 
+      - name: Test recurring transaction writes
+        run: node tests/recurring.mjs
+
       - name: Run smart-insights tests
         run: node tests/smart-insights.mjs
 

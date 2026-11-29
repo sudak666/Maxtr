@@ -2,6 +2,7 @@ package ua.rytm.app.data
 
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 /**
  * The occurrence after [date]. Monthly entries keep their day of month
@@ -26,8 +27,19 @@ internal fun nextRecurringDate(date: LocalDate, frequency: String, anchorDay: In
  * unaffected: it runs from a stored date, not through here.
  */
 internal fun firstDueFrom(date: LocalDate, frequency: String, anchorDay: Int?, today: LocalDate): LocalDate {
-    var d = date
-    var guard = 0
-    while (d.isBefore(today) && guard < 1000) { d = nextRecurringDate(d, frequency, anchorDay); guard++ }
-    return d
+    if (!date.isBefore(today)) return date
+    return when (frequency) {
+        "daily" -> today
+        "weekly" -> {
+            val days = ChronoUnit.DAYS.between(date, today)
+            today.plusDays((7 - days % 7) % 7)
+        }
+        else -> {
+            val month = YearMonth.from(today)
+            val anchor = anchorDay?.takeIf { it in 1..31 } ?: date.dayOfMonth
+            if (YearMonth.from(date) == month) return nextRecurringDate(date, frequency, anchor)
+            val due = month.atDay(minOf(anchor, month.lengthOfMonth()))
+            if (due.isBefore(today)) nextRecurringDate(due, frequency, anchor) else due
+        }
+    }
 }

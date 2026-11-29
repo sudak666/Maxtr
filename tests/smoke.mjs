@@ -1,6 +1,4 @@
-// Minimal smoke test for Rytm (see /home/user/Maxtr/.claude/skills/verify
-// for the full recipe this follows). No build step / test runner in this
-// repo by design (see CLAUDE.md) — this is a plain node script, run with:
+// Minimal browser smoke test for the Rytm PWA. The standalone script runs with:
 //
 //   node tests/smoke.mjs
 //
@@ -9,8 +7,7 @@
 // stubs, and sign-in is simulated by firing the stubbed onAuthStateChanged
 // callback directly.
 //
-// playwright is a global install (not a project dependency — there's no
-// root package.json, see CLAUDE.md), so it can't be resolved by a bare
+// CI installs Playwright globally, so it can't be resolved by a bare
 // specifier from this file's own location (Node's ESM resolver doesn't
 // consult NODE_PATH the way CJS require() does, and createRequire().resolve()
 // only walks up from this file's directory, which never finds a global

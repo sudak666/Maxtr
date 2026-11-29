@@ -15,6 +15,10 @@
 // (checkJs:false project-wide) until opted in the same way, one at a time.
 
 export const TX_AMOUNT_MAX = 1000000000;
+/** @param {unknown} amount @returns {amount is number} */
+export function isValidRecurringAmount(amount){
+  return typeof amount==='number' && amount>0 && amount<TX_AMOUNT_MAX;
+}
 export const TX_COMMENT_MAX = 500;
 export const TX_DATE_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 

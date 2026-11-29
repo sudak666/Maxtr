@@ -25,6 +25,17 @@ class RecurringScheduleTest {
     }
 
     // A start date in the past jumps forward instead of adding every missed month.
+    @Test fun veryOldStartKeepsTheScheduleWithoutBackfilling() {
+        val today = LocalDate.parse("2026-11-29")
+        for (days in listOf(999L, 1000L, 1001L, 10_000L)) {
+            assertEquals(today, firstDueFrom(today.minusDays(days), "daily", null, today))
+        }
+        assertEquals(today.plusDays(5), firstDueFrom(today.minusWeeks(1200).minusDays(2), "weekly", null, today))
+        assertEquals(LocalDate.parse("2028-02-29"), firstDueFrom(LocalDate.parse("1900-01-31"), "monthly", 31, LocalDate.parse("2028-02-28")))
+        assertEquals(LocalDate.parse("2028-03-31"), firstDueFrom(LocalDate.parse("1900-01-31"), "monthly", 31, LocalDate.parse("2028-03-01")))
+        assertEquals(LocalDate.parse("2028-02-29"), firstDueFrom(LocalDate.parse("2028-01-30"), "monthly", 31, LocalDate.parse("2028-01-31")))
+    }
+
     @Test fun pastStartMovesToFirstDueFromToday() {
         val today = LocalDate.parse("2026-11-02")
         assertEquals("2026-11-03", firstDueFrom(LocalDate.parse("2026-07-03"), "monthly", 3, today).toString())

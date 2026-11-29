@@ -89,7 +89,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -248,7 +247,7 @@ fun SettingsScreen(authViewModel: AuthViewModel = viewModel()) {
     var monobankSheetOpen by rememberSaveable { mutableStateOf(false) }
     var paywallOpen by rememberSaveable { mutableStateOf(false) }
     if (paywallOpen) PremiumDialog(onDismiss = { paywallOpen = false })
-    val premiumStatus = app.premiumRepository.status.collectAsState().value
+    val premiumStatus = app.premiumRepository.status.collectAsStateWithLifecycle().value
     val csvImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) settingsViewModel.readImport(uri)
     }

@@ -81,7 +81,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.produceState
@@ -199,7 +199,7 @@ fun RytmNavHost() {
         ua.rytm.app.ui.screens.LocalProfileOverlay provides profileOverlay,
     ) {
     // Width adaptivity. The app previously reacted to screen HEIGHT
-    // (`screenHeightDp < 480`) and font scale, but never to width: on a
+    // (below 480 dp) and font scale, but never to width: on a
     // tablet the hero card stretched to ~768dp with its number in the far
     // left corner, transaction rows put the icon and the amount 700dp apart,
     // and the floating nav capsule spread five tabs across the whole screen.
@@ -370,7 +370,7 @@ private fun RytmNavigationRail(navController: androidx.navigation.NavHostControl
     // A phone in landscape is ~410dp tall: "+" plus four icon+label items
     // overflowed and clipped "Налаштування" (P5 #3). There only the selected
     // item keeps its label and the badges shrink, as in the bottom capsule.
-    val compactHeight = LocalConfiguration.current.screenHeightDp < 480
+    val compactHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
     NavigationRail(
         containerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier.safeDrawingPadding(),
@@ -433,7 +433,7 @@ private fun RytmBottomBar(navController: androidx.navigation.NavHostController, 
     // Full pill (owner, 2026-11-18: "як у моно, більше схоже на кружечок"):
     // the ends are half-circles matching the round "+" beside it.
     val shape = RoundedCornerShape(percent = 50)
-    val compactHeight = LocalConfiguration.current.screenHeightDp < 480
+    val compactHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
     // At ~2x font a label no longer fits a quarter of the capsule; there every
     // tab is icon-only and TalkBack still gets the name.
     val hugeFont = LocalDensity.current.fontScale > 1.5f

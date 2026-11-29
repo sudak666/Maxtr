@@ -39,6 +39,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -114,7 +116,7 @@ fun ProfileAppearanceCard(
     val invalidImage = stringResource(R.string.profile_invalid_image)
     val avatarUpdated = stringResource(R.string.profile_avatar_updated)
     val nicknameSaved = stringResource(R.string.profile_nickname_saved)
-    val avatarDescription = stringResource(R.string.profile_avatar)
+    val avatarDescription = stringResource(R.string.profile_edit_avatar)
     val presetDescription = stringResource(R.string.profile_avatar_preset)
 
     LaunchedEffect(uid, dataOwnerUid, profileId) {
@@ -253,13 +255,13 @@ internal fun ProfileAvatar(appearance: ProfileAppearance, fallback: String, desc
     }
     val bitmap = remember(bytes) { bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     Box(
-        modifier = modifier.size(size).clip(CircleShape).background(
+        modifier = modifier.semantics { contentDescription = description }.size(size).clip(CircleShape).background(
             builtin?.let { Brush.linearGradient(it.colors) } ?: Brush.linearGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surfaceVariant)),
         ).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         when {
-            bitmap != null -> Image(bitmap, contentDescription = description, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            bitmap != null -> Image(bitmap, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             builtin != null -> Icon(builtin.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.44f))
             else -> fallback.trim().firstOrNull()?.uppercase()?.let { Text(it, fontWeight = FontWeight.ExtraBold, color = ua.rytm.app.ui.theme.RytmSemantic.link) }
                 // No photo and no name: a person, not «?», which read as "help".

@@ -14,7 +14,6 @@
     <string name="notification_channel_name">Нагадування Rytm</string>
     <string name="action_skip">Пропустити</string>
     <string name="action_done">Готово</string>
-    <string name="action_apply">Застосувати</string>
     <string name="action_add">Додати</string>
     <string name="tags_title">Мітки</string>
     <string name="tags_body">Довільні мітки на операції, окремо від категорій — на одну операцію можна повісити кілька. Щоб видалити, змахни вліво.</string>
@@ -72,7 +71,8 @@
     <string name="profile_edit_nickname">Редагувати нікнейм</string>
     <string name="profile_choose_avatar">Обери аватар</string>
     <string name="profile_upload_photo">Завантажити фото</string>
-    <string name="profile_avatar">Аватар</string>
+    <string name="profile_open">Відкрити профіль</string>
+    <string name="profile_edit_avatar">Змінити аватар</string>
     <string name="profile_avatar_preset">Варіант аватара</string>
     <string name="goals_title">Цілі</string><string name="goals_description">Відстежуй накопичення на важливі покупки</string><string name="goals_empty">Немає цілей</string><string name="goals_add">Додати ціль</string>
     <string name="goals_delete_title">Видалити ціль</string><string name="goals_delete_body">Видалити цю ціль?</string>
@@ -546,7 +546,6 @@
     <string name="month_summary_vs_previous">%1$s до попереднього</string>
     <string name="month_summary_notification_body">Витрати %1$s · дохід %2$s. Торкнись, щоб подивитись.</string>
     <string name="month_summary_notification_hidden">Торкнись, щоб подивитись, куди пішли гроші.</string>
-    <string name="month_summary_tool">Підсумок місяця</string>
     <string name="finance_settle_line">Щоб порівну: %1$s → %2$s %3$s</string>
     <string name="salary_match_hint">Схоже на зарплату за минулий місяць: за змінами %1$s, різниця %2$s</string>
     <string name="salary_allocation_title">Розподілити зарплату на цілі?</string>
@@ -554,7 +553,6 @@
     <string name="salary_allocation_apply">Перевести %1$s</string>
     <string name="salary_allocation_skip">Не зараз</string>
     <string name="salary_allocated">Переведено на цілі: %1$s\u00A0₴</string>
-    <string name="receipt_scan_short">Чек</string>
     <string name="split_add">Розділити на категорії</string>
     <string name="split_add_part">Ще категорія</string>
     <string name="split_remove">Прибрати частину</string>

@@ -1,5 +1,6 @@
 package ua.rytm.app.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ua.rytm.app.ui.theme.RytmSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -209,11 +209,11 @@ private fun premiumStatusLine(status: ua.rytm.app.data.PremiumStatus): String? {
 @Composable
 fun PremiumDialog(onDismiss: () -> Unit) {
     val premium = ua.rytm.app.ui.rytmApp().premiumRepository
-    val owned by premium.isPremium.collectAsState()
-    val status by premium.status.collectAsState()
-    val offers by premium.offers.collectAsState()
-    val offersState by premium.offersState.collectAsState()
-    val purchaseError by premium.purchaseError.collectAsState()
+    val owned by premium.isPremium.collectAsStateWithLifecycle()
+    val status by premium.status.collectAsStateWithLifecycle()
+    val offers by premium.offers.collectAsStateWithLifecycle()
+    val offersState by premium.offersState.collectAsStateWithLifecycle()
+    val purchaseError by premium.purchaseError.collectAsStateWithLifecycle()
     val activity = androidx.activity.compose.LocalActivity.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(Unit) { premium.clearPurchaseError(); runCatching { premium.loadOffers() } }

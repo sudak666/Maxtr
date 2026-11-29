@@ -1,8 +1,8 @@
 package ua.rytm.app.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
 import ua.rytm.app.ui.theme.RytmSpacing
 import android.Manifest
@@ -166,8 +166,8 @@ internal fun SettingsRowScope.BankSuggestionsRow() {
     )
     if (bankEnabled) {
         val store = (bankContext.applicationContext as ua.rytm.app.RytmApplication).settingsStore
-        val autoSave by store.bankAutoSave.collectAsState(initial = false)
-        val premium by (bankContext.applicationContext as ua.rytm.app.RytmApplication).premiumRepository.isPremium.collectAsState()
+        val autoSave by store.bankAutoSave.collectAsStateWithLifecycle(initialValue = false)
+        val premium by (bankContext.applicationContext as ua.rytm.app.RytmApplication).premiumRepository.isPremium.collectAsStateWithLifecycle()
         var paywallOpen by remember { mutableStateOf(false) }
         if (paywallOpen) PremiumDialog(onDismiss = { paywallOpen = false })
         val scope = androidx.compose.runtime.rememberCoroutineScope()
