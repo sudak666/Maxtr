@@ -621,7 +621,7 @@
     <string name="cash_forecast_shifts">Shifts bring ≈ %1$s\u00A0₴ more. Add your salary as recurring income to count it.</string>
     <string name="cash_forecast_after_hint">Daily balances are after usual spending.</string>
     <string name="cash_forecast_how">How it is calculated</string>
-    <string name="budgets_limit_hint">Blank or 0 — no limit</string>
+    <string name="budgets_limit_hint">To remove the limit, clear the field or enter 0 and tap Done</string>
     <string name="cash_forecast_title">Money forecast</string>
     <string name="cash_forecast_subtitle">Left on %1$s</string>
     <string name="cash_forecast_enough">Enough until %1$s</string>

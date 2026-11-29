@@ -212,7 +212,8 @@ class DebtViewModel(
 
     fun updateEntryBalance(entry: DebtEntry, balanceText: String) {
         val cd = currentDebt ?: return
-        mutate(cd.id, dropIfBusy = false) { repository.updateEntry(cd.id, entry.copy(balance = ua.rytm.app.ui.screens.finance.parseMoneyInput(balanceText) ?: 0.0)) }
+        val balance = ua.rytm.app.ui.screens.finance.parseMoneyEdit(balanceText) ?: return
+        mutate(cd.id, dropIfBusy = false) { repository.updateEntry(cd.id, entry.copy(balance = balance)) }
     }
 
     fun updateEntryDate(entry: DebtEntry, date: String) {

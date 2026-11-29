@@ -631,7 +631,7 @@
     <string name="cash_forecast_shifts">За зміни ще ≈ %1$s\u00A0₴. Щоб їх врахувати, додай зарплату як регулярний дохід.</string>
     <string name="cash_forecast_after_hint">Залишок по днях — уже після звичних витрат.</string>
     <string name="cash_forecast_how">Як це рахується</string>
-    <string name="budgets_limit_hint">Порожньо або 0 — без ліміту</string>
+    <string name="budgets_limit_hint">Щоб прибрати ліміт, очисть поле або введи 0 і натисни «Готово»</string>
     <string name="cash_forecast_title">Прогноз грошей</string>
     <string name="cash_forecast_subtitle">Залишок на %1$s</string>
     <string name="cash_forecast_enough">Вистачить до %1$s</string>

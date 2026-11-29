@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import ua.rytm.app.ui.screens.finance.currencySymbol
 import ua.rytm.app.ui.screens.finance.formatMoney
+import ua.rytm.app.ui.screens.finance.moneyInputText
+import ua.rytm.app.ui.screens.finance.parseMoneyEdit
 import ua.rytm.app.ui.screens.finance.parseMoneyInput
 
 class MoneyFormatTest {
@@ -13,6 +15,24 @@ class MoneyFormatTest {
         assertEquals(233.10, parseMoneyInput("233,10"))
         assertEquals(1234.56, parseMoneyInput("1 234,56"))
         assertEquals(null, parseMoneyInput("12,3,4"))
+    }
+
+    @Test fun editableAmountsRoundTripWithoutGroupingOrRounding() {
+        assertEquals("1200", moneyInputText(1200.0))
+        assertEquals("1234.56", moneyInputText(1234.56))
+        assertEquals("0.125", moneyInputText(0.125))
+        assertEquals("", moneyInputText(0.0))
+        for (amount in listOf(1200.0, 1234.56, 1_200_000.0, 0.125, -1234.56)) {
+            assertEquals(amount, parseMoneyEdit(moneyInputText(amount)))
+        }
+    }
+
+    @Test fun incompleteOrOutOfRangeDraftsAreNotAmounts() {
+        for (draft in listOf("", ",", "-", "15,", "15.", "1,2,3", "1000000000")) {
+            assertEquals(null, parseMoneyEdit(draft))
+        }
+        assertEquals(15.5, parseMoneyEdit("15,5"))
+        assertEquals(0.0, parseMoneyEdit("0"))
     }
 
     @Test fun supportedCurrencySymbolsAreExact() {

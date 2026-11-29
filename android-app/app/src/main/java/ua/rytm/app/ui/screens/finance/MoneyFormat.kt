@@ -2,10 +2,12 @@ package ua.rytm.app.ui.screens.finance
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
+import java.math.BigDecimal
 import java.text.NumberFormat
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
+import ua.rytm.app.data.isStoredAmountValid
 
 // Presentation follows the active app locale. Persisted amounts and currency
 // codes stay locale-neutral; only grouping and the decimal separator change.
@@ -44,6 +46,16 @@ fun parseMoneyInput(value: String): Double? = value
     .takeIf { it.count { char -> char == '.' } <= 1 }
     ?.toDoubleOrNull()
     ?.takeIf(Double::isFinite)
+
+/** Editable values round-trip without display grouping or rounding. */
+fun moneyInputText(amount: Double): String =
+    if (!amount.isFinite() || amount == 0.0) "" else BigDecimal.valueOf(amount).stripTrailingZeros().toPlainString()
+
+fun parseMoneyEdit(value: String): Double? {
+    val text = value.trim()
+    if (text.endsWith('.') || text.endsWith(',')) return null
+    return parseMoneyInput(text)?.takeIf(::isStoredAmountValid)
+}
 
 fun currencySymbol(code: String): String = when (code) {
     "UAH" -> "₴"

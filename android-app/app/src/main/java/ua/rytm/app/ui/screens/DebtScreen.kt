@@ -547,10 +547,13 @@ private fun InfoPanel(viewModel: DebtViewModel, cd: Debt, canEdit: Boolean) {
             var name by remember(cd.id) { mutableStateOf(cd.name) }
             var note by remember(cd.id) { mutableStateOf(cd.note) }
             var currency by remember(cd.id) { mutableStateOf(cd.currency) }
-            var startAmount by remember(cd.id) { mutableStateOf(if (cd.startAmount == 0.0) "" else ua.rytm.app.ui.screens.finance.formatMoney(cd.startAmount)) }
+            var startAmount by remember(cd.id) { mutableStateOf(ua.rytm.app.ui.screens.finance.moneyInputText(cd.startAmount)) }
             var dueDate by remember(cd.id) { mutableStateOf(cd.dueDate) }
 
-            fun commit() { viewModel.updateInfo(name, note, currency, ua.rytm.app.ui.screens.finance.parseMoneyInput(startAmount) ?: 0.0, dueDate) }
+            fun commit() {
+                val amount = ua.rytm.app.ui.screens.finance.parseMoneyEdit(startAmount) ?: cd.startAmount
+                viewModel.updateInfo(name, note, currency, amount, dueDate)
+            }
 
             Column(Modifier.fillMaxWidth().padding(top = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                 OutlinedTextField(value = name, onValueChange = { name = it; commit() }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.field_name)) })
