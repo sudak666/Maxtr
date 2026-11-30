@@ -5,7 +5,7 @@
 //
 //   node tests/tx-validation.mjs
 import assert from 'node:assert/strict';
-import { TX_AMOUNT_MAX, TX_COMMENT_MAX, validateTransactionDraft } from '../js/tx-validation.js';
+import { TX_AMOUNT_MAX, TX_COMMENT_MAX, isValidRecurringAmount, validateTransactionDraft } from '../js/tx-validation.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -85,5 +85,13 @@ for (const bad of ['2026-99-99', '2026-02-30', '2026-13-01', '2026-00-10', '2025
   assert.equal(validateTransactionDraft({ ...baseDraft, date: bad }, false), 'finance_err_date_format', bad);
 }
 assert.equal(validateTransactionDraft({ ...baseDraft, date: '2028-02-29' }, false), '', 'leap day');
+
+test('only finite, positive numeric recurring amounts below the shared limit are valid', () => {
+  for (const invalid of [null, '', '10', false, 0, -10, NaN, Infinity, TX_AMOUNT_MAX]) {
+    assert.equal(isValidRecurringAmount(invalid), false);
+  }
+  assert.equal(isValidRecurringAmount(0.01), true);
+  assert.equal(isValidRecurringAmount(125.5), true);
+});
 
 console.log(`\n${passed} tx-validation test(s) passed`);

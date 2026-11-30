@@ -118,7 +118,7 @@ fun BudgetsManagerSheet(
 }
 
 @Composable
-private fun BudgetRow(category: String, limit: Double, iconOverride: String?, expanded: Boolean, onToggleEdit: () -> Unit, onLimitChange: (Double) -> Unit, subcategories: List<String>, subLimits: Map<String, Double>, spent: Double, onSubLimitChange: (String, Double) -> Unit) {
+internal fun BudgetRow(category: String, limit: Double, iconOverride: String?, expanded: Boolean, onToggleEdit: () -> Unit, onLimitChange: (Double) -> Unit, subcategories: List<String>, subLimits: Map<String, Double>, spent: Double, onSubLimitChange: (String, Double) -> Unit) {
     // What is left (or how far over) next to the spent sum, as Spendee and
     // Wallet show it (outside review 2026-11-28); the sums hide with «Приховувати суми».
     val summary = if (limit > 0) stringResource(R.string.budgets_spent_of, ua.rytm.app.ui.maskedAmount(formatMoney(spent)), ua.rytm.app.ui.maskedAmount(formatMoney(limit)))
@@ -173,10 +173,15 @@ private fun BudgetRow(category: String, limit: Double, iconOverride: String?, ex
         }
 
         if (expanded) {
-            var limitText by remember(category) { mutableStateOf(if (limit == 0.0) "" else formatMoney(limit)) }
+            var limitText by remember(category) { mutableStateOf(moneyInputText(limit)) }
+            var limitEdited by remember(category) { mutableStateOf(false) }
             OutlinedTextField(
                 value = limitText,
-                onValueChange = { limitText = it },
+                onValueChange = {
+                    limitText = it
+                    limitEdited = true
+                },
+                isError = limitText.isNotBlank() && parseMoneyEdit(limitText)?.let { it >= 0 } != true,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -184,9 +189,11 @@ private fun BudgetRow(category: String, limit: Double, iconOverride: String?, ex
                     imeAction = androidx.compose.ui.text.input.ImeAction.Done,
                 ),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
-                    val parsed = ua.rytm.app.ui.screens.finance.parseMoneyInput(limitText) ?: 0.0
-                    if (parsed != limit) onLimitChange(parsed)
-                    onToggleEdit()
+                    val parsed = if (limitText.isBlank()) 0.0 else parseMoneyEdit(limitText)
+                    if (parsed != null && parsed >= 0) {
+                        if (limitEdited && parsed != limit) onLimitChange(parsed)
+                        onToggleEdit()
+                    }
                 }),
                 label = { Text(stringResource(R.string.budgets_monthly_limit)) },
                 // The «blank or 0» rule belongs where the limit is typed, not under the list title.
@@ -199,26 +206,41 @@ private fun BudgetRow(category: String, limit: Double, iconOverride: String?, ex
                 // field's border brighter than every other field's. Removed
                 // to fall back to the shared default.
             )
-            LaunchedEffect(limitText) {
+            LaunchedEffect(limitText, limitEdited) {
+                if (!limitEdited) return@LaunchedEffect
                 delay(400)
-                val parsed = ua.rytm.app.ui.screens.finance.parseMoneyInput(limitText) ?: 0.0
-                if (parsed != limit) onLimitChange(parsed)
+                val parsed = parseMoneyEdit(limitText) ?: return@LaunchedEffect
+                if (parsed > 0 && parsed != limit) onLimitChange(parsed)
             }
             subcategories.forEach { sub ->
                 val current = subLimits[ua.rytm.app.data.subBudgetKey(category, sub)] ?: 0.0
-                var text by remember(category, sub) { mutableStateOf(if (current == 0.0) "" else formatMoney(current)) }
+                var text by remember(category, sub) { mutableStateOf(moneyInputText(current)) }
+                var edited by remember(category, sub) { mutableStateOf(false) }
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { text = it },
+                    onValueChange = {
+                        text = it
+                        edited = true
+                    },
+                    isError = text.isNotBlank() && parseMoneyEdit(text)?.let { it >= 0 } != true,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
+                        val parsed = if (text.isBlank()) 0.0 else parseMoneyEdit(text)
+                        if (edited && parsed != null && parsed >= 0 && parsed != current) onSubLimitChange(sub, parsed)
+                    }),
+                    supportingText = { Text(stringResource(R.string.budgets_limit_hint)) },
                     label = { Text(localizedDomainText(sub)) },
                 )
-                LaunchedEffect(text) {
+                LaunchedEffect(text, edited) {
+                    if (!edited) return@LaunchedEffect
                     delay(400)
-                    val parsed = ua.rytm.app.ui.screens.finance.parseMoneyInput(text) ?: 0.0
-                    if (parsed != current) onSubLimitChange(sub, parsed)
+                    val parsed = parseMoneyEdit(text) ?: return@LaunchedEffect
+                    if (parsed > 0 && parsed != current) onSubLimitChange(sub, parsed)
                 }
             }
         }

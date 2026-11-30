@@ -42,8 +42,8 @@ import ua.rytm.app.ui.theme.RytmSpacing
 @Composable
 fun StartingBalanceSheet(wallets: List<Wallet>, onSave: (Map<String, Double>) -> Unit, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val texts = remember { mutableStateMapOf<String, String>().apply { wallets.forEach { w -> put(w.id, if (w.openingBalance == 0.0) "" else formatMoney(w.openingBalance)) } } }
-    val invalid = texts.values.any { it.isNotBlank() && parseMoneyInput(it) == null }
+    val texts = remember { mutableStateMapOf<String, String>().apply { wallets.forEach { w -> put(w.id, moneyInputText(w.openingBalance)) } } }
+    val invalid = texts.values.any { it.isNotBlank() && parseMoneyEdit(it) == null }
     RytmModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
@@ -53,10 +53,10 @@ fun StartingBalanceSheet(wallets: List<Wallet>, onSave: (Map<String, Double>) ->
                     val text = texts[w.id].orEmpty()
                     OutlinedTextField(
                         value = text,
-                        onValueChange = { v -> texts[w.id] = v.filter { it.isDigit() || it == ',' || it == '.' || it == ' ' } },
+                        onValueChange = { v -> texts[w.id] = v },
                         label = { Text("${localizedDomainText(w.name)}, ${currencySymbol(w.currency)}") },
                         placeholder = { Text("0") },
-                        isError = text.isNotBlank() && parseMoneyInput(text) == null,
+                        isError = text.isNotBlank() && parseMoneyEdit(text) == null,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
@@ -69,7 +69,11 @@ fun StartingBalanceSheet(wallets: List<Wallet>, onSave: (Map<String, Double>) ->
                 }
                 Button(
                     onClick = {
-                        onSave(texts.mapNotNull { (id, t) -> parseMoneyInput(t)?.let { id to it } }.toMap())
+                        val changes = wallets.mapNotNull { wallet ->
+                            val amount = parseMoneyEdit(texts[wallet.id].orEmpty())
+                            amount?.takeIf { it != wallet.openingBalance }?.let { wallet.id to it }
+                        }.toMap()
+                        if (changes.isNotEmpty()) onSave(changes)
                         onDismiss()
                     },
                     enabled = !invalid,

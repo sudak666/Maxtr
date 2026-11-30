@@ -48,7 +48,7 @@ const EXCLUDE_MD = /\.md$/i;
 // this set) that shouldn't silently change just because someone adds an
 // unrelated file to js/.
 const MODULE_GRAPH_FILES = new Set([
-  'app.js', 'state.js', 'core.js', 'firebase-sync.js', 'color-picker.js',
+  'app.js', 'state.js', 'core.js', 'firebase-sync.js', 'recurring.js', 'color-picker.js',
   'auth.js', 'app-init.js', 'ui-widgets.js', 'calendar.js',
   'settings-managers.js', 'goals-profile.js', 'notifications.js',
   'finance.js', 'tx-validation.js', 'receipt-ocr.js', 'analytics-csv.js',

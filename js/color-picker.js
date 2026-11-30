@@ -5,6 +5,7 @@
 // AST-based free-variable analysis (eslint-scope), not manual tracing.
 import { AppState } from './state.js';
 import { nextRecurringDate } from './shift-money.js';
+import { isValidRecurringAmount } from './tx-validation.js';
 import { renderFinance } from './analytics-csv.js';
 import { switchTab } from './app-init.js';
 import { processAutoFillShifts, renderCalendar, renderFinanceChart, renderIncomeChart } from './calendar.js';
@@ -603,7 +604,7 @@ export async function fbLoadNow(){
     const loadedFields=loaded ? {shifts:fieldSnapshot(loaded.shifts), finance:fieldSnapshot(loaded.finance), debt:fieldSnapshot(loaded.debt)} : null;
     const backfilled=backfillCategories();
     saveConfigLocal();
-    const recurAdded=await processRecurring();
+    const recurAdded=fS.metadata?.fromCache ? 0 : await processRecurring();
     const autoFillAdded=processAutoFillShifts();
     syncedFields=loadedFields
       ? loadedFields
@@ -674,34 +675,57 @@ export function saveRecurringLocal(){
 
 
 async function processRecurring(){
-  if(!AppState.recurring.length) return 0;
+  const schedule=AppState.recurring;
+  if(!schedule.length || AppState.activeProfileRole==='viewer') return 0;
   const todayStr=localDateStr();
   let added=0;
   /** @type {any[]} */
   const newTx=[];
-  AppState.recurring.forEach(r=>{
-    if(r.active===false || !r.nextDate || !r.amount) return;
+  const present=new Set(AppState.transactions.map(t=>String(t.id)));
+  const dates=new Map();
+  schedule.forEach(r=>{
+    if(r.active===false || !r.nextDate || !isValidRecurringAmount(r.amount)) return;
+    const previous=r.nextDate;
+    let nextDate=previous;
     let guard=0;
-    while(r.nextDate<=todayStr && guard<24){
+    while(nextDate<=todayStr && guard<24){
       // Deterministic id (same format as Android's recurringOccurrenceId()):
       // two clients materializing one occurrence write the same doc, not a duplicate.
       const t={
-        id:`rec_${r.id}_${r.nextDate}`, createdAt:Date.now()+added, type:r.type, amount:r.amount, currency:walletCurrency(r.wallet), category:r.category||'Інше',
-        wallet:r.wallet, targetWallet:null, targetAmount:null, targetCurrency:null, date:r.nextDate,
+        id:`rec_${r.id}_${nextDate}`, createdAt:Date.now()+newTx.length, type:r.type, amount:r.amount, currency:walletCurrency(r.wallet), category:r.category||'Інше',
+        wallet:r.wallet, targetWallet:null, targetAmount:null, targetCurrency:null, date:nextDate,
         // Stored data, not UI text: the same fixed tag as Android writes, so the
         // occurrence doc (same id on every client) doesn't flip language.
         comment:(r.comment?r.comment+' · ':'')+'повторювана'
       };
-      if(!AppState.transactions.some(x=>String(x.id)===t.id)){ AppState.transactions.unshift(t); newTx.push(t); }
-      r.nextDate=nextRecurringDate(r.nextDate, r.frequency||'monthly', r.day);
-      added++; guard++;
+      if(!present.has(t.id)){
+        present.add(t.id);
+        newTx.push(t);
+      }
+      nextDate=nextRecurringDate(nextDate, r.frequency||'monthly', r.day);
+      guard++;
     }
+    if(guard) dates.set(r,{previous,nextDate,count:guard});
   });
-  if(added){
-    const tk=lsKey('tx'); if(tk) setCacheItem(tk,JSON.stringify(AppState.transactions));
-    saveRecurringLocal();
-    if(newTx.length) await createMissingTransactions(newTx);
+  if(!dates.size) return 0;
+  // Leave local dates and history intact if Firestore cannot confirm the writes.
+  const saved=await createMissingTransactions(newTx);
+  if(AppState.recurring!==schedule) return 0;
+  const currentIds=new Set(AppState.transactions.map(t=>String(t.id)));
+  for(const transaction of saved){
+    if(!currentIds.has(String(transaction.id))) AppState.transactions.push(transaction);
   }
+  for(const [recurring,due] of dates){
+    if(schedule.includes(recurring) && recurring.nextDate===due.previous){
+      recurring.nextDate=due.nextDate;
+      added+=due.count;
+    }
+  }
+  if(saved.length){
+    AppState.transactions.sort(compareTransactionsNewest);
+    const tk=lsKey('tx'); if(tk) setCacheItem(tk,JSON.stringify(AppState.transactions));
+  }
+  if(added) saveRecurringLocal();
   return added;
 }
 

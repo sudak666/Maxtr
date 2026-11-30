@@ -1,4 +1,6 @@
 package ua.rytm.app.ui.screens
+
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.selection.toggleable
 import ua.rytm.app.ui.theme.RytmSpacing
 import ua.rytm.app.ui.components.RytmModalBottomSheet
@@ -50,7 +52,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -547,10 +548,13 @@ private fun InfoPanel(viewModel: DebtViewModel, cd: Debt, canEdit: Boolean) {
             var name by remember(cd.id) { mutableStateOf(cd.name) }
             var note by remember(cd.id) { mutableStateOf(cd.note) }
             var currency by remember(cd.id) { mutableStateOf(cd.currency) }
-            var startAmount by remember(cd.id) { mutableStateOf(if (cd.startAmount == 0.0) "" else ua.rytm.app.ui.screens.finance.formatMoney(cd.startAmount)) }
+            var startAmount by remember(cd.id) { mutableStateOf(ua.rytm.app.ui.screens.finance.moneyInputText(cd.startAmount)) }
             var dueDate by remember(cd.id) { mutableStateOf(cd.dueDate) }
 
-            fun commit() { viewModel.updateInfo(name, note, currency, ua.rytm.app.ui.screens.finance.parseMoneyInput(startAmount) ?: 0.0, dueDate) }
+            fun commit() {
+                val amount = ua.rytm.app.ui.screens.finance.parseMoneyEdit(startAmount) ?: cd.startAmount
+                viewModel.updateInfo(name, note, currency, amount, dueDate)
+            }
 
             Column(Modifier.fillMaxWidth().padding(top = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                 OutlinedTextField(value = name, onValueChange = { name = it; commit() }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.field_name)) })
@@ -866,7 +870,7 @@ private fun DueReminderRow() {
     val dataUid = session.dataUid ?: return
     val app = ua.rytm.app.ui.rytmApp()
     val pushFlow = remember(accountUid) { app.settingsStore.isPushEnabled(accountUid) }
-    val pushOn by pushFlow.collectAsState(initial = true)
+    val pushOn by pushFlow.collectAsStateWithLifecycle(initialValue = true)
     val notif: ua.rytm.app.ui.screens.NotificationSettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
         key = "debt-due-$dataUid-${session.profileId}",
         factory = ua.rytm.app.ui.screens.NotificationSettingsViewModel.factory(dataUid, app.pushRepository, session.profileId),

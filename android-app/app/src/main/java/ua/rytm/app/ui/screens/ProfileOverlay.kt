@@ -1,6 +1,5 @@
 package ua.rytm.app.ui.screens
 
-import androidx.compose.runtime.collectAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -129,7 +128,7 @@ fun ProfileEntryAvatar(modifier: Modifier = Modifier) {
     ProfileAvatar(
         state.appearance,
         state.appearance.nickname.ifBlank { email },
-        stringResource(R.string.profile_avatar),
+        stringResource(R.string.profile_open),
         modifier
             .onGloballyPositioned { state.anchor = it.boundsInRoot() }
             // The flying copy replaces it while the panel is up.
@@ -186,7 +185,7 @@ fun ProfileOverlay(onOpenSettings: () -> Unit, onMessage: (String) -> Unit) {
     val profileSwitched = stringResource(R.string.settings_profile_switched)
     var openSheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     var premiumOpen by rememberSaveable { mutableStateOf(false) }
-    val premiumStatus = ua.rytm.app.ui.rytmApp().premiumRepository.status.collectAsState().value
+    val premiumStatus = ua.rytm.app.ui.rytmApp().premiumRepository.status.collectAsStateWithLifecycle().value
 
     SettingsManagerSheets(
         open = openSheet,
@@ -296,7 +295,7 @@ fun ProfileOverlay(onOpenSettings: () -> Unit, onMessage: (String) -> Unit) {
         ProfileAvatar(
             state.appearance,
             state.appearance.nickname.ifBlank { email },
-            stringResource(R.string.profile_avatar),
+            stringResource(R.string.profile_edit_avatar),
             Modifier
                 .graphicsLayer {
                     val p = state.progress.value

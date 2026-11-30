@@ -220,8 +220,10 @@ private fun ShiftTypeRow(
 
         if (expanded) {
             var nameText by remember(type.id) { mutableStateOf(type.name) }
-            var amountText by remember(type.id) { mutableStateOf(if (type.amount == 0.0) "" else ua.rytm.app.ui.screens.finance.formatMoney(type.amount)) }
-            var hoursText by remember(type.id) { mutableStateOf(if (type.hours == 0.0) "" else ua.rytm.app.ui.screens.finance.formatMoney(type.hours)) }
+            var amountText by remember(type.id) { mutableStateOf(ua.rytm.app.ui.screens.finance.moneyInputText(type.amount)) }
+            var amountTextEdited by remember(type.id) { mutableStateOf(false) }
+            var hoursText by remember(type.id) { mutableStateOf(ua.rytm.app.ui.screens.finance.moneyInputText(type.hours)) }
+            var hoursTextEdited by remember(type.id) { mutableStateOf(false) }
 
             OutlinedTextField(
                 value = nameText,
@@ -240,34 +242,42 @@ private fun ShiftTypeRow(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                 OutlinedTextField(
                     value = amountText,
-                    onValueChange = { amountText = it },
+                    onValueChange = {
+                        amountText = it
+                        amountTextEdited = true
+                    },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    isError = amountText.isNotBlank() && ua.rytm.app.ui.screens.finance.parseMoneyInput(amountText) == null,
-                    supportingText = if (amountText.isNotBlank() && ua.rytm.app.ui.screens.finance.parseMoneyInput(amountText) == null) ({ Text(stringResource(R.string.validation_invalid_amount)) }) else null,
+                    isError = amountText.isNotBlank() && ua.rytm.app.ui.screens.finance.parseMoneyEdit(amountText)?.let { it >= 0 } != true,
+                    supportingText = if (amountText.isNotBlank() && ua.rytm.app.ui.screens.finance.parseMoneyEdit(amountText)?.let { it >= 0 } != true) ({ Text(stringResource(R.string.validation_invalid_amount)) }) else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     label = { Text(stringResource(R.string.shift_pay)) },
                 )
-                androidx.compose.runtime.LaunchedEffect(amountText) {
+                androidx.compose.runtime.LaunchedEffect(amountText, amountTextEdited) {
+                    if (!amountTextEdited) return@LaunchedEffect
                     kotlinx.coroutines.delay(400)
-                    val parsed = ua.rytm.app.ui.screens.finance.parseMoneyInput(amountText) ?: 0.0
-                    if (parsed != type.amount) onAmountChange(parsed)
+                    val parsed = ua.rytm.app.ui.screens.finance.parseMoneyEdit(amountText) ?: return@LaunchedEffect
+                    if (parsed >= 0 && parsed != type.amount) onAmountChange(parsed)
                 }
 
                 OutlinedTextField(
                     value = hoursText,
-                    onValueChange = { hoursText = it },
+                    onValueChange = {
+                        hoursText = it
+                        hoursTextEdited = true
+                    },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    isError = hoursText.isNotBlank() && ua.rytm.app.ui.screens.finance.parseMoneyInput(hoursText) == null,
-                    supportingText = if (hoursText.isNotBlank() && ua.rytm.app.ui.screens.finance.parseMoneyInput(hoursText) == null) ({ Text(stringResource(R.string.validation_invalid_amount)) }) else null,
+                    isError = hoursText.isNotBlank() && ua.rytm.app.ui.screens.finance.parseMoneyEdit(hoursText)?.let { it >= 0 } != true,
+                    supportingText = if (hoursText.isNotBlank() && ua.rytm.app.ui.screens.finance.parseMoneyEdit(hoursText)?.let { it >= 0 } != true) ({ Text(stringResource(R.string.validation_invalid_amount)) }) else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     label = { Text(stringResource(R.string.shift_hours)) },
                 )
-                androidx.compose.runtime.LaunchedEffect(hoursText) {
+                androidx.compose.runtime.LaunchedEffect(hoursText, hoursTextEdited) {
+                    if (!hoursTextEdited) return@LaunchedEffect
                     kotlinx.coroutines.delay(400)
-                    val parsed = ua.rytm.app.ui.screens.finance.parseMoneyInput(hoursText) ?: 0.0
-                    if (parsed != type.hours) onHoursChange(parsed)
+                    val parsed = ua.rytm.app.ui.screens.finance.parseMoneyEdit(hoursText) ?: return@LaunchedEffect
+                    if (parsed >= 0 && parsed != type.hours) onHoursChange(parsed)
                 }
             }
 

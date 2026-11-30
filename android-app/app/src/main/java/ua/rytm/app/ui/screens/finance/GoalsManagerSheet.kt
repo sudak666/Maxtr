@@ -260,21 +260,26 @@ private fun GoalRow(
             // through the repository, and re-keying on the echoed value would
             // reset mid-typing local state back to whatever partial value was
             // last committed, silently truncating fast input.
-            var amountText by remember(goal.id) { mutableStateOf(if (goal.targetAmount == 0.0) "" else formatMoney(goal.targetAmount)) }
+            var amountText by remember(goal.id) { mutableStateOf(moneyInputText(goal.targetAmount)) }
+            var amountTextEdited by remember(goal.id) { mutableStateOf(false) }
             OutlinedTextField(
                 value = amountText,
-                onValueChange = { amountText = it },
+                onValueChange = {
+                    amountText = it
+                    amountTextEdited = true
+                },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                isError = amountText.isNotBlank() && ua.rytm.app.ui.screens.finance.parseMoneyInput(amountText) == null,
-                supportingText = if (amountText.isNotBlank() && ua.rytm.app.ui.screens.finance.parseMoneyInput(amountText) == null) ({ Text(stringResource(R.string.validation_invalid_amount)) }) else null,
+                isError = amountText.isNotBlank() && parseMoneyEdit(amountText)?.let { it > 0 } != true,
+                supportingText = if (amountText.isNotBlank() && parseMoneyEdit(amountText)?.let { it > 0 } != true) ({ Text(stringResource(R.string.validation_invalid_amount)) }) else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 label = { Text(stringResource(R.string.goals_target_amount)) },
             )
-            LaunchedEffect(amountText) {
+            LaunchedEffect(amountText, amountTextEdited) {
+                if (!amountTextEdited) return@LaunchedEffect
                 delay(400)
-                val parsed = ua.rytm.app.ui.screens.finance.parseMoneyInput(amountText) ?: 0.0
-                if (parsed != goal.targetAmount) onTargetAmountChange(parsed)
+                val parsed = parseMoneyEdit(amountText) ?: return@LaunchedEffect
+                if (parsed > 0 && parsed != goal.targetAmount) onTargetAmountChange(parsed)
             }
 
             // Same reasoning as amountText above.
