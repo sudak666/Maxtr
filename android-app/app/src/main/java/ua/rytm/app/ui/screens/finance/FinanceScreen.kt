@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import ua.rytm.app.ui.components.HistoryCollapseBar
 import ua.rytm.app.ui.components.SwipeOpenThreshold
 import ua.rytm.app.ui.components.SwipeRevealWidth
 import ua.rytm.app.ui.components.SwipeReleaseAction
@@ -69,6 +68,7 @@ import ua.rytm.app.ui.icons.TrendingUp
 import ua.rytm.app.ui.theme.tabularNums
 import ua.rytm.app.ui.components.pressScale
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -100,12 +100,15 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -115,6 +118,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import ua.rytm.app.R
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
@@ -129,6 +133,7 @@ import ua.rytm.app.ui.LocalSnackbarHost
 import androidx.compose.runtime.saveable.rememberSaveable
 import ua.rytm.app.ui.icons.RytmIcons
 import ua.rytm.app.ui.icons.Add
+import ua.rytm.app.ui.icons.ExpandLess
 
 // Implements FINANCE_SCREEN_SPEC.md end to end for this step: hero balance,
 // quick actions, search+filters, transaction list with swipe-to-delete, two
@@ -267,6 +272,19 @@ fun FinanceScreen(
     // never filters by a search the user can't see.
     LaunchedEffect(viewModel.search.isNotBlank()) { if (viewModel.search.isNotBlank()) searchOpen = true }
     val listState = rememberLazyListState()
+    // The floating "Згорнути список" FAB exists so a user who scrolled deep
+    // into a long expanded list can collapse it without scrolling all the
+    // way back to the inline OutlinedButton (key "collapse-list-button")
+    // that also does this. Showing both at once when that inline button is
+    // still on screen just duplicates the same action twice in one
+    // viewport (flagged live, screenshot: two "Згорнути список" controls
+    // stacked). Matched by the item's stable key.
+    val collapseButtonVisible by remember {
+        derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo.any { it.key == "collapse-list-button" }
+        }
+    }
+    val swipedRows = remember { androidx.compose.runtime.mutableStateSetOf<String>() }
     // Banner, hero and quick actions, plus whatever optional item sits above
     // the history header (it missed the month-summary card and the
     // subscription suggestions, so the scroll landed one or two items short).
@@ -317,7 +335,36 @@ fun FinanceScreen(
         containerColor = Color.Transparent, // background comes from MainActivity's Surface (overdraw)
         // The host itself lives in RytmNavHost now — one per app.
         snackbarHost = { if (LocalSnackbarHost.current == null) SnackbarHost(ownHost, Modifier.padding(bottom = RytmDimens.BottomContentClearance)) },
-        bottomBar = { if (viewModel.listExpanded) HistoryCollapseBar(::collapseTransactions) },
+        // Outside review 2026-11-28: a wide accent pill at the end sat on top
+        // of the amounts while reading down the list. Now a small tonal pill in
+        // the middle, shown only while scrolling back up — the moment someone
+        // is heading for the top (the «scroll to top» pattern) — and never over
+        // the amount column.
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+        floatingActionButton = {
+            val scrollingUp = listState.lastScrolledBackward
+            androidx.compose.animation.AnimatedVisibility(
+                visible = viewModel.listExpanded && !collapseButtonVisible && scrollingUp,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
+            ) {
+                val shape = RoundedCornerShape(RytmRadii.Pill)
+                Row(
+                    modifier = Modifier
+                        .padding(bottom = RytmDimens.BottomContentClearance)
+                        .shadow(6.dp, shape)
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable(role = Role.Button, onClick = ::collapseTransactions)
+                        .padding(horizontal = RytmSpacing.lg, vertical = RytmSpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(RytmIcons.ExpandLess, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.action_collapse_list), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        },
     ) { innerPadding ->
         val filtered = viewModel.filteredTransactions
         val walletsById = remember(viewModel.wallets) { viewModel.wallets.associateBy { it.id } }
@@ -332,13 +379,13 @@ fun FinanceScreen(
         val dayNets = remember(filtered, pendingDeleteId) { viewModel.dayNetsUah(filtered.filter { it.id != pendingDeleteId }) }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(bottom = if (viewModel.listExpanded) innerPadding.calculateBottomPadding() else 0.dp),
+            modifier = Modifier.fillMaxSize(),
             state = listState,
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 16.dp,
-                bottom = if (viewModel.listExpanded) RytmSpacing.sm else innerPadding.calculateBottomPadding() + RytmDimens.BottomContentClearance,
+                bottom = innerPadding.calculateBottomPadding() + RytmDimens.FabScreenBottomClearance,
             ),
             verticalArrangement = Arrangement.spacedBy(RytmSpacing.lg),
         ) {
@@ -471,6 +518,7 @@ fun FinanceScreen(
                                                     onDelete = { requestDelete(tx) },
                                                     canOpen = pendingDeleteId == null,
                                                     onClick = { if (canEdit) viewModel.openEditTransactionSheet(tx) else viewingTx = tx },
+                                                    onSwipeOpenChange = { open -> if (open) swipedRows.add(tx.id) else swipedRows.remove(tx.id) },
                                                     balanceAfter = if (showBalanceAfter) balancesAfter[tx.id] else null,
                                                     showWallet = viewModel.historyFilter.walletId == null,
                                                     shape = groupedRowShape(index.coerceAtLeast(0), shown.size.coerceAtLeast(1)),
@@ -483,17 +531,17 @@ fun FinanceScreen(
                         }
                     }
                 }
-                if (collapsed.size < filtered.size && !viewModel.listExpanded) {
-                    item(key = "expand-transaction-history") {
+                if (collapsed.size < filtered.size) {
+                    item(key = "collapse-list-button") {
                         ua.rytm.app.ui.components.RytmOutlinedButton(
-                            onClick = viewModel::toggleListExpanded,
+                            onClick = { if (viewModel.listExpanded) collapseTransactions() else viewModel.toggleListExpanded() },
                             modifier = Modifier.fillMaxWidth(),
                             // Was Pill -- DebtScreen's functionally identical
                             // "Переглянути всі"/"Згорнути" button uses Row;
                             // found mismatched during the button-shape audit.
                             shape = RoundedCornerShape(RytmRadii.Row),
                         ) {
-                            Text(stringResource(R.string.action_view_all))
+                            Text(stringResource(if (viewModel.listExpanded) R.string.action_collapse_list else R.string.action_view_all))
                         }
                     }
                 }
