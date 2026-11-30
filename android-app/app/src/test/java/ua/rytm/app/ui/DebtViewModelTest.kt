@@ -70,6 +70,18 @@ class DebtViewModelTest {
         return vm
     }
 
+    @Test fun newLoanKeepsChosenCurrencyAndDueDate() {
+        val saver = FakeDebtSaver()
+        val vm = DebtViewModel(repo, saver, fieldSaveDebounceMs = 0).also { vms += it }
+        vm.addDebt("Loan", "Debt", "owed", 250.0, "USD", "2026-12-10")
+        waitUntil { vm.currentDebt != null && saver.saves >= 1 && !vm.saving }
+        val loan = vm.currentDebt!!
+        assertEquals("USD", loan.currency)
+        assertEquals("2026-12-10", loan.dueDate)
+        assertEquals("owed", loan.direction)
+        assertEquals(250.0, loan.startAmount, 0.0)
+    }
+
     // Regression (2026-09-28, live): each keystroke committed, and edits made
     // while a save was in flight were dropped — "1000,5" was saved as 1.
     @Test fun fastKeystrokeEditsAllLand() {

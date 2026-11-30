@@ -4,7 +4,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.selection.toggleable
 import ua.rytm.app.ui.theme.RytmSpacing
 import ua.rytm.app.ui.components.RytmModalBottomSheet
-import ua.rytm.app.ui.components.pressScale
 import ua.rytm.app.ui.components.fadingEdges
 import androidx.compose.foundation.layout.navigationBarsPadding
 
@@ -29,8 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -95,6 +90,8 @@ import ua.rytm.app.ui.maskedAmount
 import ua.rytm.app.ui.localizedDomainText
 import ua.rytm.app.ui.components.DatePickerField
 import ua.rytm.app.ui.components.CurrencyPickerField
+import ua.rytm.app.ui.components.HistoryCollapseBar
+import ua.rytm.app.ui.components.RytmCreateDialog
 import ua.rytm.app.ui.screens.debt.DEBT_COLORS
 import ua.rytm.app.ui.screens.debt.Debt
 import ua.rytm.app.ui.screens.debt.DebtEntry
@@ -120,6 +117,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import ua.rytm.app.ui.screens.debt.parsePlainDebtAmount
+import ua.rytm.app.ui.screens.debt.normalizeDebtEntryDate
 import ua.rytm.app.ui.icons.RytmIcons
 import ua.rytm.app.ui.icons.AccountBalanceWallet
 import ua.rytm.app.ui.icons.Add
@@ -146,21 +144,9 @@ fun DebtScreen(
     val canEdit = LocalCanEditProfile.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val historyHeaderIndex = 7 + (if (viewModel.loading) 1 else 0) + (if (viewModel.loadFailed) 1 else 0)
-    // Mirrors FinanceScreen.kt's identical fix: the floating "Згорнути
-    // список" FAB exists so a user scrolled deep into a long expanded
-    // history doesn't have to scroll back to the inline OutlinedButton
-    // (key "collapse-list-button") that does the same thing. Showing both
-    // at once when that inline button is still on screen duplicated the
-    // same action twice in one viewport (flagged live, screenshot).
-    val collapseButtonVisible by remember {
-        derivedStateOf {
-            listState.layoutInfo.visibleItemsInfo.any { it.key == "collapse-list-button" }
-        }
-    }
-
-    val swipedEntries = remember { androidx.compose.runtime.mutableStateSetOf<String>() }
-
+    val historyHeaderIndex = 8 + (if (viewModel.loading) 1 else 0) +
+        (if (viewModel.loadFailed) 1 else 0) + (if (viewModel.debts.size > 1) 1 else 0)
+    val historyExpanded = cd != null && cd.entries.size > 3 && viewModel.historyExpanded
     fun collapseHistory() {
         if (!viewModel.historyExpanded) return
         viewModel.toggleHistoryPanel()
@@ -176,38 +162,24 @@ fun DebtScreen(
     ) {
         if (cd != null) viewModel.openNewEntrySheet() else newDebtOpen = true
     }
-    if (canEdit && newDebtOpen) NewDebtDialog(viewModel) { newDebtOpen = false }
+    val defaultDebtName = stringResource(R.string.debt_new_default)
+    if (canEdit && newDebtOpen) NewDebtDialog(
+        onCreate = { name, direction, amount, currency, dueDate ->
+            viewModel.addDebt(name, defaultDebtName, direction, amount, currency, dueDate)
+        },
+        onDismiss = { newDebtOpen = false },
+    )
     Scaffold(
         containerColor = Color.Transparent, // background comes from MainActivity's Surface (overdraw)
-        floatingActionButton = {
-            // Only "Згорнути список" floats now; "+ Платіж" is the bottom bar's "+" (PrimaryAction).
-            val collapse = viewModel.historyExpanded && !collapseButtonVisible
-            if (cd != null && swipedEntries.isEmpty() && collapse) {
-                val shape = RoundedCornerShape(RytmRadii.Pill)
-                val fabPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .padding(bottom = RytmDimens.BottomContentClearance)
-                        .pressScale(fabPress)
-                        .shadow(10.dp, shape)
-                        .clip(shape)
-                        // Brand color on every tab's primary action (design pass 2026-10-20).
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable(interactionSource = fabPress, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = ::collapseHistory)
-                        .padding(horizontal = 22.dp, vertical = RytmSpacing.lg),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(RytmIcons.ExpandLess, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                    Text(stringResource(R.string.action_collapse_list), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
-                }
-            }
-        },
+        bottomBar = { if (historyExpanded) HistoryCollapseBar(::collapseHistory) },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(bottom = if (historyExpanded) innerPadding.calculateBottomPadding() else 0.dp),
             state = listState,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = innerPadding.calculateBottomPadding() + RytmDimens.FabScreenBottomClearance),
+            contentPadding = PaddingValues(
+                start = RytmDimens.ContentHorizontal, end = RytmDimens.ContentHorizontal, top = RytmSpacing.lg,
+                bottom = if (historyExpanded) RytmSpacing.sm else innerPadding.calculateBottomPadding() + RytmDimens.BottomContentClearance,
+            ),
             verticalArrangement = Arrangement.spacedBy(RytmSpacing.lg),
         ) {
             item { RealtimeStateBanner() }
@@ -225,36 +197,26 @@ fun DebtScreen(
                 item { ChipStatsRow(cd) }
                 item { DebtForecastCard(cd) }
                 item { InfoPanel(viewModel, cd, canEdit) }
+                item(key = "debt-history-header") {
+                    Text(stringResource(R.string.debt_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
                 val newestEntries = cd.entries.reversed()
-                val visibleEntries = if (viewModel.historyExpanded) newestEntries else newestEntries.take(3)
+                val visibleEntries = if (historyExpanded) newestEntries else newestEntries.take(3)
                 if (visibleEntries.isEmpty()) {
                     item { EmptyEntriesState() }
                 } else {
                     items(visibleEntries, key = { it.id }) { entry ->
-                        DebtEntryRow(viewModel, entry, currencySymbol(cd.currency), canEdit) { open -> if (open) swipedEntries.add(entry.id.toString()) else swipedEntries.remove(entry.id.toString()) }
+                        DebtEntryRow(viewModel, entry, currencySymbol(cd.currency), canEdit)
                     }
                 }
-                if (newestEntries.size > 3) {
-                    item(key = "collapse-list-button") {
+                if (newestEntries.size > 3 && !historyExpanded) {
+                    item(key = "expand-debt-history") {
                         ua.rytm.app.ui.components.RytmOutlinedButton(
-                            onClick = { if (viewModel.historyExpanded) collapseHistory() else viewModel.toggleHistoryPanel() },
-                            // Was `padding(end = 178.dp)` — an eyeballed offset
-                            // to dodge the FAB horizontally, leaving ~110dp for
-                            // the label on a 320dp screen; fragile against any
-                            // FAB-width/translation change. The follow-up that
-                            // dropped it to a bare fillMaxWidth() assumed the
-                            // list's own bottom contentPadding already cleared
-                            // the FAB too — it doesn't, that padding only clears
-                            // the bottom NAV bar (see RytmDimens.FabRowClearance's
-                            // own comment) — so this button ended up sitting
-                            // directly behind "+ Платіж" (reported live via
-                            // screenshot). Real fix: extra bottom margin so this
-                            // button stacks fully above the FAB instead of
-                            // narrowing to dodge it sideways.
+                            onClick = viewModel::toggleHistoryPanel,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(RytmRadii.Row),
                         ) {
-                            Text(stringResource(if (viewModel.historyExpanded) R.string.action_collapse_list else R.string.action_view_all))
+                            Text(stringResource(R.string.action_view_all))
                         }
                     }
                 }
@@ -336,45 +298,47 @@ private fun DebtChipsRow(viewModel: DebtViewModel, canEdit: Boolean, onNewDebt: 
 }
 
 @Composable
-private fun NewDebtDialog(viewModel: DebtViewModel, onDismiss: () -> Unit) {
+internal fun NewDebtDialog(
+    onCreate: (name: String, direction: String, amount: Double, currency: String, dueDate: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var name by rememberSaveable { mutableStateOf("") }
     var direction by rememberSaveable { mutableStateOf("owe") }
-    // The amount is asked up front: without it a first payment
-    // had nothing to count down from and went below zero.
     var total by rememberSaveable { mutableStateOf("") }
-    var totalTried by rememberSaveable { mutableStateOf(false) }
-    val totalValue = ua.rytm.app.ui.screens.finance.parseMoneyInput(total)?.takeIf { it > 0 }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.debt_new_default)) },
-        text = {
-            val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-            Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(stringResource(R.string.field_name)) }, modifier = Modifier.focusRequester(focusRequester))
-                DebtDirectionChips(direction) { direction = it }
-                val totalInvalid = totalTried && totalValue == null
-                OutlinedTextField(
-                    value = total,
-                    onValueChange = { total = it },
-                    singleLine = true,
-                    isError = totalInvalid,
-                    supportingText = if (totalInvalid) ({ Text(stringResource(R.string.debt_start_required)) }) else null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    label = { Text(stringResource(if (direction == "owed") R.string.debt_total_owed else R.string.debt_total_owe)) },
-                    suffix = { Text("₴") },
-                )
-            }
-            LaunchedEffect(Unit) { focusRequester.requestFocus() }
-        },
-        confirmButton = {
-            val fallbackName = stringResource(R.string.debt_new_default)
-            Button(onClick = {
-                totalTried = true
-                if (totalValue != null) { viewModel.addDebt(name, fallbackName, direction, totalValue); onDismiss() }
-            }, shape = RoundedCornerShape(RytmRadii.Row)) { Text(stringResource(R.string.action_add)) }
-        },
-        dismissButton = { ua.rytm.app.ui.components.RytmOutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(RytmRadii.Row)) { Text(stringResource(R.string.action_cancel)) } },
-    )
+    var currency by rememberSaveable { mutableStateOf("UAH") }
+    var dueDate by rememberSaveable { mutableStateOf("") }
+    val amount = ua.rytm.app.ui.screens.finance.parseMoneyEdit(total)?.takeIf { it > 0 }
+    val invalidAmount = total.isNotBlank() && amount == null
+
+    RytmCreateDialog(
+        title = stringResource(R.string.debt_new_default),
+        canCreate = amount != null,
+        onCreate = { amount?.let { onCreate(name, direction, it, currency, dueDate); onDismiss() } },
+        onDismiss = onDismiss,
+    ) {
+        OutlinedTextField(
+            value = name, onValueChange = { name = it }, singleLine = true,
+            label = { Text(stringResource(R.string.field_name)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        DebtDirectionChips(direction) { direction = it }
+        OutlinedTextField(
+            value = total,
+            onValueChange = { total = it },
+            singleLine = true,
+            isError = invalidAmount,
+            supportingText = if (invalidAmount) ({ Text(stringResource(R.string.validation_invalid_amount)) }) else null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            label = { Text(stringResource(if (direction == "owed") R.string.debt_total_owed else R.string.debt_total_owe)) },
+            suffix = { Text(currencySymbol(currency)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        CurrencyPickerField(value = currency, onValueChange = { currency = it }, modifier = Modifier.fillMaxWidth())
+        DatePickerField(
+            value = dueDate, onValueChange = { dueDate = it },
+            label = stringResource(R.string.debt_due_date), modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 @Composable
@@ -564,7 +528,12 @@ private fun InfoPanel(viewModel: DebtViewModel, cd: Debt, canEdit: Boolean) {
                     OutlinedTextField(value = startAmount, onValueChange = { startAmount = it; commit() }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(stringResource(R.string.debt_start_amount)) })
                     CurrencyPickerField(value = currency, onValueChange = { currency = it; commit() }, modifier = Modifier.weight(1f))
                 }
-                DatePickerField(value = dueDate, onValueChange = { dueDate = it; commit() }, label = stringResource(R.string.debt_due_date), modifier = Modifier.fillMaxWidth())
+                DatePickerField(
+                    value = dueDate,
+                    onValueChange = { dueDate = it; commit() },
+                    label = stringResource(if (cd.dueMonthly && dueDate.isNotBlank()) R.string.debt_first_due_date else R.string.debt_due_date),
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (dueDate.isNotBlank()) {
                     val day = runCatching { java.time.LocalDate.parse(dueDate).dayOfMonth }.getOrNull()
                     NotifToggleRow(
@@ -574,6 +543,14 @@ private fun InfoPanel(viewModel: DebtViewModel, cd: Debt, canEdit: Boolean) {
                         enabled = canEdit,
                         onCheckedChange = viewModel::updateDueMonthly,
                     )
+                    if (cd.dueMonthly) {
+                        val next = runCatching { java.time.LocalDate.parse(cd.nextDueDate()) }.getOrNull()
+                        if (next != null) Text(
+                            stringResource(R.string.debt_next_due_date, ua.rytm.app.ui.components.formatDayMonth(next)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     DueReminderRow()
                 }
                 // Apart from the fields, so it can't be hit while editing them;
@@ -590,12 +567,6 @@ private fun InfoPanel(viewModel: DebtViewModel, cd: Debt, canEdit: Boolean) {
 
 @Composable
 private fun EmptyEntriesState() {
-    // Same fix as the "View all"/"Collapse" button a few lines up in
-    // DebtScreen (see its own comment): the list's contentPadding only
-    // clears the bottom NAV bar, not the floating "+ Платіж" FAB. With
-    // zero entries this empty-state text is the LAST list item, so it
-    // sat directly behind the FAB with no clearance of its own (reported
-    // live, screenshot: "Ще немає платежів" half-covered by the button).
     Column(Modifier.fillMaxWidth().padding(vertical = RytmSpacing.xxl), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.debt_payments_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -603,10 +574,9 @@ private fun EmptyEntriesState() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean, onSwipeChange: (Boolean) -> Unit = {}) {
+private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean) {
     DebtEntrySwipeContainer(
         canEdit = canEdit,
-        onSwipeChange = onSwipeChange,
         onDelete = { viewModel.requestDeleteEntry(entry.id) },
         pendingConfirmation = viewModel.pendingDeleteEntryId == entry.id,
     ) {
@@ -715,7 +685,7 @@ private fun DebtEntryContent(viewModel: DebtViewModel, entry: DebtEntry, currenc
                         Column {
                             // Masked like the balance under it: a payment's sum showed in hide mode.
                             Text(maskedAmount(parsePlainDebtAmount(entry.amount)?.let { ua.rytm.app.ui.screens.finance.formatMoney(it) } ?: entry.amount) + " " + currency, fontWeight = FontWeight.SemiBold)
-                            Text(stringResource(R.string.debt_balance_value, maskedAmount(formatMoney(entry.balance)), currency) + " · ${entry.date}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.debt_balance_value, maskedAmount(formatMoney(entry.balance)), currency) + normalizeDebtEntryDate(entry.date).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

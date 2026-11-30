@@ -13,6 +13,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,6 +31,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import ua.rytm.app.ui.motionProgress
+import ua.rytm.app.ui.ReducedMotionVisibility
+import ua.rytm.app.ui.components.RytmTextButton
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import ua.rytm.app.R
@@ -61,6 +67,7 @@ fun DebtForecastCard(debt: Debt) {
 
     val pace = DebtPaceCalc.compute(start, entries)
     val avgDown = pace?.typicalPayment ?: 0.0
+    var explain by rememberSaveable(debt.id) { mutableStateOf(false) }
 
     // Matches the PWA's .debt-forecast: an uppercase icon+label header, same
     // shape/label treatment as Shifts' IncomeChartSection (step 39).
@@ -142,6 +149,16 @@ fun DebtForecastCard(debt: Debt) {
                         val whatIf = DebtPaceCalc.whatIfPayment(avgDown)
                         Text(
                             stringResource(R.string.debt_forecast_what_if, maskedAmount("${formatMoney(whatIf)}\u00A0${currencySymbol(debt.currency)}"), DebtPaceCalc.finishDate(currentBalance, whatIf, gap, today).format(monthYear)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    RytmTextButton(onClick = { explain = !explain }) {
+                        Text(stringResource(R.string.cash_forecast_how))
+                    }
+                    ReducedMotionVisibility(visible = explain) {
+                        Text(
+                            stringResource(R.string.debt_forecast_explanation, DebtPaceCalc.WINDOW),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
