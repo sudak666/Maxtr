@@ -115,9 +115,16 @@ class DebtViewModel(
 
     fun switchDebt(id: Long) { currentDebtId = id }
 
-    fun addDebt(name: String, fallbackName: String, direction: String = "owe", startAmount: Double = 0.0) {
+    fun addDebt(
+        name: String,
+        fallbackName: String,
+        direction: String = "owe",
+        startAmount: Double = 0.0,
+        currency: String = "UAH",
+        dueDate: String = "",
+    ) {
         val clean = name.trim().ifBlank { fallbackName }
-        val debt = Debt(id = System.currentTimeMillis(), name = clean, note = "", currency = "UAH", startAmount = startAmount, dueDate = "", entries = emptyList(), direction = direction)
+        val debt = Debt(id = System.currentTimeMillis(), name = clean, note = "", currency = currency, startAmount = startAmount, dueDate = dueDate, entries = emptyList(), direction = direction)
         mutate(debt.id) { repository.addDebt(debt) }
         currentDebtId = debt.id
     }

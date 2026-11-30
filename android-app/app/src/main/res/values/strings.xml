@@ -853,4 +853,8 @@
     <string name="budgets_over">понад ліміт на %1$s\u00A0₴</string>
     <string name="recurring_meta">%1$s\u00A0· %2$s</string>
     <string name="recurring_paused_badge">Пауза</string>
+    <string name="debt_history">Історія платежів</string>
+    <string name="debt_first_due_date">Перший термін</string>
+    <string name="debt_next_due_date">Наступний термін: %1$s</string>
+    <string name="debt_forecast_explanation">Типовий платіж — медіана до %1$d останніх зменшень залишку. Дата залежить від інтервалів між ними. Пунктир показує приблизний прогноз.</string>
 </resources>
