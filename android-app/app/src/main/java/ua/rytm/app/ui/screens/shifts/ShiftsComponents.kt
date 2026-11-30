@@ -206,8 +206,15 @@ internal fun HeroMetric(earned: Double, ahead: Double, goal: Double, canEdit: Bo
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .then(
-                        if (canEdit) Modifier.clickable(onClickLabel = editGoalLabel, role = androidx.compose.ui.semantics.Role.Button, onClick = onEditGoal)
-                            .heightIn(min = RytmDimens.TouchTarget).wrapContentHeight(Alignment.CenterVertically)
+                        if (canEdit) Modifier
+                            .clip(RoundedCornerShape(RytmRadii.Control))
+                            .clickable(
+                                onClickLabel = editGoalLabel,
+                                role = androidx.compose.ui.semantics.Role.Button,
+                                onClick = onEditGoal,
+                            )
+                            .heightIn(min = RytmDimens.TouchTarget)
+                            .wrapContentHeight(Alignment.CenterVertically)
                         else Modifier.padding(top = RytmSpacing.xs),
                     ),
             )
