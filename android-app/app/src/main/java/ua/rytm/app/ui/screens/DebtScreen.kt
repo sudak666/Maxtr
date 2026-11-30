@@ -1,5 +1,8 @@
 package ua.rytm.app.ui.screens
 
+import androidx.compose.ui.draw.shadow
+import androidx.compose.runtime.derivedStateOf
+import ua.rytm.app.ui.components.pressScale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.selection.toggleable
 import ua.rytm.app.ui.theme.RytmSpacing
@@ -90,7 +93,6 @@ import ua.rytm.app.ui.maskedAmount
 import ua.rytm.app.ui.localizedDomainText
 import ua.rytm.app.ui.components.DatePickerField
 import ua.rytm.app.ui.components.CurrencyPickerField
-import ua.rytm.app.ui.components.HistoryCollapseBar
 import ua.rytm.app.ui.components.RytmCreateDialog
 import ua.rytm.app.ui.screens.debt.DEBT_COLORS
 import ua.rytm.app.ui.screens.debt.Debt
@@ -144,9 +146,21 @@ fun DebtScreen(
     val canEdit = LocalCanEditProfile.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val historyHeaderIndex = 8 + (if (viewModel.loading) 1 else 0) +
-        (if (viewModel.loadFailed) 1 else 0) + (if (viewModel.debts.size > 1) 1 else 0)
-    val historyExpanded = cd != null && cd.entries.size > 3 && viewModel.historyExpanded
+    val historyHeaderIndex = 7 + (if (viewModel.loading) 1 else 0) + (if (viewModel.loadFailed) 1 else 0)
+    // Mirrors FinanceScreen.kt's identical fix: the floating "Згорнути
+    // список" FAB exists so a user scrolled deep into a long expanded
+    // history doesn't have to scroll back to the inline OutlinedButton
+    // (key "collapse-list-button") that does the same thing. Showing both
+    // at once when that inline button is still on screen duplicated the
+    // same action twice in one viewport (flagged live, screenshot).
+    val collapseButtonVisible by remember {
+        derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo.any { it.key == "collapse-list-button" }
+        }
+    }
+
+    val swipedEntries = remember { androidx.compose.runtime.mutableStateSetOf<String>() }
+
     fun collapseHistory() {
         if (!viewModel.historyExpanded) return
         viewModel.toggleHistoryPanel()
@@ -171,15 +185,35 @@ fun DebtScreen(
     )
     Scaffold(
         containerColor = Color.Transparent, // background comes from MainActivity's Surface (overdraw)
-        bottomBar = { if (historyExpanded) HistoryCollapseBar(::collapseHistory) },
+        floatingActionButton = {
+            // Only "Згорнути список" floats now; "+ Платіж" is the bottom bar's "+" (PrimaryAction).
+            val collapse = viewModel.historyExpanded && !collapseButtonVisible
+            if (cd != null && swipedEntries.isEmpty() && collapse) {
+                val shape = RoundedCornerShape(RytmRadii.Pill)
+                val fabPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Row(
+                    modifier = Modifier
+                        .padding(bottom = RytmDimens.BottomContentClearance)
+                        .pressScale(fabPress)
+                        .shadow(10.dp, shape)
+                        .clip(shape)
+                        // Brand color on every tab's primary action (design pass 2026-10-20).
+                        .background(MaterialTheme.colorScheme.primary)
+                        .clickable(interactionSource = fabPress, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = ::collapseHistory)
+                        .padding(horizontal = 22.dp, vertical = RytmSpacing.lg),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(RytmIcons.ExpandLess, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+                    Text(stringResource(R.string.action_collapse_list), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(bottom = if (historyExpanded) innerPadding.calculateBottomPadding() else 0.dp),
+            modifier = Modifier.fillMaxSize(),
             state = listState,
-            contentPadding = PaddingValues(
-                start = RytmDimens.ContentHorizontal, end = RytmDimens.ContentHorizontal, top = RytmSpacing.lg,
-                bottom = if (historyExpanded) RytmSpacing.sm else innerPadding.calculateBottomPadding() + RytmDimens.BottomContentClearance,
-            ),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = innerPadding.calculateBottomPadding() + RytmDimens.FabScreenBottomClearance),
             verticalArrangement = Arrangement.spacedBy(RytmSpacing.lg),
         ) {
             item { RealtimeStateBanner() }
@@ -197,26 +231,36 @@ fun DebtScreen(
                 item { ChipStatsRow(cd) }
                 item { DebtForecastCard(cd) }
                 item { InfoPanel(viewModel, cd, canEdit) }
-                item(key = "debt-history-header") {
-                    Text(stringResource(R.string.debt_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
                 val newestEntries = cd.entries.reversed()
-                val visibleEntries = if (historyExpanded) newestEntries else newestEntries.take(3)
+                val visibleEntries = if (viewModel.historyExpanded) newestEntries else newestEntries.take(3)
                 if (visibleEntries.isEmpty()) {
                     item { EmptyEntriesState() }
                 } else {
                     items(visibleEntries, key = { it.id }) { entry ->
-                        DebtEntryRow(viewModel, entry, currencySymbol(cd.currency), canEdit)
+                        DebtEntryRow(viewModel, entry, currencySymbol(cd.currency), canEdit) { open -> if (open) swipedEntries.add(entry.id.toString()) else swipedEntries.remove(entry.id.toString()) }
                     }
                 }
-                if (newestEntries.size > 3 && !historyExpanded) {
-                    item(key = "expand-debt-history") {
+                if (newestEntries.size > 3) {
+                    item(key = "collapse-list-button") {
                         ua.rytm.app.ui.components.RytmOutlinedButton(
-                            onClick = viewModel::toggleHistoryPanel,
+                            onClick = { if (viewModel.historyExpanded) collapseHistory() else viewModel.toggleHistoryPanel() },
+                            // Was `padding(end = 178.dp)` — an eyeballed offset
+                            // to dodge the FAB horizontally, leaving ~110dp for
+                            // the label on a 320dp screen; fragile against any
+                            // FAB-width/translation change. The follow-up that
+                            // dropped it to a bare fillMaxWidth() assumed the
+                            // list's own bottom contentPadding already cleared
+                            // the FAB too — it doesn't, that padding only clears
+                            // the bottom NAV bar (see RytmDimens.FabRowClearance's
+                            // own comment) — so this button ended up sitting
+                            // directly behind "+ Платіж" (reported live via
+                            // screenshot). Real fix: extra bottom margin so this
+                            // button stacks fully above the FAB instead of
+                            // narrowing to dodge it sideways.
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(RytmRadii.Row),
                         ) {
-                            Text(stringResource(R.string.action_view_all))
+                            Text(stringResource(if (viewModel.historyExpanded) R.string.action_collapse_list else R.string.action_view_all))
                         }
                     }
                 }
@@ -567,6 +611,12 @@ private fun InfoPanel(viewModel: DebtViewModel, cd: Debt, canEdit: Boolean) {
 
 @Composable
 private fun EmptyEntriesState() {
+    // Same fix as the "View all"/"Collapse" button a few lines up in
+    // DebtScreen (see its own comment): the list's contentPadding only
+    // clears the bottom NAV bar, not the floating "+ Платіж" FAB. With
+    // zero entries this empty-state text is the LAST list item, so it
+    // sat directly behind the FAB with no clearance of its own (reported
+    // live, screenshot: "Ще немає платежів" half-covered by the button).
     Column(Modifier.fillMaxWidth().padding(vertical = RytmSpacing.xxl), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.debt_payments_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -574,9 +624,10 @@ private fun EmptyEntriesState() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean) {
+private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean, onSwipeChange: (Boolean) -> Unit = {}) {
     DebtEntrySwipeContainer(
         canEdit = canEdit,
+        onSwipeChange = onSwipeChange,
         onDelete = { viewModel.requestDeleteEntry(entry.id) },
         pendingConfirmation = viewModel.pendingDeleteEntryId == entry.id,
     ) {

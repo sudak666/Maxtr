@@ -839,7 +839,6 @@
     <string name="budgets_over">%1$s\u00A0₴ over</string>
     <string name="recurring_meta">%1$s\u00A0· %2$s</string>
     <string name="recurring_paused_badge">Paused</string>
-    <string name="debt_history">Payment history</string>
     <string name="debt_first_due_date">First due date</string>
     <string name="debt_next_due_date">Next due date: %1$s</string>
     <string name="debt_forecast_explanation">The typical payment is the median of up to %1$d recent balance decreases. The date uses the gaps between them. The dashed line is an estimate.</string>
