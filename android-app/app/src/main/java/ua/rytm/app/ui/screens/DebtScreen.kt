@@ -185,29 +185,15 @@ fun DebtScreen(
     )
     Scaffold(
         containerColor = Color.Transparent, // background comes from MainActivity's Surface (overdraw)
+        // The same small centred pill as Finance, shown while scrolling back up
+        // (the wide accent pill sat on the payments; owner, 2026-12-01).
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
         floatingActionButton = {
-            // Only "Згорнути список" floats now; "+ Платіж" is the bottom bar's "+" (PrimaryAction).
-            val collapse = viewModel.historyExpanded && !collapseButtonVisible
-            if (cd != null && swipedEntries.isEmpty() && collapse) {
-                val shape = RoundedCornerShape(RytmRadii.Pill)
-                val fabPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .padding(bottom = RytmDimens.BottomContentClearance)
-                        .pressScale(fabPress)
-                        .shadow(10.dp, shape)
-                        .clip(shape)
-                        // Brand color on every tab's primary action (design pass 2026-10-20).
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable(interactionSource = fabPress, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = ::collapseHistory)
-                        .padding(horizontal = 22.dp, vertical = RytmSpacing.lg),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(RytmIcons.ExpandLess, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                    Text(stringResource(R.string.action_collapse_list), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
-                }
-            }
+            // Only "Згорнути список" floats; "+ Платіж" is the bottom bar's "+" (PrimaryAction).
+            ua.rytm.app.ui.components.CollapseListPill(
+                visible = cd != null && swipedEntries.isEmpty() && viewModel.historyExpanded && !collapseButtonVisible && listState.lastScrolledBackward,
+                onClick = ::collapseHistory,
+            )
         },
     ) { innerPadding ->
         LazyColumn(
