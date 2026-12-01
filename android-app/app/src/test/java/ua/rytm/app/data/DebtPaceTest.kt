@@ -65,6 +65,17 @@ class DebtPaceTest {
         assertEquals(2500.0, DebtPaceCalc.whatIfPayment(1234.0), 0.001)
     }
 
+    @Test fun nextMilestoneIsTheRoundBalanceBelow() {
+        assertEquals(50000.0, DebtPaceCalc.nextMilestone(75000.0, 53704.0)!!, 0.001)
+        // Exactly on a milestone: the goal is the next one down.
+        assertEquals(45000.0, DebtPaceCalc.nextMilestone(75000.0, 50000.0)!!, 0.001)
+        assertEquals(2000.0, DebtPaceCalc.nextMilestone(20000.0, 3100.0)!!, 0.001)
+        assertEquals(100.0, DebtPaceCalc.nextMilestone(1200.0, 150.0)!!, 0.001)
+        // Below the first step the payoff itself is the goal.
+        assertNull(DebtPaceCalc.nextMilestone(75000.0, 3000.0))
+        assertNull(DebtPaceCalc.nextMilestone(75000.0, 0.0))
+    }
+
     // AUDIT_2026-10 P4-03: gaps 30 and 31 -> median 30.5 rounds to 31, same as the PWA's Math.round.
     @Test fun evenGapCountRoundsHalfUp() {
         val pace = DebtPaceCalc.compute(1000.0, listOf(e(900.0, "01.01.2026"), e(800.0, "31.01.2026"), e(700.0, "03.03.2026")))!!

@@ -122,7 +122,6 @@ import ua.rytm.app.ui.screens.debt.parsePlainDebtAmount
 import ua.rytm.app.ui.screens.debt.normalizeDebtEntryDate
 import ua.rytm.app.ui.icons.RytmIcons
 import ua.rytm.app.ui.icons.AccountBalanceWallet
-import ua.rytm.app.ui.icons.Add
 import ua.rytm.app.ui.icons.CheckCircle
 import ua.rytm.app.ui.icons.Delete
 import ua.rytm.app.ui.icons.ExpandMore
@@ -222,8 +221,17 @@ fun DebtScreen(
                 if (visibleEntries.isEmpty()) {
                     item { EmptyEntriesState() }
                 } else {
-                    items(visibleEntries, key = { it.id }) { entry ->
-                        DebtEntryRow(viewModel, entry, currencySymbol(cd.currency), canEdit) { open -> if (open) swipedEntries.add(entry.id.toString()) else swipedEntries.remove(entry.id.toString()) }
+                    // One segmented group like Finance's day groups (2dp seams,
+                    // outer corners round) instead of a card per payment with a
+                    // 16dp gap — about 1.5x more history per screen.
+                    item(key = "debt-history", contentType = "debt-history") {
+                        Column(verticalArrangement = Arrangement.spacedBy(ua.rytm.app.ui.screens.finance.GroupedRowGap)) {
+                            visibleEntries.forEachIndexed { index, entry ->
+                                androidx.compose.runtime.key(entry.id) {
+                                    DebtEntryRow(viewModel, entry, currencySymbol(cd.currency), canEdit, ua.rytm.app.ui.screens.finance.groupedRowShape(index, visibleEntries.size)) { open -> if (open) swipedEntries.add(entry.id.toString()) else swipedEntries.remove(entry.id.toString()) }
+                                }
+                            }
+                        }
                     }
                 }
                 if (newestEntries.size > 3) {
@@ -317,9 +325,11 @@ private fun DebtChipsRow(viewModel: DebtViewModel, canEdit: Boolean, onNewDebt: 
         }
     }
         if (canEdit) {
+            // No "+" glyph: the bar's round "+" adds a payment here, and two
+            // pluses with different meanings on one screen read as the same
+            // action (design review, 2026-12-01).
             Card(onClick = onNewDebt, shape = RoundedCornerShape(RytmRadii.Pill)) {
                 Row(Modifier.padding(horizontal = RytmSpacing.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(RytmIcons.Add, contentDescription = null, modifier = Modifier)
                     Text(stringResource(R.string.debt_new_default), fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -610,20 +620,21 @@ private fun EmptyEntriesState() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean, onSwipeChange: (Boolean) -> Unit = {}) {
+private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean, shape: androidx.compose.ui.graphics.Shape, onSwipeChange: (Boolean) -> Unit = {}) {
     DebtEntrySwipeContainer(
         canEdit = canEdit,
+        shape = shape,
         onSwipeChange = onSwipeChange,
         onDelete = { viewModel.requestDeleteEntry(entry.id) },
         pendingConfirmation = viewModel.pendingDeleteEntryId == entry.id,
     ) {
-        DebtEntryContent(viewModel, entry, currency, canEdit)
+        DebtEntryContent(viewModel, entry, currency, canEdit, shape)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DebtEntrySwipeContainer(canEdit: Boolean, onDelete: () -> Unit, pendingConfirmation: Boolean = false, onSwipeChange: (Boolean) -> Unit = {}, content: @Composable () -> Unit) {
+internal fun DebtEntrySwipeContainer(canEdit: Boolean, onDelete: () -> Unit, pendingConfirmation: Boolean = false, onSwipeChange: (Boolean) -> Unit = {}, shape: androidx.compose.ui.graphics.Shape? = null, content: @Composable () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val swipeThresholdPx = with(LocalDensity.current) { SwipeOpenThreshold.toPx() }
     var deleteCommitted by rememberSaveable { mutableStateOf(false) }
@@ -681,7 +692,7 @@ internal fun DebtEntrySwipeContainer(canEdit: Boolean, onDelete: () -> Unit, pen
             // Only drawn while a swipe is in progress — otherwise it's a full
             // red layer of pure overdraw under every settled row.
             if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) Box(
-                Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.error),
+                Modifier.fillMaxSize().clip(shape ?: MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.error),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Box(Modifier.fillMaxHeight().width(SwipeRevealWidth), contentAlignment = Alignment.Center) {
@@ -695,18 +706,18 @@ internal fun DebtEntrySwipeContainer(canEdit: Boolean, onDelete: () -> Unit, pen
 }
 
 @Composable
-private fun DebtEntryContent(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean = true) {
+private fun DebtEntryContent(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean = true, shape: androidx.compose.ui.graphics.Shape) {
     val editing = viewModel.entryEditId == entry.id
     // The whole row opens the editor, not just the pencil: the round FAB can
     // sit over the pencil of the row at its height.
     Card(
         onClick = { viewModel.toggleEntryEdit(entry.id) },
         enabled = canEdit && !editing,
-        shape = MaterialTheme.shapes.large,
+        shape = shape,
         modifier = Modifier.fillMaxWidth(),
         colors = androidx.compose.material3.CardDefaults.cardColors(disabledContainerColor = androidx.compose.material3.CardDefaults.cardColors().containerColor, disabledContentColor = MaterialTheme.colorScheme.onSurface),
     ) {
-            Column(Modifier.padding(RytmSpacing.md)) {
+            Column(Modifier.padding(horizontal = RytmSpacing.lg, vertical = if (editing) RytmSpacing.md else 10.dp)) {
                 if (editing) {
                     var amount by remember(entry.id) { mutableStateOf(entry.amount) }
                     var balance by remember(entry.id) { mutableStateOf(entry.balance.toString()) }
@@ -718,12 +729,16 @@ private fun DebtEntryContent(viewModel: DebtViewModel, entry: DebtEntry, currenc
                     }
                     ua.rytm.app.ui.components.RytmTextButton(onClick = { viewModel.toggleEntryEdit(entry.id) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_done)) }
                 } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column {
+                    // Amount over balance on the left, the date on the right (it
+                    // used to trail the balance line, leaving the right half empty).
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
                             // Masked like the balance under it: a payment's sum showed in hide mode.
                             Text(maskedAmount(parsePlainDebtAmount(entry.amount)?.let { ua.rytm.app.ui.screens.finance.formatMoney(it) } ?: entry.amount) + " " + currency, fontWeight = FontWeight.SemiBold)
-                            Text(stringResource(R.string.debt_balance_value, maskedAmount(formatMoney(entry.balance)), currency) + normalizeDebtEntryDate(entry.date).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.debt_balance_value, maskedAmount(formatMoney(entry.balance)), currency), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        val date = normalizeDebtEntryDate(entry.date)
+                        if (date.isNotEmpty()) Text(date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                 }
             }

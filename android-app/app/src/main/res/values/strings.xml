@@ -579,6 +579,8 @@
     <string name="builtin_shift_code_day">Д</string><string name="builtin_shift_code_day_plus">Д+</string><string name="builtin_shift_code_night">Н</string><string name="builtin_shift_code_night_early">Нр</string><string name="builtin_shift_code_night_late">Нп</string><string name="builtin_shift_code_off">В</string>
     <string name="settings_danger_zone">Небезпечна зона</string>
     <string name="debt_forecast_now">зараз</string>
+    <string name="debt_forecast_start">початок</string>
+    <string name="debt_forecast_milestone">До %1$s залишилося %2$s</string>
     <string name="widget_forecast_short">Прогноз</string>
     <string name="profile_panel_settings_subtitle">Тема, мова, категорії, гаманці</string>
     <string name="transaction_more_fields">Дата, коментар, мітки</string>
