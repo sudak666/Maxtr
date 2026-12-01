@@ -234,28 +234,26 @@ fun RytmNavHost() {
             } else {
                 Modifier
             },
-            enterTransition = {
-                if (reducedMotion) EnterTransition.None
-                else fadeIn(tween(180)) + slideInVertically(tween(180)) { contentOffsetPx }
-            },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = {
-                if (reducedMotion) EnterTransition.None
-                else fadeIn(tween(180)) + slideInVertically(tween(180)) { contentOffsetPx }
-            },
-            popExitTransition = { ExitTransition.None },
+            // Fade through (M3): the old tab leaves first, then the new one
+            // comes in. With no exit the new tab faded in over a fully drawn
+            // old one, and the first-frame composition stall (~100 ms on the
+            // A51) left both screens on top of each other (owner's screen
+            // recording, 2026-12-01).
+            enterTransition = { tabEnter(reducedMotion, contentOffsetPx) },
+            exitTransition = { tabExit(reducedMotion) },
+            popEnterTransition = { tabEnter(reducedMotion, contentOffsetPx) },
+            popExitTransition = { tabExit(reducedMotion) },
         ) {
             composable(
                 RytmDestination.Finance.route,
                 // Into and back from its detail screens: the shared X axis
                 // (outgoing drifts left and fades, incoming comes from the right).
                 exitTransition = {
-                    if (isDetailRoute(targetState.destination.route)) detailExit(reducedMotion, forward = true, detailDriftPx) else ExitTransition.None
+                    if (isDetailRoute(targetState.destination.route)) detailExit(reducedMotion, forward = true, detailDriftPx) else tabExit(reducedMotion)
                 },
                 popEnterTransition = {
                     if (isDetailRoute(initialState.destination.route)) detailEnter(reducedMotion, forward = false, detailDriftPx)
-                    else if (reducedMotion) EnterTransition.None
-                    else fadeIn(tween(180)) + slideInVertically(tween(180)) { contentOffsetPx }
+                    else tabEnter(reducedMotion, contentOffsetPx)
                 },
             ) {
                 Box(Modifier.fillMaxSize().profileSwipeToOpen()) {
@@ -624,6 +622,17 @@ private fun RytmTabSlot(destination: RytmDestination, selected: Boolean, pillHei
         }
     }
 }
+
+/** Fade through between tabs, shortened from M3's 90+210 ms so a tab still feels instant. */
+private const val TAB_OUT_MS = 60
+private const val TAB_IN_MS = 150
+
+private fun tabEnter(reducedMotion: Boolean, offsetPx: Int): EnterTransition =
+    if (reducedMotion) EnterTransition.None
+    else fadeIn(tween(TAB_IN_MS, delayMillis = TAB_OUT_MS)) + slideInVertically(tween(TAB_IN_MS, delayMillis = TAB_OUT_MS)) { offsetPx }
+
+private fun tabExit(reducedMotion: Boolean): ExitTransition =
+    if (reducedMotion) ExitTransition.None else fadeOut(tween(TAB_OUT_MS))
 
 /** Shared X axis (M3 motion): a short drift plus a fade, not a full-width slide. */
 private const val DETAIL_MOTION_MS = 300
