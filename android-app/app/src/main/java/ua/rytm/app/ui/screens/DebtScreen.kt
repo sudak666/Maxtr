@@ -212,7 +212,6 @@ fun DebtScreen(
                 item { EmptyDebtState() }
             } else if (cd != null) {
                 item { HeroBalance(cd) }
-                item { ProgressBarSection(cd) }
                 item { ChipStatsRow(cd) }
                 item { DebtForecastCard(cd) }
                 item { InfoPanel(viewModel, cd, canEdit) }
@@ -439,6 +438,9 @@ private fun HeroBalance(cd: Debt) {
             if (cd.startAmount <= 0 && cd.entries.isNotEmpty()) {
                 Text(stringResource(R.string.debt_start_missing), style = MaterialTheme.typography.bodySmall, color = ua.rytm.app.ui.theme.RytmSemantic.warning, modifier = Modifier.padding(top = RytmSpacing.xs))
             }
+            // "How much is left" and "how far along" are one fact; the bar sat
+            // under the card as a separate block (outside review, 2026-12-01).
+            ProgressBarSection(cd, Modifier.padding(top = RytmSpacing.lg))
             // People forget who owes them; asking is awkward. One tap hands a
             // polite text to any messenger — the app sends nothing itself.
             if (cd.owedToMe && cd.currentBalance() > 0) {
@@ -459,15 +461,16 @@ private fun HeroBalance(cd: Debt) {
     }
 }
 
-// Matches the PWA's .salary-bar-fill (reused as-is for #debt-progress-fill,
-// same class) — a green gradient, not the theme's purple.
+// Flat income-green fill inside the hero card (no accent gradients). The
+// fill is the income text tone, so it clears 3:1 against both the card and
+// the empty track in either theme; the exact sums sit in the label above.
 @Composable
-private fun ProgressBarSection(cd: Debt) {
+private fun ProgressBarSection(cd: Debt, modifier: Modifier = Modifier) {
     val target = cd.startAmount
     if (target <= 0) return
     val paid = cd.paid()
     val pct = (paid / target).coerceIn(0.0, 1.0)
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(if (cd.owedToMe) R.string.debt_received else R.string.debt_paid), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Start and paid sums live here now, not in two chips that pushed
@@ -484,9 +487,6 @@ private fun ProgressBarSection(cd: Debt) {
                 .padding(top = 5.dp)
                 .height(6.dp)
                 .clip(RoundedCornerShape(RytmRadii.Pill))
-                // 6% onSurface put the empty part of the bar at ~1.1:1
-                // against the surface; WCAG 1.4.11 wants 3:1 for meaningful
-                // non-text content.
                 .background(MaterialTheme.colorScheme.outlineVariant),
         ) {
             Box(
@@ -494,7 +494,7 @@ private fun ProgressBarSection(cd: Debt) {
                     .fillMaxWidth(pct.toFloat())
                     .fillMaxSize()
                     .clip(RoundedCornerShape(RytmRadii.Pill))
-                    .background(ua.rytm.app.ui.theme.GreenDark),
+                    .background(ua.rytm.app.ui.theme.RytmSemantic.income),
             )
         }
     }
