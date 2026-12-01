@@ -342,28 +342,10 @@ fun FinanceScreen(
         // the amount column.
         floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
         floatingActionButton = {
-            val scrollingUp = listState.lastScrolledBackward
-            androidx.compose.animation.AnimatedVisibility(
-                visible = viewModel.listExpanded && !collapseButtonVisible && scrollingUp,
-                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
-                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { it / 2 },
-            ) {
-                val shape = RoundedCornerShape(RytmRadii.Pill)
-                Row(
-                    modifier = Modifier
-                        .padding(bottom = RytmDimens.BottomContentClearance)
-                        .shadow(6.dp, shape)
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .clickable(role = Role.Button, onClick = ::collapseTransactions)
-                        .padding(horizontal = RytmSpacing.lg, vertical = RytmSpacing.sm),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(RytmIcons.ExpandLess, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.action_collapse_list), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            ua.rytm.app.ui.components.CollapseListPill(
+                visible = viewModel.listExpanded && !collapseButtonVisible && listState.lastScrolledBackward,
+                onClick = ::collapseTransactions,
+            )
         },
     ) { innerPadding ->
         val filtered = viewModel.filteredTransactions
