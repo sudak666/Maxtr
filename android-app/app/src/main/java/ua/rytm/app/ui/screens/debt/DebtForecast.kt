@@ -83,6 +83,23 @@ fun DebtForecastCard(debt: Debt) {
                     modifier = Modifier.padding(start = 7.dp),
                 )
             }
+            val left = if (currentBalance > 0 && avgDown > 0) max(1, ceil(currentBalance / avgDown).roundToInt()) else 0
+            val historyShare = if (left == 0) 1f else (series.size.toFloat() / (series.size + left)).coerceIn(0.35f, 0.8f)
+            val axis = MaterialTheme.typography.labelSmall
+            val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
+            val symbol = currencySymbol(debt.currency)
+            val startLabel = maskedAmount("${formatMoney(start)} $symbol")
+            // Amounts above the chart, time under it: one row used to mix
+            // «75 000 $ · зараз · 2055–2060» (design review, 2026-12-01).
+            if (left > 0) {
+                Row(Modifier.fillMaxWidth().padding(top = RytmSpacing.md)) {
+                    Text(startLabel, style = axis, color = axisColor, maxLines = 1, modifier = Modifier.weight(historyShare))
+                    Row(Modifier.weight(1f - historyShare)) {
+                        Text(maskedAmount("${formatMoney(currentBalance)} $symbol"), style = axis, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+                        Text("0 $symbol", style = axis, color = axisColor, maxLines = 1)
+                    }
+                }
+            }
             val seriesLabels = series.map { maskedAmount(formatMoney(it)) }
             val burndownSummary = stringResource(R.string.debt_forecast_title) + ": " + seriesLabels.joinToString(", ")
             // P5 #7: the chart used to show only the paid part — a nearly flat
@@ -90,12 +107,10 @@ fun DebtForecastCard(debt: Debt) {
             // down to zero at the current pace. The x-axis is not to scale:
             // history keeps at least a third of the width so it stays readable
             // even when hundreds of payments remain.
-            val left = if (currentBalance > 0 && avgDown > 0) max(1, ceil(currentBalance / avgDown).roundToInt()) else 0
-            val historyShare = if (left == 0) 1f else (series.size.toFloat() / (series.size + left)).coerceIn(0.35f, 0.8f)
             DebtBurndownCanvas(
                 series,
                 historyShare = historyShare,
-                modifier = Modifier.fillMaxWidth().height(84.dp).padding(top = RytmSpacing.md)
+                modifier = Modifier.fillMaxWidth().height(if (left > 0) 80.dp else 84.dp).padding(top = if (left > 0) RytmSpacing.xs else RytmSpacing.md)
                     .semantics { contentDescription = burndownSummary },
             )
             // The chart's end says what the text below says: one date at one
@@ -109,16 +124,13 @@ fun DebtForecastCard(debt: Debt) {
                 if (typicalEnd.year == recentEnd.year) typicalEnd.format(java.time.format.DateTimeFormatter.ofPattern("LLL yyyy", locale))
                 else "${minOf(typicalEnd.year, recentEnd.year)}–${maxOf(typicalEnd.year, recentEnd.year)}"
             }
-            val axis = MaterialTheme.typography.labelSmall
-            val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
-            val startLabel = maskedAmount("${formatMoney(start)}\u00A0${currencySymbol(debt.currency)}")
             if (left > 0) {
                 // "now" sits at the junction of the solid and dashed parts.
                 Row(Modifier.fillMaxWidth().padding(top = RytmSpacing.xs, bottom = RytmSpacing.sm)) {
-                    Text(startLabel, style = axis, color = axisColor, maxLines = 1, modifier = Modifier.weight(historyShare))
+                    Text(stringResource(R.string.debt_forecast_start), style = axis, color = axisColor, maxLines = 1, modifier = Modifier.weight(historyShare))
                     Row(Modifier.weight(1f - historyShare)) {
                         Text(stringResource(R.string.debt_forecast_now), style = axis, color = ua.rytm.app.ui.theme.RytmSemantic.link, modifier = Modifier.weight(1f))
-                        Text(finishLabel ?: "0 ${currencySymbol(debt.currency)}", style = axis, color = axisColor, maxLines = 1)
+                        if (finishLabel != null) Text(finishLabel, style = axis, color = axisColor, maxLines = 1)
                     }
                 }
             } else {
@@ -130,7 +142,25 @@ fun DebtForecastCard(debt: Debt) {
                 else -> {
                     val paymentsLeft = max(1, ceil(currentBalance / avgDown).roundToInt())
                     val avgStr = maskedAmount("${formatMoney(avgDown.roundToInt().toDouble())}\u00A0${currencySymbol(debt.currency)}")
-                    Text(pluralStringResource(R.plurals.debt_payments_left, paymentsLeft, paymentsLeft), style = MaterialTheme.typography.bodyMedium)
+                    // A near round goal leads; the decades-long count is context
+                    // under it (design review, 2026-12-01).
+                    val milestone = DebtPaceCalc.nextMilestone(start, currentBalance)
+                    if (milestone != null) {
+                        Text(
+                            stringResource(
+                                R.string.debt_forecast_milestone,
+                                maskedAmount("${formatMoney(milestone)} $symbol"),
+                                maskedAmount("${formatMoney(currentBalance - milestone)} $symbol"),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Text(
+                        pluralStringResource(R.plurals.debt_payments_left, paymentsLeft, paymentsLeft),
+                        style = if (milestone != null) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                        color = if (milestone != null) MaterialTheme.colorScheme.onSurfaceVariant else androidx.compose.ui.graphics.Color.Unspecified,
+                    )
                     Text(stringResource(R.string.debt_average_payment, avgStr), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // At the user's real cadence: payments left × median gap between them.
                     pace?.typicalGapDays?.let { gap ->

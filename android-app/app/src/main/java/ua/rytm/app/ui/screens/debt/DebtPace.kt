@@ -45,6 +45,22 @@ object DebtPaceCalc {
         return ceil(typical * 2 / step) * step
     }
 
+    /**
+     * The next round balance below [balance] — a near goal for a long loan
+     * («до 50 000 $ залишилось 3 704 $») next to a decades-away finish. Steps
+     * are about a tenth of [start], rounded down to 1/2/5 × 10ⁿ; null once
+     * the next step would be zero (the payoff itself is the goal then).
+     */
+    fun nextMilestone(start: Double, balance: Double): Double? {
+        if (start <= 0 || balance <= 0) return null
+        val raw = start / 10
+        val base = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(raw)))
+        val f = raw / base
+        val step = base * when { f >= 5 -> 5; f >= 2 -> 2; else -> 1 }
+        val milestone = kotlin.math.floor((balance - 0.005) / step) * step
+        return milestone.takeIf { it > 0 }
+    }
+
     private fun median(v: List<Double>): Double {
         val s = v.sorted()
         return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
