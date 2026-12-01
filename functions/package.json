@@ -13,5 +13,8 @@
     "firebase-functions": "^7.4.0",
     "google-auth-library": "^11.3.4"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "rimraf": "^6.1.4"
+  }
 }
