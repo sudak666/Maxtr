@@ -65,6 +65,10 @@ class ShiftsViewModel(
     var visibleMonth by mutableStateOf(YearMonth.now())
         private set
 
+    /** Whether any day of the month on screen already has a shift (quick fill would replace it). */
+    val visibleMonthHasShifts: Boolean
+        get() { val prefix = "$visibleMonth-"; return shiftsByDate.any { (k, v) -> k.startsWith(prefix) && v.isNotEmpty() } }
+
     var dayModalDateKey by mutableStateOf<String?>(null)
         private set
     var dayModalSelection by mutableStateOf<Set<String>>(emptySet())

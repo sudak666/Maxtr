@@ -16,7 +16,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -74,7 +73,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -87,7 +85,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ua.rytm.app.ui.ReducedMotionVisibility
-import ua.rytm.app.ui.motionAwareSpec
 import ua.rytm.app.ui.motionProgress
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.auth.FirebaseAuth
@@ -124,7 +121,6 @@ import ua.rytm.app.ui.icons.Bolt
 import ua.rytm.app.ui.icons.ChevronLeft
 import ua.rytm.app.ui.icons.ChevronRight
 import ua.rytm.app.ui.icons.EventAvailable
-import ua.rytm.app.ui.icons.ExpandMore
 import ua.rytm.app.ui.icons.Schedule
 import ua.rytm.app.ui.icons.Style
 import ua.rytm.app.ui.icons.TrendingUp
@@ -409,38 +405,18 @@ internal fun QuickFillPanel(vm: ShiftsViewModel, onOpenShiftTypes: () -> Unit) {
     // edge) — this Card is a leftover from before the panel was moved into
     // its own Dialog, when it used to sit inline among other cards in the
     // main scrolling list and genuinely needed its own chrome.
+    var replaceMonthConfirmVisible by rememberSaveable { mutableStateOf(false) }
+    // A plain sheet title (2026-12-02): the header used to be the old inline
+    // card's collapsible row, and its "^" chevron closed the whole sheet —
+    // read as "collapse", not "close". Swipe, scrim and Back close it, as
+    // every other sheet in the app.
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(RytmRadii.Row)).clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = androidx.compose.ui.semantics.Role.Button,
-                onClick = vm::toggleQuickFillExpanded,
-            ).padding(horizontal = RytmSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) { Icon(RytmIcons.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(21.dp)) }
-            Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                Text(stringResource(R.string.shifts_quick_fill), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Black)
-                Text(
-                    stringResource(R.string.shifts_quick_fill_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            val rotation by androidx.compose.animation.core.animateFloatAsState(
-                if (vm.quickFillExpanded) 180f else 0f,
-                animationSpec = motionAwareSpec(androidx.compose.animation.core.spring()),
-                label = "chevron",
-            )
-            Box(Modifier.size(34.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(RytmIcons.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(rotation))
-            }
-        }
-        ReducedMotionVisibility(visible = vm.quickFillExpanded) {
+        ua.rytm.app.ui.components.RytmSheetTitle(
+            stringResource(R.string.shifts_quick_fill),
+            subtitle = stringResource(R.string.shifts_quick_fill_hint),
+            modifier = Modifier.padding(horizontal = RytmSpacing.sm),
+        )
+        run {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.sm, vertical = RytmSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(RytmSpacing.md),
@@ -470,15 +446,33 @@ internal fun QuickFillPanel(vm: ShiftsViewModel, onOpenShiftTypes: () -> Unit) {
                     )
                 }
                 val monthName = vm.visibleMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, LocalConfiguration.current.locales[0])
+                // Filling replaces the whole month, hand-marked days included —
+                // it used to do that with no warning.
                 androidx.compose.material3.Button(
                     onClick = {
-                        vm.applyTemplate()
-                        vm.toggleQuickFillExpanded()
+                        if (vm.visibleMonthHasShifts) replaceMonthConfirmVisible = true
+                        else {
+                            vm.applyTemplate()
+                            vm.toggleQuickFillExpanded()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(RytmRadii.Row),
                 ) {
                     Text(stringResource(R.string.shifts_fill_month, monthName))
+                }
+                if (replaceMonthConfirmVisible) {
+                    RytmDestructiveConfirm(
+                        title = stringResource(R.string.shifts_fill_month, monthName),
+                        body = stringResource(R.string.shifts_fill_month_confirm),
+                        confirmLabel = stringResource(R.string.shifts_fill_month_replace),
+                        onConfirm = {
+                            replaceMonthConfirmVisible = false
+                            vm.applyTemplate()
+                            vm.toggleQuickFillExpanded()
+                        },
+                        onDismiss = { replaceMonthConfirmVisible = false },
+                    )
                 }
 
                 Row(
@@ -636,18 +630,27 @@ internal fun LegendRow(types: List<ShiftType>, brushTypeId: String?, onSelect: (
                 }
             }
         }
+        // Icon + word, not a bare bolt: the lone icon didn't say what it did
+        // (owner, 2026-12-02).
         if (onQuickFill != null) {
-            val quickFillLabel = stringResource(R.string.shifts_quick_fill)
-            Box(
+            val shape = RoundedCornerShape(RytmRadii.Pill)
+            Row(
                 Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
+                    .heightIn(min = 40.dp)
+                    .clip(shape)
                     .background(MaterialTheme.colorScheme.primaryContainer)
-                    .clickable(onClickLabel = quickFillLabel, role = Role.Button, onClick = onQuickFill)
-                    .semantics { contentDescription = quickFillLabel },
-                contentAlignment = Alignment.Center,
+                    .clickable(role = Role.Button, onClick = onQuickFill)
+                    .padding(horizontal = RytmSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(RytmIcons.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                Icon(RytmIcons.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
+                Text(
+                    stringResource(R.string.shifts_quick_fill_short),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
             }
         }
         }

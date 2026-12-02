@@ -152,6 +152,8 @@
     <string name="shifts_quick_fill">Швидке заповнення</string>
     <string name="shifts_quick_fill_hint">Заповни місяць за твоїм шаблоном</string>
     <string name="shifts_fill_month">Заповнити %1$s</string>
+    <string name="shifts_fill_month_confirm">Усі позначені дні цього місяця буде замінено шаблоном, зокрема змінені вручну. Дію не можна скасувати.</string>
+    <string name="shifts_fill_month_replace">Замінити</string>
     <string name="shifts_autofill_future">Автоматично надалі</string>
     <string name="shift_type">Тип зміни</string>
     <string name="shift_pattern">Періодичність</string>
