@@ -213,9 +213,12 @@ fun RytmNavHost() {
     val expandedWidth = widthDp >= 840
     val mediumWidth = widthDp >= 600
 
+    // While the profile panel covers the screen, what is under it must not be
+    // reachable: TalkBack swiped from the panel straight into Finance rows.
+    val hiddenUnderOverlay = if (profileOverlay.visible) Modifier.clearAndSetSemantics { } else Modifier
     Row(Modifier.fillMaxSize()) {
     if (mediumWidth) {
-        RytmNavigationRail(navController)
+        RytmNavigationRail(navController, hiddenUnderOverlay)
     }
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
@@ -223,7 +226,8 @@ fun RytmNavHost() {
             onRefresh = ::refresh,
             modifier = Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .clipToBounds(),
+                .clipToBounds()
+                .then(hiddenUnderOverlay),
         ) {
         NavHost(
             navController = navController,
@@ -320,7 +324,7 @@ fun RytmNavHost() {
     )
     androidx.compose.animation.AnimatedVisibility(
         visible = !mediumWidth && !onDetail,
-        modifier = Modifier.align(Alignment.BottomCenter),
+        modifier = Modifier.align(Alignment.BottomCenter).then(hiddenUnderOverlay),
         enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(200)) + androidx.compose.animation.slideInVertically(tween(200)) { it / 2 },
         exit = if (reducedMotion) ExitTransition.None else androidx.compose.animation.fadeOut(tween(150)) + androidx.compose.animation.slideOutVertically(tween(150)) { it / 2 },
     ) {
@@ -361,7 +365,7 @@ fun RytmNavHost() {
  * landscape phones over 600dp). Same accent-glyph selection as the floating capsule.
  */
 @Composable
-private fun RytmNavigationRail(navController: androidx.navigation.NavHostController) {
+private fun RytmNavigationRail(navController: androidx.navigation.NavHostController, modifier: Modifier = Modifier) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val plus = ua.rytm.app.ui.components.LocalPrimaryAction.current?.action
@@ -371,7 +375,7 @@ private fun RytmNavigationRail(navController: androidx.navigation.NavHostControl
     val compactHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
     NavigationRail(
         containerColor = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.safeDrawingPadding(),
+        modifier = modifier.safeDrawingPadding(),
         header = { plus?.let { PrimaryPlusButton(it, size = if (compactHeight) 48.dp else 56.dp) } },
     ) {
         RytmDestination.bar.forEach { destination ->

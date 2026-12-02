@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -681,7 +682,7 @@ private fun OperatorRow(onOperator: (Char) -> Unit) {
                 modifier = Modifier.weight(1f).heightIn(min = RytmDimens.TouchTarget).semantics { this.contentDescription = description },
                 shape = RoundedCornerShape(RytmRadii.Control),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-            ) { Text(op.toString(), style = MaterialTheme.typography.titleLarge) }
+            ) { Text(op.toString(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics { }) }
         }
     }
 }
