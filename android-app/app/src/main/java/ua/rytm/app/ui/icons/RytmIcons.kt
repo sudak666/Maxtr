@@ -223,6 +223,18 @@ private val _calendarMonth by lazy { icon("CalendarMonth",
 /** Lucide `calendar`. */
 val RytmIcons.CalendarMonth: ImageVector get() = _calendarMonth
 
+private val _calendarExport by lazy { icon("CalendarExport",
+        "m14 18 4-4 4 4",
+        "M16 2v4",
+        "M18 22v-8",
+        "M21 11.343V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9",
+        "M3 10h18",
+        "M8 2v4",
+) }
+
+/** Lucide `calendar-arrow-up`: send the month to a calendar app. */
+val RytmIcons.CalendarExport: ImageVector get() = _calendarExport
+
 private val _cameraAlt by lazy { icon("CameraAlt",
         "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z",
         "M9,13 a3,3 0 1 0 6,0 a3,3 0 1 0 -6,0",

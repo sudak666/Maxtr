@@ -2,7 +2,6 @@ package ua.rytm.app.ui.screens.shifts
 import ua.rytm.app.ui.theme.RytmSpacing
 import ua.rytm.app.ui.components.rememberRytmHaptics
 import ua.rytm.app.ui.components.fadingEdges
-import ua.rytm.app.ui.icons.Share
 import ua.rytm.app.ui.icons.Payments
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -42,7 +41,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -72,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -118,6 +117,7 @@ import ua.rytm.app.ui.icons.RytmIcons
 import ua.rytm.app.ui.icons.ArrowBack
 import ua.rytm.app.ui.icons.BeachAccess
 import ua.rytm.app.ui.icons.Bolt
+import ua.rytm.app.ui.icons.CalendarExport
 import ua.rytm.app.ui.icons.ChevronLeft
 import ua.rytm.app.ui.icons.ChevronRight
 import ua.rytm.app.ui.icons.EventAvailable
@@ -724,10 +724,12 @@ internal fun MonthNav(viewModel: ShiftsViewModel) {
             Icon(RytmIcons.ChevronRight, contentDescription = stringResource(R.string.action_next_month))
         }
         // Export the month to any calendar app via the system share sheet.
+        // A calendar glyph, not the generic share one: it sends an .ics file,
+        // and "share" didn't say what would be shared (2026-12-02).
         val context = LocalContext.current
         val chooserTitle = stringResource(R.string.shifts_export_calendar)
         IconButton(onClick = { shareMonthIcs(context, viewModel, chooserTitle) }) {
-            Icon(RytmIcons.Share, contentDescription = chooserTitle)
+            Icon(RytmIcons.CalendarExport, contentDescription = chooserTitle)
         }
     }
 }
@@ -837,8 +839,6 @@ internal fun DayCell(
         assigned.isNotEmpty() -> MaterialTheme.colorScheme.surfaceContainerHigh
         else -> Color.Transparent
     }
-    // Neutral, not the expense red: a weekend is not an error or a cost.
-    val weekendAccent = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     val shown = assigned.take(2)
     val overflow = assigned.size - shown.size
 
@@ -921,12 +921,13 @@ internal fun DayCell(
                     color = if (isOutsideMonth) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            // Weekends were signalled by a reddish tint alone (2.13:1 dark /
-            // 2.53:1 light) — WCAG 1.4.1. A real marker carries the meaning
-            // now; the number itself keeps full-contrast body color.
-            if (isWeekend) Box(Modifier.size(5.dp).background(weekendAccent, CircleShape))
+            // No weekend marker (2026-12-02): the СБ/НД column headers already
+            // say it, and the unexplained dots read as noise. TalkBack still
+            // hears "вихідний" from the cell description.
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        // Other-month days fade their tokens with the number: a bright «Д» on
+        // 30 Nov read as counted in December's total (it isn't).
+        Row(Modifier.alpha(if (isOutsideMonth) 0.45f else 1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             shown.forEach { type ->
                 val accent = Color(type.colorHex)
                 Box(
