@@ -562,7 +562,8 @@ export function processAutoFillShifts(){
   let cursor=new Date(AppState.autoFillSchedule.anchorDate+'T00:00:00');
   if(cursor<earliest) cursor=earliest;
   let added=0, guard=0;
-  while(cursor<=today && guard<60){
+  // today-60..today is 61 days; `guard<60` stopped at yesterday, so today never filled.
+  while(cursor<=today && guard<=60){
     const key=`${cursor.getFullYear()}-${String(cursor.getMonth()+1).padStart(2,'0')}-${String(cursor.getDate()).padStart(2,'0')}`;
     if(!AppState.shifts[key]){
       const typeId=autoFillTypeForDate(key);

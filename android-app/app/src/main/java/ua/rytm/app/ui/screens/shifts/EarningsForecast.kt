@@ -10,7 +10,7 @@ import kotlin.math.ceil
  *
  * - [earned]: shifts on days up to and including today.
  * - [planned]: shifts already placed on days after today.
- * - [fromSchedule]: days after today with nothing placed yet that the
+ * - [fromSchedule]: days from today on with nothing placed yet that the
  *   autofill schedule will fill (same on/off cycle as processAutoFillShifts).
  */
 data class MonthForecast(
@@ -57,7 +57,9 @@ object EarningsForecast {
                     planned += sum
                     plannedShifts += ids.count { byId[it]?.isOff == false }
                 } else earned += sum
-            } else if (day.isAfter(today) && scheduleType != null && anchor != null && period > 0) {
+            } else if (!day.isBefore(today) && scheduleType != null && anchor != null && period > 0) {
+                // Today counts too: autofill only runs on load, so an app left
+                // open past midnight hasn't placed today's shift yet.
                 val diff = ChronoUnit.DAYS.between(anchor, day)
                 if (diff >= 0 && diff % period < cycle.first) {
                     fromSchedule += scheduleType.amount

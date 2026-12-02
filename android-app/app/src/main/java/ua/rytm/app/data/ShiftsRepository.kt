@@ -102,7 +102,9 @@ class ShiftsRepository(private val db: RytmDatabase, private val sync: ShiftsSyn
         val existing = db.shiftDayDao().getAllAssignedDateKeys().toHashSet()
         val newEntities = mutableListOf<ShiftDayEntity>()
         var guard = 0
-        while (!cursor.isAfter(today) && guard < 60) {
+        // today-60..today is 61 days: a `< 60` guard stopped at yesterday
+        // whenever the anchor was older than 60 days, so today never filled.
+        while (!cursor.isAfter(today) && guard <= 60) {
             val key = cursor.toString()
             if (key !in existing) {
                 val diffDays = ChronoUnit.DAYS.between(anchor, cursor)

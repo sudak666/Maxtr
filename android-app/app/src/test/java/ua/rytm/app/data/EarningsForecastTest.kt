@@ -45,6 +45,17 @@ class EarningsForecastTest {
         assertEquals(2000.0, f.planned, 0.0)
     }
 
+    @Test fun emptyTodayCountsFromSchedule() {
+        // Reported 2026-12-02: daily schedule, Dec 1 worked, Dec 2 (today) still
+        // empty -> forecast showed 1 000 + 29 000 and skipped today.
+        val dec = YearMonth.of(2026, 12)
+        val schedule = AutoFillSchedule(enabled = true, typeId = "d", pattern = "every", anchorDate = "2026-06-01")
+        val f = EarningsForecast.forMonth(dec, LocalDate.of(2026, 12, 2), mapOf("2026-12-01" to listOf("d")), types, schedule)
+        assertEquals(1500.0, f.earned, 0.0)
+        assertEquals(30, f.scheduleShifts)
+        assertEquals(31 * 1500.0, f.total, 0.0)
+    }
+
     @Test fun disabledOrOffTypeScheduleAddsNothing() {
         val disabled = AutoFillSchedule(enabled = false, typeId = "d", pattern = "every", anchorDate = "2026-09-01")
         val offType = AutoFillSchedule(enabled = true, typeId = "o", pattern = "every", anchorDate = "2026-09-01")
