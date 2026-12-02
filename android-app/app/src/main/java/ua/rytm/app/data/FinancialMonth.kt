@@ -24,8 +24,32 @@ object FinancialMonth {
 
     /** [date] is "yyyy-MM-dd…"; plain string order is date order. */
     fun contains(month: YearMonth, date: String): Boolean {
-        val d = date.take(10)
-        return d >= firstDay(month).toString() && d <= lastDay(month).toString()
+        val b = bounds(month)
+        return comparePrefix(date, b.first) >= 0 && comparePrefix(date, b.last) <= 0
+    }
+
+    // contains() runs for every transaction in every month filter. It used to
+    // build two LocalDates and four strings per call, enough garbage to cost
+    // tens of ms on a tab switch (A51 profile, 2026-12-01). Callers filter one
+    // month at a time, so a single remembered month is enough.
+    private class Bounds(val month: YearMonth, val startDay: Int, val first: String, val last: String)
+    @Volatile private var lastBounds: Bounds? = null
+
+    private fun bounds(month: YearMonth): Bounds {
+        val start = startDay
+        lastBounds?.let { if (it.month == month && it.startDay == start) return it }
+        return Bounds(month, start, firstDay(month).toString(), lastDay(month).toString()).also { lastBounds = it }
+    }
+
+    /** `date.take(10).compareTo(bound)` without the substring. */
+    private fun comparePrefix(date: String, bound: String): Int {
+        val n = minOf(10, date.length)
+        val m = minOf(n, bound.length)
+        for (i in 0 until m) {
+            val d = date[i] - bound[i]
+            if (d != 0) return d
+        }
+        return n - bound.length
     }
 
     /** 1 on the month's first day. */

@@ -32,6 +32,19 @@ class FinancialMonthTest {
         assertFalse(FinancialMonth.contains(oct, "2026-11-10"))
     }
 
+    // contains() remembers the last month's bounds; a changed start day or
+    // another month must not reuse them, and odd strings compare like take(10).
+    @Test fun rememberedBoundsFollowStartDayAndMonth() {
+        val oct = YearMonth.of(2026, 10)
+        assertTrue(FinancialMonth.contains(oct, "2026-10-05"))
+        FinancialMonth.startDay = 10
+        assertFalse(FinancialMonth.contains(oct, "2026-10-05"))
+        assertTrue(FinancialMonth.contains(YearMonth.of(2026, 9), "2026-10-05"))
+        assertFalse(FinancialMonth.contains(oct, "2026-10"))
+        assertFalse(FinancialMonth.contains(oct, ""))
+        assertTrue(FinancialMonth.contains(oct, "2026-10-31 garbage"))
+    }
+
     @Test fun dayNumberAndCutoff() {
         FinancialMonth.startDay = 25
         assertEquals(8, FinancialMonth.dayNumber(LocalDate.of(2026, 3, 4)))
