@@ -75,7 +75,7 @@ class ShiftsRepository(private val db: RytmDatabase, private val sync: ShiftsSyn
         try {
             db.autoFillScheduleDao().upsert(schedule.toEntity())
             if (processDays) processAutoFillShifts()
-            sync.saveAutoFillAndDays(uid, profileId)
+            sync.saveAutoFillAndDays(uid, profileId, oldDays)
         } catch (e: Exception) {
             if (oldSchedule == null) db.autoFillScheduleDao().clearAll() else db.autoFillScheduleDao().upsert(oldSchedule)
             db.shiftDayDao().replaceAll(oldDays)
@@ -129,7 +129,7 @@ class ShiftsRepository(private val db: RytmDatabase, private val sync: ShiftsSyn
         val oldTypes = db.shiftTypeDao().getAllOnce(); val oldDays = db.shiftDayDao().getAllOnce()
         try {
             db.shiftTypeDao().deleteById(id); db.shiftDayDao().deleteByShiftTypeId(id)
-            sync.saveShiftTypesAndDays(uid, profileId)
+            sync.saveShiftTypesAndDays(uid, profileId, oldDays)
         } catch (e: Exception) {
             db.shiftTypeDao().replaceAll(oldTypes); db.shiftDayDao().replaceAll(oldDays); throw e
         }
@@ -138,7 +138,7 @@ class ShiftsRepository(private val db: RytmDatabase, private val sync: ShiftsSyn
     private suspend fun mutateDays(uid: String, profileId: String, block: suspend () -> Unit) {
         LocalWriteLock.mutex.withLock {
             val old = db.shiftDayDao().getAllOnce()
-            try { block(); sync.saveShiftDays(uid, profileId) }
+            try { block(); sync.saveShiftDays(uid, profileId, old) }
             catch (e: Exception) { db.shiftDayDao().replaceAll(old); throw e }
         }
     }

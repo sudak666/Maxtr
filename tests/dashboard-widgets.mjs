@@ -53,6 +53,7 @@ export function writeBatch(){ const ops = []; return { set(ref, data){ if (!_ign
 export async function updateDoc(ref, data){ const existing = _docs.get(ref.path) || {}; const merged = { ...existing, ...data }; _docs.set(ref.path, merged); }
 export function arrayUnion(...items){ return { __isArrayUnion: true, items }; }
 export function arrayRemove(...items){ return { __isArrayRemove: true, items }; }
+export function deleteField(){ return { __isDeleteField: true }; }
 `;
 const STUB_AUTH = `
 export function getAuth(){ return {}; }

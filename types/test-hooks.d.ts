@@ -15,5 +15,7 @@ declare interface Window {
     addTransaction: typeof import('../js/finance.js').addTransaction;
     scanReceiptImage: typeof import('../js/receipt-ocr.js').scanReceiptImage;
     maybeRefreshCryptoTop: typeof import('../js/dashboard-widgets.js').maybeRefreshCryptoTop;
+    scheduleSave: typeof import('../js/color-picker.js').scheduleSave;
+    flushPendingSave: typeof import('../js/color-picker.js').flushPendingSave;
   };
 }

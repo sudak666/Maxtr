@@ -65,12 +65,15 @@ export async function updateDoc(ref, data){
     const v = data[k];
     if (v && v.__isArrayUnion) { const arr = Array.isArray(merged[k]) ? merged[k].slice() : []; v.items.forEach((item) => { if (!arr.includes(item)) arr.push(item); }); merged[k] = arr; }
     else if (v && v.__isArrayRemove) { const arr = Array.isArray(merged[k]) ? merged[k].slice() : []; merged[k] = arr.filter((item) => !v.items.includes(item)); }
+    else if (k.includes('.')) { const parts = k.split('.'); merged[parts[0]] = { ...(merged[parts[0]] || {}) }; let o = merged[parts[0]]; parts.slice(1, -1).forEach((p) => { o[p] = { ...(o[p] || {}) }; o = o[p]; }); if (v && v.__isDeleteField) delete o[parts[parts.length - 1]]; else o[parts[parts.length - 1]] = v; }
+    else if (v && v.__isDeleteField) { delete merged[k]; }
     else { merged[k] = v; }
   }
   _docs.set(ref.path, merged);
 }
 export function arrayUnion(...items){ return { __isArrayUnion: true, items }; }
 export function arrayRemove(...items){ return { __isArrayRemove: true, items }; }
+export function deleteField(){ return { __isDeleteField: true }; }
 `;
 function stubFirestore(seed) {
   return STUB_FIRESTORE_TEMPLATE.replace('__SEED__', JSON.stringify(seed));

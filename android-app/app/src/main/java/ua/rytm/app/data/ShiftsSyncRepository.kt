@@ -1,5 +1,7 @@
 package ua.rytm.app.data
 
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
@@ -101,8 +103,9 @@ class ShiftsSyncRepository(private val db: RytmDatabase, private val firestore: 
         shiftsDocRef(uid, profileId).setFields(mapOf("shiftTypes" to types, "updatedAt" to System.currentTimeMillis())).enqueue()
     }
 
-    suspend fun saveShiftDays(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
-        saveShiftDaysLocked(uid, profileId)
+    /** Writes the calendar days that differ from [before] (this device's own edit). */
+    suspend fun saveShiftDays(uid: String, profileId: String = DEFAULT_PROFILE_ID, before: List<ShiftDayEntity>) = saveMutex.withLock {
+        writeDays(uid, profileId, before, emptyMap())
     }
 
     suspend fun saveAutoFillSchedule(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
@@ -110,23 +113,40 @@ class ShiftsSyncRepository(private val db: RytmDatabase, private val firestore: 
         shiftsDocRef(uid, profileId).setFields(mapOf("autoFillSchedule" to schedule.toRemoteMap(), "updatedAt" to System.currentTimeMillis())).enqueue()
     }
 
-    suspend fun saveShiftTypesAndDays(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
+    suspend fun saveShiftTypesAndDays(uid: String, profileId: String = DEFAULT_PROFILE_ID, before: List<ShiftDayEntity>) = saveMutex.withLock {
         val types = db.shiftTypeDao().getAllOnce().map { it.toRemoteMap() }
-        val days = db.shiftDayDao().getAllOnce().groupBy({ it.dateKey }, { it.shiftTypeId })
-        shiftsDocRef(uid, profileId).setFields(mapOf("shiftTypes" to types, "data" to days, "updatedAt" to System.currentTimeMillis())).enqueue()
+        writeDays(uid, profileId, before, mapOf("shiftTypes" to types))
     }
 
-    suspend fun saveAutoFillAndDays(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
+    suspend fun saveAutoFillAndDays(uid: String, profileId: String = DEFAULT_PROFILE_ID, before: List<ShiftDayEntity>) = saveMutex.withLock {
         val schedule = db.autoFillScheduleDao().getOnce() ?: AutoFillScheduleEntity(0, false, "", "every", "")
-        val days = db.shiftDayDao().getAllOnce().groupBy({ it.dateKey }, { it.shiftTypeId })
-        shiftsDocRef(uid, profileId).setFields(mapOf("autoFillSchedule" to schedule.toRemoteMap(), "data" to days, "updatedAt" to System.currentTimeMillis())).enqueue()
+        writeDays(uid, profileId, before, mapOf("autoFillSchedule" to schedule.toRemoteMap()))
     }
 
-    private suspend fun saveShiftDaysLocked(uid: String, profileId: String) {
-        val days = db.shiftDayDao().getAllOnce().groupBy({ it.dateKey }, { it.shiftTypeId })
-        shiftsDocRef(uid, profileId).setFields(mapOf("data" to days, "updatedAt" to System.currentTimeMillis())).enqueue()
+    // Each changed day is its own field path (`data.2026-12-05`), never the
+    // whole `data` map: a device back from offline used to replace the map
+    // with its own copy and drop the days another device set meanwhile.
+    private suspend fun writeDays(uid: String, profileId: String, before: List<ShiftDayEntity>, fields: Map<String, Any?>) {
+        val changes = changedShiftDays(before, db.shiftDayDao().getAllOnce())
+        if (changes.isEmpty() && fields.isEmpty()) return
+        val all = fields + ("updatedAt" to System.currentTimeMillis())
+        val data = changes.mapValues { (_, ids) -> ids ?: FieldValue.delete() }
+        val paths = all.keys.map { FieldPath.of(it) } + changes.keys.map { FieldPath.of("data", it) }
+        val payload = if (data.isEmpty()) all else all + ("data" to data)
+        shiftsDocRef(uid, profileId).set(payload, SetOptions.mergeFieldPaths(paths)).enqueue()
     }
 }
+
+/** Day key → its new shift ids, or null when the day was cleared. Pure, for tests. */
+internal fun changedShiftDays(before: List<ShiftDayEntity>, after: List<ShiftDayEntity>): Map<String, List<String>?> {
+    val old = before.groupBy({ it.dateKey }, { it.shiftTypeId })
+    val new = after.groupBy({ it.dateKey }, { it.shiftTypeId })
+    val out = linkedMapOf<String, List<String>?>()
+    new.forEach { (k, ids) -> if (old[k] != ids) out[k] = ids }
+    old.keys.forEach { k -> if (k !in new) out[k] = null }
+    return out
+}
+
 
 private fun AutoFillScheduleEntity.toRemoteMap(): Map<String, Any> = mapOf(
     "enabled" to enabled, "typeId" to typeId, "pattern" to pattern, "anchorDate" to anchorDate,
