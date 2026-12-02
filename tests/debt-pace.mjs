@@ -20,6 +20,11 @@ assert.equal(debtPace(1000, [{ balance: 900, date: '01.01.2026' }, { balance: 80
 const rising = debtPace(1000, [900, 800, 700, 600, 450, 300, 150].map((balance, i) => ({ balance, date: `01.0${i + 1}.2026` })));
 assert.equal(rising.typicalPayment, 125);
 assert.equal(rising.recentPayment, 150);
+// $1 and $2 after 150-a-month payments are not a new pace ("2061-6584"); a real slowdown still counts.
+const tiny = debtPace(1000, [850, 700, 550, 400, 250, 249, 247].map((balance, i) => ({ balance, date: `01.0${i + 1}.2026` })));
+assert.equal(tiny.recentPayment, tiny.typicalPayment);
+const slower = debtPace(1000, [850, 700, 550, 400, 340, 280, 220].map((balance, i) => ({ balance, date: `01.0${i + 1}.2026` })));
+assert.equal(slower.recentPayment, 60);
 const few = debtPace(1000, [{ balance: 900 }, { balance: 700 }]);
 assert.equal(few.recentPayment, few.typicalPayment);
 assert.equal(finishDate(250, 100, 30, 0), 90 * 86400000);

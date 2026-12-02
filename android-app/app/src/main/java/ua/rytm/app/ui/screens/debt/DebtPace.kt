@@ -32,7 +32,11 @@ object DebtPaceCalc {
         val dates = recent.mapNotNull { parseDate(it.second) }.sorted()
         val gaps = dates.zipWithNext { a, b -> ChronoUnit.DAYS.between(a, b) }.filter { it > 0 }
         // Median, not mean: a lump sum among the last three must not set the pace either.
-        val latest = if (downs.size > RECENT_WINDOW) median(downs.takeLast(RECENT_WINDOW).map { it.first }) else typical
+        val recentMedian = if (downs.size > RECENT_WINDOW) median(downs.takeLast(RECENT_WINDOW).map { it.first }) else typical
+        // A recent pace under a third of the usual one is a few odd small
+        // payments, not a new pace: $1 and $2 after ~150 $ a month stretched
+        // the range to "2061–6584". It then leaves the range out.
+        val latest = if (recentMedian < typical / 3) typical else recentMedian
         return DebtPace(typical, if (gaps.size >= 2) Math.round(median(gaps.map { it.toDouble() })) else null, latest)
     }
 
