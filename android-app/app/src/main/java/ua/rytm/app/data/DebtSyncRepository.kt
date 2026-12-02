@@ -1,6 +1,8 @@
 package ua.rytm.app.data
 
 import androidx.room.withTransaction
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
@@ -36,17 +38,29 @@ class DebtSyncRepository(private val db: RytmDatabase, private val firestore: Fi
     private fun debtDocRef(uid: String, profileId: String) =
         firestore.collection("users").document(uid).collection("max_tracker").document(profileDocName("debt", profileId))
 
+    // What this device last read from / wrote to each doc's `debts` map, as
+    // leaf paths. Saves send only the leaves that differ from it, so a write
+    // never replaces a loan or payment another device changed meanwhile.
+    // Unknown (not synced yet in this process) → every current leaf is sent
+    // and nothing is deleted.
+    private val baselines = mutableMapOf<String, Map<List<String>, Any?>>()
+
     suspend fun syncDebtsOnSignIn(uid: String, profileId: String = DEFAULT_PROFILE_ID) {
         val docRef = debtDocRef(uid, profileId)
         val snapshot = docRef.get().await()
-        val data = snapshot.get("data") as? Map<*, *>
-        val remoteDebts = data?.get("debts") as? List<*>
-        if (snapshot.exists() && remoteDebts != null) {
+        val map = snapshot.get("debts") as? Map<*, *>
+        val legacy = (snapshot.get("data") as? Map<*, *>)?.get("debts") as? List<*>
+        val remote: List<Map<*, *>>? = when {
+            !snapshot.exists() -> null
+            map != null -> map.values.mapNotNull { (it as? Map<*, *>)?.let(::entriesAsList) }
+            legacy != null -> legacy.mapNotNull { it as? Map<*, *> }
+            else -> null
+        }
+        if (remote != null) {
             // Remote wins on cold sign-in — same bootstrap direction as every other synced domain.
             val debts = mutableListOf<DebtEntity>()
             val entries = mutableListOf<DebtEntryEntity>()
-            remoteDebts.forEach { d ->
-                val m = d as? Map<*, *> ?: return@forEach
+            remote.forEach { m ->
                 val debt = parseRemoteDebt(m) ?: return@forEach
                 debts += debt
                 (m["entries"] as? List<*>)?.forEach { e ->
@@ -59,26 +73,93 @@ class DebtSyncRepository(private val db: RytmDatabase, private val firestore: Fi
                 db.debtDao().insertAll(debts)
                 db.debtEntryDao().insertAll(entries)
             }
+            saveMutex.withLock {
+                if (map != null) baselines[key(uid, profileId)] = debtLeaves(debts, entries)
+                else {
+                    // A doc from before per-loan paths: move it over once, whole.
+                    baselines.remove(key(uid, profileId))
+                    writeChanges(uid, profileId, (snapshot.get("data") as? Map<*, *>)?.get("currentDebtId"))
+                }
+            }
         } else {
             // First-time account (no debt doc yet) — push this device's local debts up as the seed.
-            val localDebts = db.debtDao().getAllOnce()
-            val localEntries = db.debtEntryDao().getAllOnce().groupBy { it.debtId }
-            val remoteDebtsOut = localDebts.map { it.toRemoteMap(localEntries[it.id].orEmpty()) }
-            docRef.setFields(mapOf("data" to mapOf("debts" to remoteDebtsOut, "currentDebtId" to null), "updatedAt" to System.currentTimeMillis())).enqueue()
+            saveMutex.withLock {
+                baselines.remove(key(uid, profileId))
+                writeChanges(uid, profileId, null)
+            }
         }
     }
 
     suspend fun saveSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID, currentDebtId: Long? = null) = saveMutex.withLock {
+        writeChanges(uid, profileId, currentDebtId)
+    }
+
+    private fun key(uid: String, profileId: String) = "$uid/$profileId"
+
+    private suspend fun writeChanges(uid: String, profileId: String, currentDebtId: Any?) {
         val debts = db.debtDao().getAllOnce()
-        val entries = db.debtEntryDao().getAllOnce().groupBy { it.debtId }
-        debtDocRef(uid, profileId).setFields(mapOf(
-                "data" to mapOf("debts" to debts.map { it.toRemoteMap(entries[it.id].orEmpty()) }, "currentDebtId" to currentDebtId),
-                "updatedAt" to System.currentTimeMillis(),
-            )).enqueue()
+        val entries = db.debtEntryDao().getAllOnce()
+        val leaves = debtLeaves(debts, entries)
+        val changes = debtChanges(baselines[key(uid, profileId)], leaves)
+        val byDebt = entries.groupBy { it.debtId }
+        // `data` is the old whole-array shape, kept so an older app (vc77 and
+        // before) still reads current loans; nothing new reads it.
+        val fields = mapOf<String, Any?>(
+            "data" to mapOf("debts" to debts.map { it.toRemoteMap(byDebt[it.id].orEmpty()) }, "currentDebtId" to currentDebtId),
+            "updatedAt" to System.currentTimeMillis(),
+        )
+        val payload = fields.toMutableMap()
+        changes.forEach { (path, value) -> putPath(payload, path, if (value === DebtDelete) FieldValue.delete() else value) }
+        val paths = fields.keys.map { FieldPath.of(it) } + changes.keys.map { FieldPath.of(*it.toTypedArray()) }
+        debtDocRef(uid, profileId).set(payload, SetOptions.mergeFieldPaths(paths)).enqueue()
+        baselines[key(uid, profileId)] = leaves
     }
 }
 
-private fun DebtEntity.toRemoteMap(entries: List<DebtEntryEntity>): Map<String, Any?> = mapOf(
+/** Marks a leaf (or a whole loan) to delete in [debtChanges]'s result. */
+internal object DebtDelete
+
+/** `debts.<id>.<field>` and `debts.<id>.entries.<entryId>` → value. Pure, for tests. */
+internal fun debtLeaves(debts: List<DebtEntity>, entries: List<DebtEntryEntity>): Map<List<String>, Any?> {
+    val out = linkedMapOf<List<String>, Any?>()
+    val byDebt = entries.groupBy { it.debtId }
+    debts.forEach { d ->
+        val id = d.id.toString()
+        d.metaMap().forEach { (k, v) -> out[listOf("debts", id, k)] = v }
+        byDebt[d.id].orEmpty().forEach { e -> out[listOf("debts", id, "entries", e.id.toString())] = e.toRemoteMap() }
+    }
+    return out
+}
+
+/**
+ * Leaves to write: changed or new ones, [DebtDelete] for a removed payment or
+ * field, and one [DebtDelete] on `debts.<id>` for a removed loan. Without a
+ * baseline every leaf is written and nothing deleted. Pure, for tests.
+ */
+internal fun debtChanges(baseline: Map<List<String>, Any?>?, current: Map<List<String>, Any?>): Map<List<String>, Any?> {
+    if (baseline == null) return current
+    val out = linkedMapOf<List<String>, Any?>()
+    val currentDebts = current.keys.mapTo(HashSet()) { it[1] }
+    baseline.keys.map { it[1] }.distinct().filter { it !in currentDebts }.forEach { out[listOf("debts", it)] = DebtDelete }
+    current.forEach { (path, value) -> if (!baseline.containsKey(path) || baseline[path] != value) out[path] = value }
+    baseline.keys.forEach { path -> if (path[1] in currentDebts && !current.containsKey(path)) out[path] = DebtDelete }
+    return out
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun putPath(root: MutableMap<String, Any?>, path: List<String>, value: Any?) {
+    var node = root
+    path.dropLast(1).forEach { seg -> node = node.getOrPut(seg) { mutableMapOf<String, Any?>() } as MutableMap<String, Any?> }
+    node[path.last()] = value
+}
+
+/** A loan from the `debts` map stores payments as a map by id; parsing wants a list. */
+private fun entriesAsList(m: Map<*, *>): Map<*, *> {
+    val entries = m["entries"] as? Map<*, *> ?: return m
+    return m + ("entries" to entries.values.toList())
+}
+
+private fun DebtEntity.metaMap(): Map<String, Any?> = mapOf(
     "id" to id,
     "name" to name,
     "note" to note,
@@ -87,10 +168,13 @@ private fun DebtEntity.toRemoteMap(entries: List<DebtEntryEntity>): Map<String, 
     "dueDate" to dueDate,
     "direction" to direction,
     "dueMonthly" to dueMonthly,
-    "entries" to entries.sortedBy { it.id }.map {
-        mapOf("id" to it.id, "amount" to it.amount, "balance" to it.balance, "date" to it.date)
-    },
 )
+
+private fun DebtEntryEntity.toRemoteMap(): Map<String, Any?> =
+    mapOf("id" to id, "amount" to amount, "balance" to balance, "date" to date)
+
+private fun DebtEntity.toRemoteMap(entries: List<DebtEntryEntity>): Map<String, Any?> =
+    metaMap() + ("entries" to entries.sortedBy { it.id }.map { it.toRemoteMap() })
 
 private fun parseRemoteDebt(m: Map<*, *>): DebtEntity? {
     val id = (m["id"] as? Number)?.toLong() ?: return null

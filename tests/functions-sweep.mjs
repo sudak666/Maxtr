@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { sweepProfile, sweepToken, weeklySummaryBody, nextDebtDueDate } = require('../functions/lib/sweep.js');
+const { sweepProfile, sweepToken, weeklySummaryBody, nextDebtDueDate, readDebts } = require('../functions/lib/sweep.js');
 
 let passed = 0;
 async function test(name, fn) {
@@ -215,6 +215,23 @@ await test('nextDebtDueDate: one-off date stays, monthly repeats on its day, cla
   assert.equal(nextDebtDueDate({ dueDate: '2026-10-31', dueMonthly: true }, '2026-12-31'), '2026-12-31');
   assert.equal(nextDebtDueDate({ dueDate: '2026-11-20', dueMonthly: true }, '2026-12-25'), '2027-01-20');
   assert.equal(nextDebtDueDate({ dueDate: '', dueMonthly: true }, '2026-11-06'), '');
+});
+
+await test('readDebts: reads the per-loan map clients write and the old data.debts array', async () => {
+  const fromMap = readDebts({ debts: { 7: { id: 7, name: 'Банк', entries: { 1: { id: 1, balance: 0 } } } } });
+  assert.equal(fromMap.length, 1);
+  assert.deepEqual(fromMap[0].entries, [{ id: 1, balance: 0 }]);
+  assert.equal(readDebts({ data: { debts: [{ id: 3, name: 'Старий' }] } })[0].id, 3);
+  assert.deepEqual(readDebts(null), []);
+});
+
+await test('sweepProfile: a debt due tomorrow in the real client shape sends a push', async () => {
+  const financeData = { notifSettings: { debtAlerts: true, timeZone: 'UTC' }, data: [], wallets: [], budgets: {}, categories: {}, recurring: [], currencyRates: {} };
+  const debtData = { debts: { 9: { id: 9, name: 'Позика', dueDate: '2026-07-16', startAmount: 100, entries: {} } }, data: { debts: [] } };
+  const pushes = [];
+  const sendPushFn = async (token, title, body, type) => { pushes.push({ title, body, type }); return { ok: true }; };
+  await sweepProfile(null, sendPushFn, 'u1', 'default', 'tok1', {}, NOW, snap(financeData), snap(debtData));
+  assert.ok(pushes.some((p) => p.type === 'debt'), `expected a debt push, got ${JSON.stringify(pushes)}`);
 });
 
 await test('sweepProfile: a monthly debt reminds the day before its day of month, months after the first date', async () => {
