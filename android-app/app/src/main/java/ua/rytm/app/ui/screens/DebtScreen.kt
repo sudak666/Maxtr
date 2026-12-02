@@ -66,6 +66,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -310,6 +311,8 @@ private fun DebtChipsRow(viewModel: DebtViewModel, canEdit: Boolean, onNewDebt: 
             // shouted over the graphite screen (owner's screenshot 2026-11-18).
             Card(
                 onClick = { viewModel.switchDebt(debt.id) },
+                // The active loan was only a color; TalkBack said nothing.
+                modifier = Modifier.semantics { selected = active },
                 colors = androidx.compose.material3.CardDefaults.cardColors(
                     containerColor = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,

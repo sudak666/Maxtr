@@ -868,7 +868,9 @@ internal fun DayCell(
             // already carries that (assigned/weekend/outside-month), so the
             // border was pure redundant decoration.
             .clickable(enabled = enabled, onClickLabel = editLabel, role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = cellDescription }
+            // clear, not merge: merging kept the number and shift codes too,
+            // so TalkBack read "1 грудня, Денна зміна, 1, Д".
+            .clearAndSetSemantics { contentDescription = cellDescription }
             .padding(RytmSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
