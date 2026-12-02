@@ -9,7 +9,7 @@ import { isValidRecurringAmount } from './tx-validation.js';
 import { renderFinance } from './analytics-csv.js';
 import { switchTab } from './app-init.js';
 import { processAutoFillShifts, renderCalendar, renderFinanceChart, renderIncomeChart } from './calendar.js';
-import { DEFAULT_CATEGORIES, DEFAULT_SALARY_GOAL, DEFAULT_SHIFT_TYPES, DEFAULT_WALLETS, PALETTE, applyWidgetVisibility, compareTransactionsNewest, getDoc, localDateStr, normalizeWallets, sanitizeWidgetOrder, setDoc, updateDoc, walletCurrency } from './core.js';
+import { DEFAULT_CATEGORIES, DEFAULT_SALARY_GOAL, DEFAULT_SHIFT_TYPES, DEFAULT_WALLETS, PALETTE, applyWidgetVisibility, compareTransactionsNewest, deleteField, getDoc, localDateStr, normalizeWallets, sanitizeWidgetOrder, setDoc, updateDoc, walletCurrency } from './core.js';
 import { renderDebt } from './debt.js';
 import { updateTag } from './finance.js';
 import { batchWriteTransactions, createMissingTransactions, leaveSharedProfile, removeSharedMember, listSharedMembers, loadActiveProfileRole, loadTransactionsFromSubcollection, lsKey, redeemSharedInvite, saveActiveProfileId, saveProfilesMeta, setMemberRole, shareCurrentProfile, userDoc } from './firebase-sync.js';
@@ -370,12 +370,30 @@ function stableJson(v){
   return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stableJson(v[k])).join(',')+'}';
 }
 
-/** @param {any} data @returns {Record<string, string>} */
-function fieldSnapshot(data){
+/**
+ * The shifts doc's `data` map is split into one entry per day (`data.<day>`),
+ * so a save writes only the days this client changed. Writing the whole map
+ * dropped days another device (Android back from offline, the other partner)
+ * had set meanwhile.
+ * @param {any} data
+ * @param {boolean} [splitDays]
+ * @returns {Record<string, string>}
+ */
+function fieldSnapshot(data, splitDays=false){
   /** @type {Record<string, string>} */
   const out={};
-  if(data) Object.keys(data).forEach(k=>{ if(k!=='updatedAt') out[k]=stableJson(data[k]); });
+  if(data) Object.keys(data).forEach(k=>{
+    if(k==='updatedAt') return;
+    if(splitDays && k==='data' && data.data && typeof data.data==='object'){
+      Object.keys(data.data).forEach(day=>{ out['data.'+day]=stableJson(data.data[day]); });
+    }else out[k]=stableJson(data[k]);
+  });
   return out;
+}
+
+/** @param {Record<string, any>} payload @param {string} key */
+function payloadValue(payload, key){
+  return key.startsWith('data.') ? payload.data[key.slice(5)] : payload[key];
 }
 
 /** The fields this client owns in each synced doc. */
@@ -416,7 +434,7 @@ async function fbSaveNow(){
     await Promise.all(/** @type {('shifts'|'finance'|'debt')[]} */ (['shifts','finance','debt']).map(name=>{
       /** @type {Record<string, any>} */
       const payload=payloads[name];
-      next[name]=fieldSnapshot(payload);
+      next[name]=fieldSnapshot(payload, name==='shifts');
       // A missing doc is created whole; an existing one gets only the fields
       // that changed. updateDoc replaces each named top-level field as a
       // whole (no deep merge, so a key removed from a map is removed) and
@@ -424,7 +442,9 @@ async function fbSaveNow(){
       if(!exists[name]) return setDoc(userDoc(name), {...payload, updatedAt:now});
       /** @type {Record<string, any>} */
       const changed={};
-      Object.keys(payload).forEach(k=>{ if(next[name][k]!==syncedFields[name][k]) changed[k]=payload[k]; });
+      Object.keys(next[name]).forEach(k=>{ if(next[name][k]!==syncedFields[name][k]) changed[k]=payloadValue(payload, k); });
+      // A day cleared here since the last load/save.
+      Object.keys(syncedFields[name]).forEach(k=>{ if(k.startsWith('data.') && !(k in next[name])) changed[k]=deleteField(); });
       if(!Object.keys(changed).length) return null;
       return updateDoc(userDoc(name), {...changed, updatedAt:now});
     }));
@@ -601,14 +621,14 @@ export async function fbLoadNow(){
     // Stringified now: the payloads are live AppState references, and the
     // recurring/auto-fill steps below are real changes that must still save.
     const loaded=(seeded||migratedNow) ? null : syncedPayloads();
-    const loadedFields=loaded ? {shifts:fieldSnapshot(loaded.shifts), finance:fieldSnapshot(loaded.finance), debt:fieldSnapshot(loaded.debt)} : null;
+    const loadedFields=loaded ? {shifts:fieldSnapshot(loaded.shifts, true), finance:fieldSnapshot(loaded.finance), debt:fieldSnapshot(loaded.debt)} : null;
     const backfilled=backfillCategories();
     saveConfigLocal();
     const recurAdded=fS.metadata?.fromCache ? 0 : await processRecurring();
     const autoFillAdded=processAutoFillShifts();
     syncedFields=loadedFields
       ? loadedFields
-      : {shifts:fieldSnapshot(sData), finance:fieldSnapshot(fData), debt:fieldSnapshot(dS.exists()?dS.data():null)};
+      : {shifts:fieldSnapshot(sData, true), finance:fieldSnapshot(fData), debt:fieldSnapshot(dS.exists()?dS.data():null)};
     AppState.lastKnownUpdatedAt={
       shifts:  sS.exists()?(sS.data().updatedAt||0):0,
       finance: fS.exists()?(fS.data().updatedAt||0):0,

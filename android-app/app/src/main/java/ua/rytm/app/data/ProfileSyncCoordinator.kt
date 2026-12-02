@@ -144,8 +144,11 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
         // change + a 5-minute interval (js/app-init.js), which this app has
         // no equivalent long-lived-tab lifecycle for; once per sign-in/
         // profile-switch is the honest Android analog, not a silent gap.
-        if (SyncDomain.SHIFTS in domains && app.shiftsRepository.processAutoFillShifts() > 0) {
-            app.shiftsSyncRepository.saveShiftDays(uid, profileId)
+        if (SyncDomain.SHIFTS in domains) {
+            val before = app.database.shiftDayDao().getAllOnce()
+            if (app.shiftsRepository.processAutoFillShifts() > 0) {
+                app.shiftsSyncRepository.saveShiftDays(uid, profileId, before)
+            }
         }
     }
 

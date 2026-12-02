@@ -63,11 +63,11 @@ class ShiftsViewModelTest {
         vm.saveDayModal()
         waitUntil { vm.shiftsFor("2026-09-01").isNotEmpty() }
         assertEquals(listOf(type.id), vm.shiftsFor("2026-09-01").map { it.id })
-        coVerify { sync.saveShiftDays("u", "default") }
+        coVerify { sync.saveShiftDays("u", "default", any()) }
     }
 
     @Test fun failedSyncRollsBackTheDay() {
-        coEvery { sync.saveShiftDays(any(), any()) } throws RuntimeException("offline")
+        coEvery { sync.saveShiftDays(any(), any(), any()) } throws RuntimeException("offline")
         val vm = newVm()
         waitUntil { vm.shiftTypes.isNotEmpty() }
         vm.openDayModal("2026-09-02")

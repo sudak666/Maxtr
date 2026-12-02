@@ -54,6 +54,7 @@ export function writeBatch(){ const ops = []; return { set(ref, data){ if (!_ign
 export async function updateDoc(ref, data){ const existing = _docs.get(ref.path) || {}; const merged = { ...existing }; for (const k in data) merged[k] = data[k]; _docs.set(ref.path, merged); }
 export function arrayUnion(...items){ return { __isArrayUnion: true, items }; }
 export function arrayRemove(...items){ return { __isArrayRemove: true, items }; }
+export function deleteField(){ return { __isDeleteField: true }; }
 `;
 function stubFirestore(seed) { return STUB_FIRESTORE_TEMPLATE.replace('__SEED__', JSON.stringify(seed)); }
 const STUB_AUTH = `

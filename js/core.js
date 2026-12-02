@@ -16,7 +16,7 @@ import { csSync } from './ui-widgets.js';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
 
 
-import { initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, writeBatch, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, writeBatch, arrayUnion, arrayRemove, deleteField } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 
 import {
   getAuth, onAuthStateChanged, signOut, deleteUser,
@@ -430,4 +430,4 @@ document.addEventListener('click', e=>{
 // Re-exports of this file's own imported (not locally declared) bindings
 // that other split files also need - can't prefix an ImportDeclaration
 // with `export`, so these are re-exported explicitly instead.
-export { EmailAuthProvider, arrayRemove, arrayUnion, collection, createUserWithEmailAndPassword, deleteDoc, deleteToken, deleteUser, doc, getDoc, getDocs, getMessaging, getRedirectResult, getToken, isMessagingSupported, onAuthStateChanged, onMessage, reauthenticateWithCredential, reauthenticateWithPopup, sendPasswordResetEmail, setDoc, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut, updateDoc, writeBatch };
+export { EmailAuthProvider, arrayRemove, arrayUnion, collection, createUserWithEmailAndPassword, deleteDoc, deleteField, deleteToken, deleteUser, doc, getDoc, getDocs, getMessaging, getRedirectResult, getToken, isMessagingSupported, onAuthStateChanged, onMessage, reauthenticateWithCredential, reauthenticateWithPopup, sendPasswordResetEmail, setDoc, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut, updateDoc, writeBatch };

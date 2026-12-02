@@ -99,6 +99,15 @@ export async function updateDoc(ref, data){
     } else if (v && v.__isArrayRemove) {
       const arr = Array.isArray(merged[k]) ? merged[k].slice() : [];
       merged[k] = arr.filter((item) => !v.items.includes(item));
+    } else if (k.includes('.')) {
+      // Dotted field path, like real updateDoc: replaces one nested key.
+      const parts = k.split('.');
+      merged[parts[0]] = { ...(merged[parts[0]] || {}) };
+      let o = merged[parts[0]];
+      parts.slice(1, -1).forEach((p) => { o[p] = { ...(o[p] || {}) }; o = o[p]; });
+      if (v && v.__isDeleteField) delete o[parts[parts.length - 1]]; else o[parts[parts.length - 1]] = v;
+    } else if (v && v.__isDeleteField) {
+      delete merged[k];
     } else {
       merged[k] = v;
     }
@@ -107,6 +116,7 @@ export async function updateDoc(ref, data){
 }
 export function arrayUnion(...items){ return { __isArrayUnion: true, items }; }
 export function arrayRemove(...items){ return { __isArrayRemove: true, items }; }
+export function deleteField(){ return { __isDeleteField: true }; }
 `;
 const STUB_AUTH = `
 export function getAuth(){ return {}; }
@@ -260,6 +270,27 @@ async function main() {
     row = page.locator('.tx-item', { hasText: marker });
     if ((await row.count()) !== 0) throw new Error(`expected the transaction row to be gone after delete, found ${await row.count()}`);
     console.log('[ok] delete: confirming the dialog removes the transaction from the list');
+
+    // ── SHIFT DAYS ── a save writes only the days this tab changed, so a day
+    // another device set after this tab loaded survives (it used to be
+    // dropped with the whole `data` map).
+    const days = await page.evaluate(async () => {
+      const h = window.__RYTM_TEST_HOOKS__;
+      const shiftsDoc = () => [...globalThis.__stubFirestoreDocs].find(([k]) => k.endsWith('/max_tracker/shifts'));
+      h.AppState.shifts['2026-12-04'] = ['st_day'];
+      h.scheduleSave(); await h.flushPendingSave();
+      const [path, d] = shiftsDoc() || [];
+      if (!path) return { error: 'no shifts doc after first save' };
+      globalThis.__stubFirestoreDocs.set(path, { ...d, data: { ...(d.data || {}), '2026-12-07': ['st_night'] } });
+      delete h.AppState.shifts['2026-12-04'];
+      h.AppState.shifts['2026-12-05'] = ['st_off'];
+      h.scheduleSave(); await h.flushPendingSave();
+      return shiftsDoc()[1].data;
+    });
+    if (days.error) throw new Error(days.error);
+    const want = { '2026-12-05': ['st_off'], '2026-12-07': ['st_night'] };
+    if (JSON.stringify(days, Object.keys(days).sort()) !== JSON.stringify(want)) throw new Error(`shift days after save: ${JSON.stringify(days)}`);
+    console.log('[ok] shift days: only changed days are written, a day set elsewhere survives, a cleared day is removed');
 
     if (pageErrors.length) throw new Error(`uncaught page errors during CRUD flow: ${pageErrors.join(' | ')}`);
     const realConsoleErrors = consoleErrors.filter((e) => !/live rates fetch failed|net::ERR_/.test(e));

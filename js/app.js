@@ -3,7 +3,7 @@
 import { AppState } from './state.js';
 import './firebase-sync.js';
 import { __init_core__ } from './core.js';
-import { __init_color_picker__ } from './color-picker.js';
+import { __init_color_picker__, flushPendingSave, scheduleSave } from './color-picker.js';
 import { __init_auth__ } from './auth.js';
 import { __init_app_init__ } from './app-init.js';
 import { __init_ui_widgets__ } from './ui-widgets.js';
@@ -55,4 +55,4 @@ __init_backups__();
 // (see CHANGELOG.md's Vite bundler Phase 2/3 entries). This one shared
 // hook object works identically whichever way the app was built, so tests
 // no longer need to care.
-window.__RYTM_TEST_HOOKS__ = { AppState, addTransaction, scanReceiptImage, maybeRefreshCryptoTop };
+window.__RYTM_TEST_HOOKS__ = { AppState, addTransaction, scanReceiptImage, maybeRefreshCryptoTop, scheduleSave, flushPendingSave };
