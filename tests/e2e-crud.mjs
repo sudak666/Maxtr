@@ -292,6 +292,36 @@ async function main() {
     if (JSON.stringify(days, Object.keys(days).sort()) !== JSON.stringify(want)) throw new Error(`shift days after save: ${JSON.stringify(days)}`);
     console.log('[ok] shift days: only changed days are written, a day set elsewhere survives, a cleared day is removed');
 
+    // ── LOANS ── an old whole-array debt doc moves to the per-loan map on
+    // load; afterwards a save writes only the loans/payments this tab changed,
+    // so a payment another device added meanwhile survives.
+    const loans = await page.evaluate(async () => {
+      const h = window.__RYTM_TEST_HOOKS__;
+      const docs = globalThis.__stubFirestoreDocs;
+      const debtEntry = () => [...docs].find(([k]) => k.endsWith('/max_tracker/debt'));
+      const debtPath = [...docs.keys()].find((k) => k.endsWith('/max_tracker/shifts')).replace(/shifts$/, 'debt');
+      docs.set(debtPath, { updatedAt: 1, data: { currentDebtId: 1, debts: [
+        { id: 1, name: 'Банк', currency: 'UAH', startAmount: 1000, entries: [{ id: 10, amount: '100', balance: 900, date: '2026-12-01' }] },
+        { id: 2, name: 'Роман', currency: 'USD', startAmount: 500, entries: [] },
+      ] } });
+      await h.fbLoadNow();
+      const migrated = JSON.parse(JSON.stringify(debtEntry()[1]));
+      const d = debtEntry()[1];
+      d.debts['1'].entries['11'] = { id: 11, amount: '50', balance: 850, date: '2026-12-02' };
+      const loan = h.AppState.debts.find((x) => x.id === 1);
+      loan.entries.push({ id: 12, amount: '25', balance: 875, date: '2026-12-03' });
+      h.AppState.debts = h.AppState.debts.filter((x) => x.id !== 2);
+      h.scheduleSave(); await h.flushPendingSave();
+      return { migrated, after: debtEntry()[1] };
+    });
+    if (!loans.migrated.debts || Object.keys(loans.migrated.debts).sort().join() !== '1,2' || !loans.migrated.debts['1'].entries['10']) {
+      throw new Error(`old debt doc not moved to the per-loan map: ${JSON.stringify(loans.migrated)}`);
+    }
+    if (Object.keys(loans.after.debts).join() !== '1') throw new Error(`deleted loan still in the map: ${JSON.stringify(Object.keys(loans.after.debts))}`);
+    if (Object.keys(loans.after.debts['1'].entries).sort().join() !== '10,11,12') throw new Error(`payments after save: ${JSON.stringify(loans.after.debts['1'].entries)}`);
+    if (!Array.isArray(loans.after.data?.debts) || loans.after.data.debts.length !== 1) throw new Error('old-shape `data` mirror not kept for older apps');
+    console.log('[ok] loans: old doc moved to per-loan map; a payment added elsewhere survives a save, a deleted loan is removed');
+
     if (pageErrors.length) throw new Error(`uncaught page errors during CRUD flow: ${pageErrors.join(' | ')}`);
     const realConsoleErrors = consoleErrors.filter((e) => !/live rates fetch failed|net::ERR_/.test(e));
     if (realConsoleErrors.length) throw new Error(`console errors during CRUD flow (a caught-but-real failure, e.g. a rejected Firestore write): ${realConsoleErrors.join(' | ')}`);

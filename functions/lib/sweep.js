@@ -30,7 +30,7 @@
 /** @typedef {{id: string, active?: boolean, nextDate?: string, amount?: number, wallet?: string, category?: string}} RecurringLike */
 /** @typedef {{id: string, dueDate?: string, dueMonthly?: boolean, name?: string, direction?: string, startAmount?: number, entries?: {id?: number|string, balance?: number}[]}} DebtLike */
 /** @typedef {{notifSettings?: NotifSettings, data?: TransactionLike[], wallets?: WalletLike[], budgets?: Record<string, number>, categories?: {expense?: string[], income?: string[]}, recurring?: RecurringLike[], currencyRates?: Record<string, number>}} FinanceDocData */
-/** @typedef {{debts?: DebtLike[]}} DebtDocData */
+/** @typedef {{debts?: DebtLike[] | Record<string, DebtLike & {entries?: Record<string, {id?: number|string, balance?: number}>}>, data?: {debts?: DebtLike[]}}} DebtDocData */
 /** @typedef {{id: string, name?: string, kind?: string, ownerUid?: string}} ProfileEntry */
 
 // Profile ids and uids that may be put into a document path.
@@ -91,6 +91,27 @@ function nextDebtDueDate(d, today) {
     m += 1; if (m > 12) { m = 1; y += 1; }
   }
   return due;
+}
+
+/**
+ * Loans from a debt doc. Clients store them as `debts` keyed by id with
+ * payments keyed by id; older docs as the `data.debts` array. (This read
+ * only a top-level `debts` array, which no client ever wrote, so debt
+ * reminders never fired.)
+ * @param {DebtDocData | null | undefined} raw
+ * @returns {DebtLike[]}
+ */
+function readDebts(raw) {
+  if (!raw) return [];
+  const map = raw.debts;
+  if (map && typeof map === 'object' && !Array.isArray(map)) {
+    return Object.values(map).filter((d) => d && d.id != null).map((d) => ({
+      ...d,
+      entries: Array.isArray(d.entries) ? d.entries : Object.values(d.entries || {}),
+    }));
+  }
+  if (Array.isArray(map)) return map;
+  return Array.isArray(raw.data?.debts) ? raw.data.debts : [];
 }
 
 /**
@@ -252,7 +273,7 @@ async function sweepProfile(db, sendPushFn, uid, profileId, token, prevState, no
   const walletCurrency = (/** @type {string|undefined} */ id) => wallets.find((/** @type {WalletLike} */ w) => w.id === id)?.currency || 'UAH';
   const debt = debtSnap || await db.doc(`users/${dataOwnerUid}/${DCOL}/${debtDocName(profileId)}`).get();
   const debtData = debt.exists ? debt.data() : null;
-  const debts = Array.isArray(debtData?.debts) ? debtData.debts : [];
+  const debts = readDebts(debtData);
 
   // Each profile carries its own timeZone (captured client-side via
   // Intl.DateTimeFormat().resolvedOptions().timeZone whenever notification
@@ -677,4 +698,4 @@ function deviceTokens(data) {
   return out;
 }
 
-module.exports = { DCOL, financeDocName, debtDocName, sweepProfile, sweepToken, weeklySummaryBody, nextDebtDueDate, deviceTokens };
+module.exports = { DCOL, financeDocName, debtDocName, sweepProfile, sweepToken, weeklySummaryBody, nextDebtDueDate, deviceTokens, readDebts };

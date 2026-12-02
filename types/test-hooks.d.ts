@@ -17,5 +17,6 @@ declare interface Window {
     maybeRefreshCryptoTop: typeof import('../js/dashboard-widgets.js').maybeRefreshCryptoTop;
     scheduleSave: typeof import('../js/color-picker.js').scheduleSave;
     flushPendingSave: typeof import('../js/color-picker.js').flushPendingSave;
+    fbLoadNow: typeof import('../js/color-picker.js').fbLoadNow;
   };
 }

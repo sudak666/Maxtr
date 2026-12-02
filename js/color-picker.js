@@ -371,29 +371,103 @@ function stableJson(v){
 }
 
 /**
- * The shifts doc's `data` map is split into one entry per day (`data.<day>`),
- * so a save writes only the days this client changed. Writing the whole map
- * dropped days another device (Android back from offline, the other partner)
- * had set meanwhile.
+ * Collections other devices edit item by item are split into one entry per
+ * item, so a save writes only the items this client changed: the shifts
+ * doc's `data` map per day (`data.<day>`), the debt doc's `debts` map per
+ * loan field and per payment (`debts.<id>.<field>`, `debts.<id>.entries.<id>`).
+ * Writing the whole map dropped what another device (Android back from
+ * offline, the other partner) had set meanwhile.
  * @param {any} data
- * @param {boolean} [splitDays]
+ * @param {'shifts'|'finance'|'debt'} name
  * @returns {Record<string, string>}
  */
-function fieldSnapshot(data, splitDays=false){
+function fieldSnapshot(data, name){
   /** @type {Record<string, string>} */
   const out={};
   if(data) Object.keys(data).forEach(k=>{
     if(k==='updatedAt') return;
-    if(splitDays && k==='data' && data.data && typeof data.data==='object'){
-      Object.keys(data.data).forEach(day=>{ out['data.'+day]=stableJson(data.data[day]); });
-    }else out[k]=stableJson(data[k]);
+    const v=data[k];
+    if(name==='shifts' && k==='data' && v && typeof v==='object'){
+      Object.keys(v).forEach(day=>{ out['data.'+day]=stableJson(v[day]); });
+    }else if(name==='debt' && k==='debts' && v && typeof v==='object' && !Array.isArray(v)){
+      Object.keys(v).forEach(id=>{
+        const d=v[id]||{};
+        Object.keys(d).forEach(f=>{
+          if(f!=='entries') out[`debts.${id}.${f}`]=stableJson(d[f]);
+          else Object.keys(d.entries||{}).forEach(eid=>{ out[`debts.${id}.entries.${eid}`]=stableJson(d.entries[eid]); });
+        });
+      });
+    }else out[k]=stableJson(v);
   });
   return out;
 }
 
 /** @param {Record<string, any>} payload @param {string} key */
 function payloadValue(payload, key){
-  return key.startsWith('data.') ? payload.data[key.slice(5)] : payload[key];
+  return key.split('.').reduce((/** @type {any} */ o, part)=>o==null?o:o[part], payload);
+}
+
+/**
+ * Changed entries of one doc's snapshot: new values, deleteField() for a
+ * removed per-item entry, and a single delete of `debts.<id>` for a loan
+ * that is gone altogether.
+ * @param {Record<string, string>} prev
+ * @param {Record<string, string>} next
+ * @param {Record<string, any>} payload
+ * @returns {Record<string, any>}
+ */
+function snapshotChanges(prev, next, payload){
+  /** @type {Record<string, any>} */
+  const changed={};
+  Object.keys(next).forEach(k=>{ if(next[k]!==prev[k]) changed[k]=payloadValue(payload, k); });
+  const loansNow=new Set(Object.keys(next).filter(k=>k.startsWith('debts.')).map(k=>k.split('.')[1]));
+  Object.keys(prev).forEach(k=>{
+    if(k in next) return;
+    if(k.startsWith('data.')) changed[k]=deleteField();
+    else if(k.startsWith('debts.')){
+      const id=k.split('.')[1];
+      changed[loansNow.has(id)?k:`debts.${id}`]=deleteField();
+    }
+  });
+  return changed;
+}
+
+/**
+ * The debt doc's own shape: `debts` keyed by loan id, payments keyed by id.
+ * `data` repeats the old whole-array shape for apps from before this
+ * (Android vc77 and older); nothing new reads it.
+ * @returns {Record<string, any>}
+ */
+function debtPayload(){
+  /** @type {Record<string, any>} */
+  const debts={};
+  AppState.debts.forEach(d=>{
+    /** @type {Record<string, any>} */
+    const entries={};
+    (d.entries||[]).forEach((/** @type {any} */ e)=>{ entries[String(e.id)]=e; });
+    debts[String(d.id)]={...d, entries};
+  });
+  return {debts, currentDebtId: AppState.currentDebtId, data:{debts: AppState.debts, currentDebtId: AppState.currentDebtId}};
+}
+
+/**
+ * Loans from the debt doc: the `debts` map when present, else the old
+ * `data.debts` array.
+ * @param {any} raw the debt doc's data
+ * @returns {{debts: any[], currentDebtId: any, fromMap: boolean} | null}
+ */
+export function readDebtDoc(raw){
+  if(!raw) return null;
+  if(raw.debts && typeof raw.debts==='object' && !Array.isArray(raw.debts)){
+    const debts=Object.values(raw.debts)
+      .filter(d=>d && d.id!=null && typeof d.name==='string')
+      .map(d=>({...d, entries:Object.values(d.entries||{}).sort((a,b)=>Number(a.id)-Number(b.id))}))
+      .sort((a,b)=>Number(a.id)-Number(b.id));
+    const cur=raw.currentDebtId ?? raw.data?.currentDebtId;
+    return {debts, currentDebtId: debts.some(d=>d.id===cur) ? cur : (debts[0]?.id ?? null), fromMap:true};
+  }
+  const norm=normalizeDebtData(raw.data);
+  return norm ? {...norm, fromMap:false} : null;
 }
 
 /** The fields this client owns in each synced doc. */
@@ -403,7 +477,7 @@ function syncedPayloads(){
     // Transactions are their own docs in the `transactions` subcollection
     // (js/firebase-sync.js), written by whatever mutates them — never here.
     finance: {wallets: AppState.wallets, categories: AppState.categories, budgets: AppState.budgets, subcategories: AppState.subcategories, categoryIcons: AppState.categoryIcons, currencyRates: AppState.currencyRates, tags: AppState.tags, autoRules: AppState.autoRules, recurring: AppState.recurring, goals: AppState.goals, profile: AppState.profile, subscription: AppState.subscription, widgets: AppState.widgets, widgetOrder: AppState.widgetOrder, notifSettings: AppState.notifSettings, catBackfillDone: AppState.catBackfillDone, catLegacyMerged: AppState.catLegacyMerged, txMigrated: AppState.txMigrated, salaryGoal: AppState.salaryGoal},
-    debt: {data:{debts: AppState.debts, currentDebtId: AppState.currentDebtId}},
+    debt: debtPayload(),
   };
 }
 
@@ -434,7 +508,7 @@ async function fbSaveNow(){
     await Promise.all(/** @type {('shifts'|'finance'|'debt')[]} */ (['shifts','finance','debt']).map(name=>{
       /** @type {Record<string, any>} */
       const payload=payloads[name];
-      next[name]=fieldSnapshot(payload, name==='shifts');
+      next[name]=fieldSnapshot(payload, name);
       // A missing doc is created whole; an existing one gets only the fields
       // that changed. updateDoc replaces each named top-level field as a
       // whole (no deep merge, so a key removed from a map is removed) and
@@ -442,9 +516,7 @@ async function fbSaveNow(){
       if(!exists[name]) return setDoc(userDoc(name), {...payload, updatedAt:now});
       /** @type {Record<string, any>} */
       const changed={};
-      Object.keys(next[name]).forEach(k=>{ if(next[name][k]!==syncedFields[name][k]) changed[k]=payloadValue(payload, k); });
-      // A day cleared here since the last load/save.
-      Object.keys(syncedFields[name]).forEach(k=>{ if(k.startsWith('data.') && !(k in next[name])) changed[k]=deleteField(); });
+      Object.assign(changed, snapshotChanges(syncedFields[name], next[name], payload));
       if(!Object.keys(changed).length) return null;
       return updateDoc(userDoc(name), {...changed, updatedAt:now});
     }));
@@ -605,12 +677,11 @@ export async function fbLoadNow(){
     const tk=lsKey('tx'); if(tk) setCacheItem(tk,JSON.stringify(AppState.transactions));
     AppState.recurring=fData?(fData.recurring||[]):[];
     saveRecurringLocal();
-    if(dS.exists()){
-      const norm=normalizeDebtData(dS.data().data);
-      AppState.debts=norm?norm.debts:[]; AppState.currentDebtId=norm?norm.currentDebtId:null;
-    }else{
-      AppState.debts=[]; AppState.currentDebtId=null;
-    }
+    const debtDoc=readDebtDoc(dS.exists()?dS.data():null);
+    AppState.debts=debtDoc?debtDoc.debts:[]; AppState.currentDebtId=debtDoc?debtDoc.currentDebtId:null;
+    // Loans saved in the old whole-array shape move to the per-loan map on
+    // this load: no loan entries in the baseline, so the save sends them all.
+    const debtMigrate=!!debtDoc && !debtDoc.fromMap && debtDoc.debts.length>0;
     saveDebtLocal();
     const seeded=seedConfigFromDocs(sData, fData);
     // Baseline for fbSaveNow's "what changed" diff: what this client holds
@@ -621,14 +692,15 @@ export async function fbLoadNow(){
     // Stringified now: the payloads are live AppState references, and the
     // recurring/auto-fill steps below are real changes that must still save.
     const loaded=(seeded||migratedNow) ? null : syncedPayloads();
-    const loadedFields=loaded ? {shifts:fieldSnapshot(loaded.shifts, true), finance:fieldSnapshot(loaded.finance), debt:fieldSnapshot(loaded.debt)} : null;
+    const loadedFields=loaded ? {shifts:fieldSnapshot(loaded.shifts, 'shifts'), finance:fieldSnapshot(loaded.finance, 'finance'), debt:fieldSnapshot(loaded.debt, 'debt')} : null;
+    if(loadedFields && debtMigrate) Object.keys(loadedFields.debt).forEach(k=>{ if(k.startsWith('debts.')) delete loadedFields.debt[k]; });
     const backfilled=backfillCategories();
     saveConfigLocal();
     const recurAdded=fS.metadata?.fromCache ? 0 : await processRecurring();
     const autoFillAdded=processAutoFillShifts();
     syncedFields=loadedFields
       ? loadedFields
-      : {shifts:fieldSnapshot(sData, true), finance:fieldSnapshot(fData), debt:fieldSnapshot(dS.exists()?dS.data():null)};
+      : {shifts:fieldSnapshot(sData, 'shifts'), finance:fieldSnapshot(fData, 'finance'), debt:fieldSnapshot(dS.exists()?dS.data():null, 'debt')};
     AppState.lastKnownUpdatedAt={
       shifts:  sS.exists()?(sS.data().updatedAt||0):0,
       finance: fS.exists()?(fS.data().updatedAt||0):0,
@@ -650,7 +722,7 @@ export async function fbLoadNow(){
         }, {merge:false});
       }catch(be){ console.error('backup failed', be); }
     }
-    if(seeded||backfilled||recurAdded||autoFillAdded||migratedNow) await fbSaveNow();
+    if(seeded||backfilled||recurAdded||autoFillAdded||migratedNow||debtMigrate) await fbSaveNow();
   }catch(e){
     console.error(e);
     fbSetStatus('error',tr('sync_offline'));
