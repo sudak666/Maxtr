@@ -48,8 +48,20 @@ export function debtPace(start, entries){
   return {
     typicalPayment,
     typicalGapDays: gaps.length>=2 ? Math.round(median(gaps)) : null,
-    recentPayment: downs.length>3 ? median(downs.slice(-3).map(x=>x.d)) : typicalPayment,
+    recentPayment: recentPace(downs, typicalPayment),
   };
+}
+
+/**
+ * Median of the last 3 paydowns when there are more than 3, else the typical
+ * one. Under a third of the typical payment it is a few odd small payments,
+ * not a new pace ($1 and $2 after ~150 $ a month stretched the range to
+ * "2061–6584"), so the typical one is used and the range drops out.
+ * @param {{d: number}[]} downs @param {number} typical @returns {number}
+ */
+function recentPace(downs, typical){
+  const recent=downs.length>3 ? median(downs.slice(-3).map(x=>x.d)) : typical;
+  return recent<typical/3 ? typical : recent;
 }
 
 /** @param {number} balance @param {number} payment @param {number} gapDays @param {number} now epoch ms @returns {number} epoch ms */

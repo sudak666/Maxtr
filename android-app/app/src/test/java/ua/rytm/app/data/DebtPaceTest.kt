@@ -49,6 +49,21 @@ class DebtPaceTest {
         assertEquals(150.0, pace.recentPayment, 0.001)
     }
 
+    // $1 and $2 after 150-a-month payments are not a new pace ("2061–6584").
+    @Test fun oddTinyRecentPaymentsKeepTheTypicalPace() {
+        val balances = listOf(850.0, 700.0, 550.0, 400.0, 250.0, 249.0, 247.0)
+        val pace = DebtPaceCalc.compute(1000.0, balances.mapIndexed { i, b -> e(b, "01.0${i + 1}.2026") })!!
+        assertEquals(150.0, pace.typicalPayment, 0.001)
+        assertEquals(150.0, pace.recentPayment, 0.001)
+    }
+
+    // A real slowdown (150 → 60) still widens the range.
+    @Test fun realSlowdownStillCounts() {
+        val balances = listOf(850.0, 700.0, 550.0, 400.0, 340.0, 280.0, 220.0)
+        val pace = DebtPaceCalc.compute(1000.0, balances.mapIndexed { i, b -> e(b, "01.0${i + 1}.2026") })!!
+        assertEquals(60.0, pace.recentPayment, 0.001)
+    }
+
     @Test fun fewPaymentsHaveNoSeparateRecentPace() {
         val pace = DebtPaceCalc.compute(1000.0, listOf(e(900.0, "01.01.2026"), e(700.0, "01.02.2026")))!!
         assertEquals(pace.typicalPayment, pace.recentPayment, 0.001)
