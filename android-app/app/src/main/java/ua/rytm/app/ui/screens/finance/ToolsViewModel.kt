@@ -1,5 +1,6 @@
 package ua.rytm.app.ui.screens.finance
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -55,11 +56,25 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
 
     // Mirrors analyticsPredicates(): a "yyyy-MM" date prefix (or `>=` window
     // for 3m/all) selecting which transactions count for the current period.
-    private val statsTransactions: List<Transaction> get() = transactions.forStats(wallets)
+    // Every total below used to re-filter the whole history on each read, and
+    // Analytics reads a dozen of them per composition (A51 profile, 2026-12-01).
+    // Both lists are cached until the inputs or the day change.
+    private val statsTransactions: List<Transaction> by derivedStateOf { transactions.forStats(wallets) }
+
+    private class PeriodCache(val source: List<Transaction>, val period: AnalyticsPeriod, val startDay: Int, val today: LocalDate, val result: List<Transaction>)
+    private var periodCache: PeriodCache? = null
 
     private fun periodTransactions(): List<Transaction> {
-        val transactions = statsTransactions
-        val now = FinancialMonth.of(LocalDate.now())
+        val source = statsTransactions
+        val p = period
+        val start = FinancialMonth.startDay
+        val today = LocalDate.now()
+        periodCache?.let { if (it.source === source && it.period == p && it.startDay == start && it.today == today) return it.result }
+        return computePeriodTransactions(source, p, today).also { periodCache = PeriodCache(source, p, start, today, it) }
+    }
+
+    private fun computePeriodTransactions(transactions: List<Transaction>, period: AnalyticsPeriod, today: LocalDate): List<Transaction> {
+        val now = FinancialMonth.of(today)
         return when (period) {
             AnalyticsPeriod.MONTH -> transactions.filter { FinancialMonth.contains(now, it.date) }
             AnalyticsPeriod.PREV -> transactions.filter { FinancialMonth.contains(now.minusMonths(1), it.date) }
@@ -155,10 +170,19 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
             .toList().sortedByDescending { it.second }
 
     // Last 6 calendar months (oldest first) — mirrors the PWA's 6-month chart.
+    // Cached like periodTransactions(): the chart re-filtered the whole history
+    // six times per read (~10% of an Analytics tab switch on the A51).
+    private class SixMonthCache(val source: List<Transaction>, val rates: Map<String, Double>, val startDay: Int, val today: LocalDate, val result: List<MonthTotal>)
+    private var sixMonthCache: SixMonthCache? = null
+
     val sixMonthTotals: List<MonthTotal>
         get() {
             val transactions = statsTransactions
-            val now = FinancialMonth.of(LocalDate.now())
+            val rates = currencyRates
+            val start = FinancialMonth.startDay
+            val today = LocalDate.now()
+            sixMonthCache?.let { if (it.source === transactions && it.rates === rates && it.startDay == start && it.today == today) return it.result }
+            val now = FinancialMonth.of(today)
             return (5 downTo 0).map { offset ->
                 val ym = now.minusMonths(offset.toLong())
                 val monthTxs = transactions.filter { FinancialMonth.contains(ym, it.date) }
@@ -167,7 +191,7 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
                     income = monthTxs.filter { it.type == TxType.INCOME }.sumOf { it.inBase() },
                     expense = monthTxs.filter { it.type == TxType.EXPENSE }.sumOf { it.inBase() },
                 )
-            }
+            }.also { sixMonthCache = SixMonthCache(transactions, rates, start, today, it) }
         }
 
     // ---- Currency converter ----
