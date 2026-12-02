@@ -146,6 +146,8 @@
     <string name="shifts_quick_fill">Quick fill</string>
     <string name="shifts_quick_fill_hint">Fill the month using your pattern</string>
     <string name="shifts_fill_month">Fill %1$s</string>
+    <string name="shifts_fill_month_confirm">Every marked day of this month will be replaced by the template, hand-edited ones included. This cannot be undone.</string>
+    <string name="shifts_fill_month_replace">Replace</string>
     <string name="shifts_autofill_future">Automatic from now on</string>
     <string name="shift_type">Shift type</string>
     <string name="shift_pattern">Pattern</string>
