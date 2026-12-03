@@ -86,7 +86,9 @@ data class StatementPlan(val added: List<TransactionEntity>, val corrected: List
  * date and amount (a bank-push quick-add) also counts as already there, and
  * one within a few percent in the same wallet (a foreign purchase pushed at an
  * estimate) takes the statement's amount instead of getting a twin
- * ([NearAmountMatch]). [wallet] overrides the matched one (the preview's chips).
+ * ([NearAmountMatch]); so does a row of an earlier statement for the same
+ * operation (same date, time and details) that was still held at another
+ * amount. [wallet] overrides the matched one (the preview's chips).
  */
 fun Statement.toTransactions(
     wallets: List<Wallet>,
@@ -104,9 +106,19 @@ fun Statement.toTransactions(
     val added = rows.mapNotNull { row ->
         val type = if (row.amount > 0) TxType.INCOME else TxType.EXPENSE
         val amount = kotlin.math.abs(row.amount)
-        val id = "stmt_" + MessageDigest.getInstance("SHA-256").digest("${row.date} ${row.time}|${row.amount}|${row.details}".toByteArray())
-            .joinToString("") { "%02x".format(it) }.take(24)
+        val id = statementId(row.date, row.time, row.amount, row.details)
         if (id in ids) return@mapNotNull null
+        // The same operation in an earlier statement, still held at another amount
+        // (date, time and details give the same id): it takes the posted amount.
+        val held = existing.firstOrNull {
+            it.id.startsWith("stmt_") && it.id !in correctedIds && it.type == type &&
+                it.id == statementId(row.date, row.time, if (type == TxType.INCOME) it.amount else -it.amount, row.details)
+        }
+        if (held != null) {
+            correctedIds += held.id
+            corrected += held.copy(amount = amount).toEntity()
+            return@mapNotNull null
+        }
         val key = Triple(type, row.date, amount)
         val same = taken[key] ?: 0
         if (same > 0) { taken[key] = same - 1; return@mapNotNull null }
@@ -132,3 +144,7 @@ fun Statement.toTransactions(
     }
     return StatementPlan(added, corrected)
 }
+
+private fun statementId(date: String, time: String, signedAmount: Double, details: String): String =
+    "stmt_" + MessageDigest.getInstance("SHA-256").digest("$date $time|$signedAmount|$details".toByteArray())
+        .joinToString("") { "%02x".format(it) }.take(24)
