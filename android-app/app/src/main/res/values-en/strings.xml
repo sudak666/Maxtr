@@ -846,4 +846,19 @@
     <string name="debt_first_due_date">First due date</string>
     <string name="debt_next_due_date">Next due date: %1$s</string>
     <string name="debt_forecast_explanation">The typical payment is the median of up to %1$d recent balance decreases. The date uses the gaps between them. The dashed line is an estimate.</string>
+    <plurals name="debt_shifts_left">
+        <item quantity="one">shift of work</item>
+        <item quantity="other">shifts of work</item>
+    </plurals>
+    <string name="shift_alarm_label">Alarm</string>
+    <string name="shift_alarm_hint">On days with this shift, on this phone only</string>
+    <string name="shift_alarm_off">Off</string>
+    <string name="shift_alarm_turn_off">Turn off</string>
+    <string name="shift_alarm_allow">Allow</string>
+    <string name="shift_alarm_needs_exact">Without exact-alarm permission it will not ring on time</string>
+    <string name="shift_alarm_needs_notifications">Rytm notifications are off, so the alarm will not ring</string>
+    <string name="shift_alarm_channel">Shift alarm</string>
+    <string name="shift_alarm_text">Alarm %1$s, time to get ready</string>
+    <string name="shift_alarm_dismiss">Dismiss</string>
+    <string name="shift_alarm_snooze">%1$d more min</string>
 </resources>

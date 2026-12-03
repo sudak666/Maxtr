@@ -53,6 +53,7 @@ import ua.rytm.app.ui.icons.ExpandLess
 import ua.rytm.app.ui.icons.ExpandMore
 import ua.rytm.app.ui.icons.RytmIcons
 import ua.rytm.app.ui.icons.Add
+import ua.rytm.app.ui.icons.AlarmClock
 import ua.rytm.app.ui.icons.Close
 import ua.rytm.app.ui.icons.Delete
 import ua.rytm.app.ui.icons.Edit
@@ -134,6 +135,8 @@ fun ShiftTypesManagerContent(viewModel: ShiftTypesManagerViewModel, showTitle: B
                 onHoursChange = { viewModel.updateHours(type, it) },
                 onIsOffChange = { viewModel.updateIsOff(type, it) },
                 onDelete = { viewModel.requestDelete(type.id) },
+                alarmMinute = viewModel.alarms[type.id],
+                onAlarmChange = if (viewModel.alarmsAvailable) ({ viewModel.setAlarm(type.id, it) }) else null,
             )
         }
 
@@ -199,6 +202,8 @@ private fun ShiftTypeRow(
     onHoursChange: (Double) -> Unit,
     onIsOffChange: (Boolean) -> Unit,
     onDelete: () -> Unit,
+    alarmMinute: Int? = null,
+    onAlarmChange: ((Int?) -> Unit)? = null,
 ) {
     // «Вихідний / Вихідний» repeated the name; say what the type means instead.
     val summary = if (type.isOff) stringResource(R.string.shift_type_unpaid) else stringResource(R.string.shift_type_summary, ua.rytm.app.ui.screens.finance.formatMoney(type.amount), ua.rytm.app.ui.screens.finance.formatMoney(type.hours))
@@ -293,8 +298,110 @@ private fun ShiftTypeRow(
                 Text(stringResource(R.string.shift_day_off_unpaid), style = MaterialTheme.typography.bodySmall)
             }
 
+            if (!type.isOff && onAlarmChange != null) ShiftAlarmRow(alarmMinute, onAlarmChange)
+
             ua.rytm.app.ui.components.RytmCardDeleteButton(onClick = onDelete)
         }
     }
+    }
+}
+
+private fun formatMinuteOfDay(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
+
+/**
+ * «Будильник» for one shift type: rings on days with this shift, on this phone
+ * only. Says plainly when exact alarms or notifications are off, since then it
+ * would not ring.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShiftAlarmRow(minute: Int?, onChange: (Int?) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var pickerOpen by remember { mutableStateOf(false) }
+    var canExact by remember { mutableStateOf(ua.rytm.app.alarm.ShiftAlarms.canScheduleExact(context)) }
+    var notifOk by remember { mutableStateOf(ua.rytm.app.alarm.ShiftAlarms.notificationsAllowed(context)) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        canExact = ua.rytm.app.alarm.ShiftAlarms.canScheduleExact(context)
+        notifOk = ua.rytm.app.alarm.ShiftAlarms.notificationsAllowed(context)
+        onPauseOrDispose { }
+    }
+    val notifLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        notifOk = ua.rytm.app.alarm.ShiftAlarms.notificationsAllowed(context)
+        if (!notifOk) runCatching {
+            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = { pickerOpen = true })
+            .heightIn(min = RytmDimens.TouchTarget),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RytmSpacing.md),
+    ) {
+        Icon(RytmIcons.AlarmClock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.shift_alarm_label), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.shift_alarm_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            minute?.let(::formatMinuteOfDay) ?: stringResource(R.string.shift_alarm_off),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = if (minute != null) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (minute != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    if (minute != null && (!canExact || !notifOk)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+            Text(
+                stringResource(if (!canExact) R.string.shift_alarm_needs_exact else R.string.shift_alarm_needs_notifications),
+                style = MaterialTheme.typography.bodySmall,
+                color = ua.rytm.app.ui.theme.RytmSemantic.warning,
+                modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.TextButton(onClick = {
+                if (!canExact && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + context.packageName)))
+                    }
+                } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }
+            }) { Text(stringResource(R.string.shift_alarm_allow)) }
+        }
+    }
+
+    if (pickerOpen) {
+        val state = androidx.compose.material3.rememberTimePickerState(
+            initialHour = (minute ?: 6 * 60) / 60,
+            initialMinute = (minute ?: 6 * 60) % 60,
+            is24Hour = true,
+        )
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pickerOpen = false },
+            title = { Text(stringResource(R.string.shift_alarm_label)) },
+            text = { androidx.compose.material3.TimePicker(state = state) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    onChange(state.hour * 60 + state.minute)
+                    pickerOpen = false
+                    // Ask right away: an alarm that cannot ring is worse than none.
+                    if (!notifOk && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }) { Text(stringResource(R.string.action_done)) }
+            },
+            dismissButton = {
+                Row {
+                    if (minute != null) androidx.compose.material3.TextButton(onClick = { onChange(null); pickerOpen = false }) { Text(stringResource(R.string.shift_alarm_turn_off)) }
+                    androidx.compose.material3.TextButton(onClick = { pickerOpen = false }) { Text(stringResource(R.string.action_cancel)) }
+                }
+            },
+        )
     }
 }

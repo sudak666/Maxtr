@@ -860,4 +860,21 @@
     <string name="debt_first_due_date">Перший термін</string>
     <string name="debt_next_due_date">Наступний термін: %1$s</string>
     <string name="debt_forecast_explanation">Типовий платіж — медіана до %1$d останніх зменшень залишку. Дата залежить від інтервалів між ними. Пунктир показує приблизний прогноз.</string>
+    <plurals name="debt_shifts_left">
+        <item quantity="one">зміна роботи</item>
+        <item quantity="few">зміни роботи</item>
+        <item quantity="many">змін роботи</item>
+        <item quantity="other">зміни роботи</item>
+    </plurals>
+    <string name="shift_alarm_label">Будильник</string>
+    <string name="shift_alarm_hint">У дні з цією зміною, лише на цьому телефоні</string>
+    <string name="shift_alarm_off">Вимк.</string>
+    <string name="shift_alarm_turn_off">Вимкнути</string>
+    <string name="shift_alarm_allow">Дозволити</string>
+    <string name="shift_alarm_needs_exact">Без дозволу на точні будильники він не задзвонить вчасно</string>
+    <string name="shift_alarm_needs_notifications">Сповіщення Rytm вимкнені, тож будильник не задзвонить</string>
+    <string name="shift_alarm_channel">Будильник змін</string>
+    <string name="shift_alarm_text">Будильник %1$s, час збиратися</string>
+    <string name="shift_alarm_dismiss">Вимкнути</string>
+    <string name="shift_alarm_snooze">Ще %1$d хв</string>
 </resources>

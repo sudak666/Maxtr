@@ -55,11 +55,22 @@ class DebtViewModel(
     private val repository: DebtRepository,
     private val saver: DebtSaver,
     private val fieldSaveDebounceMs: Long = 600,
+    shiftScaleFlow: kotlinx.coroutines.flow.Flow<ShiftScale?> = kotlinx.coroutines.flow.emptyFlow(),
 ) : ViewModel() {
 
     companion object {
         fun factory(app: RytmApplication) = viewModelFactory {
-            initializer { DebtViewModel(app.debtRepository, AppDebtSaver(app)) }
+            initializer {
+                val scale = kotlinx.coroutines.flow.combine(
+                    app.shiftsRepository.shiftTypes,
+                    app.shiftsRepository.shiftsByDate,
+                    app.shiftsRepository.autoFillSchedule,
+                    app.financeRepository.currencyRates,
+                ) { types, days, schedule, rates ->
+                    ua.rytm.app.ui.screens.shifts.EarningsForecast.typicalShiftPay(days, types, schedule)?.let { ShiftScale(it, rates) }
+                }
+                DebtViewModel(app.debtRepository, AppDebtSaver(app), shiftScaleFlow = scale)
+            }
         }
     }
 
@@ -101,7 +112,12 @@ class DebtViewModel(
         private set
     fun consumeError() { errorMessageRes = null }
 
+    /** Null until shifts with pay exist; then «≈ N shifts» shows on a loan I owe. */
+    var shiftScale by mutableStateOf<ShiftScale?>(null)
+        private set
+
     init {
+        shiftScaleFlow.onEach { shiftScale = it }.catch { }.launchIn(viewModelScope)
         repository.debts
             .onEach { list ->
                 debts = list

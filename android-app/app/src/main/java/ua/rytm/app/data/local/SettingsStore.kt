@@ -213,6 +213,30 @@ class SettingsStore(private val context: Context) {
         context.settingsDataStore.edit { it[salaryGoalKey(uid)] = amount.coerceAtLeast(0.0) }
     }
 
+    // Shift alarms are this phone's, not the profile's: a partner sharing the
+    // profile wants no alarm for my shifts. Entries "dataUid|profileId|typeId=minuteOfDay".
+    private val shiftAlarmsKey = stringSetPreferencesKey("shift_alarms")
+    /** Every profile's entries, raw: only to notice a change. */
+    val shiftAlarmEntries: Flow<Set<String>> = context.settingsDataStore.data.map { it[shiftAlarmsKey] ?: emptySet() }
+    /** typeId -> minute of day, for one profile (owner uid of its data + profile id). */
+    fun shiftAlarms(dataUid: String, profileId: String): Flow<Map<String, Int>> = context.settingsDataStore.data.map { prefs ->
+        val prefix = "$dataUid|$profileId|"
+        (prefs[shiftAlarmsKey] ?: emptySet()).mapNotNull { entry ->
+            if (!entry.startsWith(prefix)) return@mapNotNull null
+            val typeId = entry.removePrefix(prefix).substringBeforeLast('=')
+            val minute = entry.substringAfterLast('=').toIntOrNull()?.takeIf { it in 0 until 24 * 60 } ?: return@mapNotNull null
+            typeId to minute
+        }.toMap()
+    }
+    /** [minuteOfDay] null removes the alarm. */
+    suspend fun setShiftAlarm(dataUid: String, profileId: String, typeId: String, minuteOfDay: Int?) {
+        val prefix = "$dataUid|$profileId|$typeId="
+        context.settingsDataStore.edit { prefs ->
+            val kept = (prefs[shiftAlarmsKey] ?: emptySet()).filterNot { it.startsWith(prefix) }.toSet()
+            prefs[shiftAlarmsKey] = if (minuteOfDay == null) kept else kept + "$prefix$minuteOfDay"
+        }
+    }
+
     val cryptoCache: Flow<CryptoCache?> = context.settingsDataStore.data.map { prefs ->
         prefs[cryptoCacheKey]?.let { CryptoCache(it, prefs[cryptoCacheAtKey] ?: 0L) }
     }
