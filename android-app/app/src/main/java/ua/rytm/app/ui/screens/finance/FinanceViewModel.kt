@@ -246,6 +246,62 @@ class FinanceViewModel(
         }
     }
 
+    /** The last balance each wallet's bank push reported (this profile, this device). */
+    private var bankBalances by mutableStateOf<List<ua.rytm.app.bank.BankBalance>>(emptyList())
+
+    /** «Баланс не збігається з банком»: wallets whose Rytm balance drifted from the bank's own figure. */
+    val balanceMismatches: List<ua.rytm.app.bank.BalanceMismatch> by derivedStateOf {
+        val now = System.currentTimeMillis()
+        bankBalances.mapNotNull { b ->
+            if (wallets.none { it.id == b.walletId }) return@mapNotNull null
+            ua.rytm.app.bank.BankBalanceCheck.mismatch(b, transactions, openingOf(b.walletId), now)
+        }
+    }
+
+    private fun forgetBankBalance(walletId: String) {
+        bankBalances = bankBalances.filterNot { it.walletId == walletId }
+        viewModelScope.launch {
+            runCatching {
+                val (ownerUid, profileId) = activeProfilePath()
+                settingsStore?.setBankBalance(ownerUid, profileId, walletId, null)
+            }
+        }
+    }
+
+    fun dismissBalanceMismatch(m: ua.rytm.app.bank.BalanceMismatch) = forgetBankBalance(m.walletId)
+
+    /** The push's estimate was off by a rate or fee: give that operation the bank's real amount. */
+    fun fixBalanceMismatch(m: ua.rytm.app.bank.BalanceMismatch) {
+        val amount = m.fixedAmount ?: return
+        saveReconciliation(m.walletId, m.anchor.copy(amount = amount), R.string.bank_mismatch_fixed)
+    }
+
+    /** Anything else (a missed payment, a fee): one operation of the gap, so Rytm reads what the bank does. */
+    fun addBalanceDifference(m: ua.rytm.app.bank.BalanceMismatch, comment: String) {
+        val wallet = wallets.firstOrNull { it.id == m.walletId } ?: return
+        val me = auth.currentUser
+        val tx = Transaction(
+            id = java.util.UUID.randomUUID().toString(),
+            type = if (m.diff > 0) TxType.EXPENSE else TxType.INCOME,
+            amount = kotlin.math.abs(m.diff), currency = wallet.currency, date = LocalDate.now().toString(),
+            walletId = wallet.id, category = BuiltinCategories.OTHER, comment = comment,
+            createdBy = me?.uid, createdByName = me?.displayName?.takeIf { it.isNotBlank() } ?: me?.email?.substringBefore('@'),
+        )
+        saveReconciliation(m.walletId, tx, R.string.bank_mismatch_added)
+    }
+
+    private fun saveReconciliation(walletId: String, tx: Transaction, @androidx.annotation.StringRes done: Int) {
+        forgetBankBalance(walletId)
+        viewModelScope.launch {
+            runCatching {
+                val (ownerUid, profileId) = activeProfilePath()
+                syncRepository.saveTransaction(ownerUid, profileId, tx.toEntity())
+                repository.upsertTransaction(tx)
+            }.onSuccess { pendingMessage = FinanceMessage(done) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; pendingMessage = FinanceMessage(R.string.transaction_save_failed) }
+        }
+    }
+
     fun dismissSubscription(c: SubscriptionDetector.Candidate) {
         dismissedSubscriptions = dismissedSubscriptions + c.key
         val uid = auth.currentUser?.uid ?: return
@@ -275,6 +331,10 @@ class FinanceViewModel(
         auth.currentUser?.uid?.let { uid ->
             settingsStore?.dismissedSubscriptions(uid)?.onEach { dismissedSubscriptions = it }?.catch { }?.launchIn(viewModelScope)
             settingsStore?.monthSummarySeen(uid)?.onEach { monthSummarySeen = it }?.catch { }?.launchIn(viewModelScope)
+            if (settingsStore != null) viewModelScope.launch {
+                val (ownerUid, profileId) = runCatching { activeProfilePath() }.getOrNull() ?: return@launch
+                settingsStore.bankBalances(ownerUid, profileId).catch { }.collect { bankBalances = it }
+            }
         }
     }
 

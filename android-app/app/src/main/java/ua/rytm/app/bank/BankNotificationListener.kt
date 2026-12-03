@@ -54,6 +54,9 @@ class BankNotificationListener : NotificationListenerService() {
         if (seen.size > 50) seen.remove(seen.first())
         val suggestion = BankNotificationParser.parse(sbn.packageName, title, text) ?: return
         val now = System.currentTimeMillis()
+        if (suggestion.balance != null) (applicationContext as? RytmApplication)?.let { app ->
+            scope.launch { runCatching { recordBalance(app, sbn.packageName, suggestion, now) } }
+        }
         recent.removeAll { now - it.at > PAIR_WINDOW_MS }
         // A move between the user's own accounts arrives as a debit and a credit
         // of the same amount within seconds (seen live: ПУМБ *5536 → *3924).
@@ -206,6 +209,23 @@ class BankNotificationListener : NotificationListenerService() {
                     // POST_NOTIFICATIONS revoked — nothing to show.
                 }
             }
+        }
+
+        /**
+         * Keeps what the bank says is on the card after this payment, for the
+         * Finance screen to compare once the payment is saved. Only for a wallet
+         * the push names with certainty (card digits or the bank's name), in the
+         * push's currency, and not a credit line: its «Доступно» is the limit left.
+         */
+        private suspend fun recordBalance(app: RytmApplication, bank: String, s: BankSuggestion, at: Long) {
+            val balance = s.balance ?: return
+            val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+            val profileId = app.activeProfileStore.getActiveProfileId(uid)
+            val owner = app.activeProfileStore.getActiveProfileOwnerUid(uid)
+            if (!app.profilesRepository.canEditProfile(uid, owner, profileId)) return
+            val wallet = WalletMatcher.forCard(app.financeRepository.wallets.first(), s.account, bank) ?: return
+            if (wallet.currency != s.currency || wallet.kind == "credit") return
+            app.settingsStore.setBankBalance(owner ?: uid, profileId, wallet.id, balance, at)
         }
 
         private suspend fun autoSaveCategory(app: RytmApplication, s: BankSuggestion): String? {

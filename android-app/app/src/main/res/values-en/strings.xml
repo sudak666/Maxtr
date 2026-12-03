@@ -894,4 +894,15 @@
 
 Google Calendar (on a computer): Other calendars → «+» → From URL → paste the link.
 iPhone: open %2$s and tap Subscribe.</string>
+    <string name="bank_mismatch_title">Balance differs from the bank</string>
+    <string name="bank_mismatch_line">%1$s: bank %2$s, Rytm %3$s</string>
+    <string name="bank_mismatch_rate_expense">Looks like the bank charged %1$s instead of %2$s: exchange rate or fee</string>
+    <string name="bank_mismatch_rate_income">Looks like the bank credited %1$s instead of %2$s: exchange rate or fee</string>
+    <string name="bank_mismatch_other">Difference %1$s: a missed operation, a fee or a rate</string>
+    <string name="bank_mismatch_fix">Fix amount</string>
+    <string name="bank_mismatch_add">Add difference</string>
+    <string name="bank_mismatch_later">Not now</string>
+    <string name="bank_mismatch_comment">Bank reconciliation</string>
+    <string name="bank_mismatch_fixed">Amount fixed to match the bank</string>
+    <string name="bank_mismatch_added">Difference added, balance matches the bank</string>
 </resources>
