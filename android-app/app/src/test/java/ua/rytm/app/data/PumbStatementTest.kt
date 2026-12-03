@@ -29,4 +29,15 @@ class PumbStatementTest {
         val text = "Всього списань за період 197.65\nВсього зарахувань за період 150.00"
         assertEquals(0.0 to 100.0, PumbStatement.parse(words, text).totalsGap())
     }
+
+    @Test fun totalsCountOnlyOperationsDatedInThePeriod() {
+        // The file also lists 01.10, posted inside the period; the bank's totals leave it out.
+        val text = "За період з 02.10.2026 р. по 04.10.2026 р.\nВсього списань за період 0.00\nВсього зарахувань за період 250.00"
+        assertEquals(null, PumbStatement.parse(words, text).totalsGap())
+    }
+
+    @Test fun firstRowLeavesTheHeaderOut() {
+        val header = listOf(PdfWord(1, 405f, 70f, "Деталі операції"), PdfWord(1, 530f, 66f, "Опис"), PdfWord(1, 530f, 74f, "операції"))
+        assertEquals("KOLO KIYEV", PumbStatement.parse(header + words, "").rows.first().details)
+    }
 }

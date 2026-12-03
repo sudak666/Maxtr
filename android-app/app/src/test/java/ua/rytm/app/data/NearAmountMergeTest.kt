@@ -44,6 +44,18 @@ class NearAmountMergeTest {
         assertEquals(1, plan.added.size)
     }
 
+    @Test fun heldRowOfAnEarlierStatementTakesThePostedAmount() {
+        // November's file listed a purchase still held at 299.00; December's posts it at 302.99.
+        val held = StatementRow("2026-11-29", "05:13:08", "Google YouTube London GB", -299.0)
+        val first = statement(held).toTransactions(listOf(card), emptyList(), emptyMap(), null, null).added.map { it.toDomain() }
+        val plan = statement(held.copy(amount = -302.99)).toTransactions(listOf(card), first, emptyMap(), null, null)
+        assertTrue(plan.added.isEmpty())
+        assertEquals(first.single().id, plan.corrected.single().id)
+        assertEquals(302.99, plan.corrected.single().amount, 0.001)
+        val again = statement(held.copy(amount = -302.99)).toTransactions(listOf(card), plan.corrected.map { it.toDomain() }, emptyMap(), null, null)
+        assertTrue(again.isEmpty)
+    }
+
     private fun entity(id: String, amount: Double, comment: String?, mono: String? = null) = TransactionEntity(
         id = id, type = "EXPENSE", amount = amount, currency = "UAH", date = "2026-12-03", walletId = "mono",
         targetWalletId = null, targetAmount = null, targetCurrency = null, category = "Ігри", subcategory = null,
