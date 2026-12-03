@@ -23,7 +23,20 @@ data class AutoFillSchedule(
     val typeId: String = "",
     val pattern: String = "every",
     val anchorDate: String = "",
-)
+) {
+    /**
+     * Whether the schedule's on/off cycle puts a shift on [day] (same rule as
+     * processAutoFillShifts). Ignores [enabled]; callers check it and the type.
+     */
+    fun coversDay(day: java.time.LocalDate): Boolean {
+        val anchor = runCatching { java.time.LocalDate.parse(anchorDate) }.getOrNull() ?: return false
+        val cycle = SHIFT_PATTERN_CYCLES[pattern] ?: SHIFT_PATTERN_CYCLES.getValue("every")
+        val period = cycle.first + cycle.second
+        if (period <= 0) return false
+        val diff = java.time.temporal.ChronoUnit.DAYS.between(anchor, day)
+        return diff >= 0 && diff % period < cycle.first
+    }
+}
 
 // Mirrors js/calendar.js's SHIFT_PATTERN_CYCLES — [onDays, offDays] per cycle,
 // shared by both the quick-fill template and autofill's day-by-day check.

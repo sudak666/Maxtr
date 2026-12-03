@@ -164,7 +164,7 @@ fun ShiftsScreen() {
     // call with the same key as an oversight.
     val shiftTypesViewModel: ShiftTypesManagerViewModel = viewModel(
         key = "shiftTypes|$dataUid|$profileId",
-        factory = ShiftTypesManagerViewModel.factory(app.shiftsRepository, dataUid, profileId),
+        factory = ShiftTypesManagerViewModel.factory(app.shiftsRepository, dataUid, profileId, app.settingsStore),
     )
     var payRatesOpen by rememberSaveable { mutableStateOf(false) }
     if (payRatesOpen) {

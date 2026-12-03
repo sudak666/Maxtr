@@ -53,6 +53,21 @@ fun Debt.nextDueDate(today: java.time.LocalDate = java.time.LocalDate.now()): St
 
 fun Debt.currentBalance(): Double = entries.lastOrNull()?.balance ?: startAmount
 
+/** Pay of a typical shift (UAH) and the rates to convert a loan's currency with. */
+@Immutable
+data class ShiftScale(val payUah: Double, val rates: Map<String, Double>)
+
+/**
+ * How many shifts of work the rest of a loan I owe costs, rounded up; null for
+ * money owed to me, a settled loan, or no paid shift type to measure with.
+ */
+fun Debt.shiftsToRepay(scale: ShiftScale?): Int? {
+    if (owedToMe || scale == null || scale.payUah <= 0) return null
+    val left = currentBalance().takeIf { it > 0 } ?: return null
+    val uah = ua.rytm.app.data.convertCurrencyAmount(left, currency, "UAH", scale.rates)
+    return kotlin.math.ceil(uah / scale.payUah).toInt().takeIf { it > 0 }
+}
+
 // Mirrors CLAUDE.md's DEBT_COLORS (js/core.js) chip-color rotation.
 val DEBT_COLORS = listOf(0xFF1A8BA4, 0xFF10B981, 0xFF3B82F6, 0xFFF59E0B, 0xFFEC4899, 0xFF06B6D4)
 

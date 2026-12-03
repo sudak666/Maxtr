@@ -75,6 +75,7 @@ class RytmApplication : Application() {
         ensureNotificationChannel(this)
         runCatching { ua.rytm.app.summary.MonthSummaryWorker.schedule(this) }
         startWidgetRefresh()
+        ua.rytm.app.alarm.ShiftAlarms.observe(this)
     }
 
     // Home-screen widget follows the data: any change to the inputs it shows

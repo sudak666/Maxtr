@@ -223,6 +223,15 @@ private val _calendarMonth by lazy { icon("CalendarMonth",
 /** Lucide `calendar`. */
 val RytmIcons.CalendarMonth: ImageVector get() = _calendarMonth
 
+private val _alarmClock by lazy { icon("AlarmClock",
+        "M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0z",
+        "M12 9v4l2 2",
+        "M5 3 2 6",
+        "m22 6-3-3",
+        "M6.38 18.7 4 21",
+        "M17.64 18.67 20 21") }
+val RytmIcons.AlarmClock: ImageVector get() = _alarmClock
+
 private val _calendarExport by lazy { icon("CalendarExport",
         "m14 18 4-4 4 4",
         "M16 2v4",

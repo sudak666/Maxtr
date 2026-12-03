@@ -19,12 +19,27 @@ import ua.rytm.app.R
 // Mirrors js/settings-managers.js's openShiftTypesManager()/renderShiftTypesList()/
 // updateShiftType()/addShiftType()/deleteShiftType() — collapsed-summary-row-with-
 // pencil-toggle-to-expand, same shape as CLAUDE.md's "Compact manager row" convention.
-class ShiftTypesManagerViewModel(private val repository: ShiftsRepository, private val uid: String, private val profileId: String) : ViewModel() {
+class ShiftTypesManagerViewModel(
+    private val repository: ShiftsRepository,
+    private val uid: String,
+    private val profileId: String,
+    private val settingsStore: ua.rytm.app.data.local.SettingsStore? = null,
+) : ViewModel() {
 
     companion object {
-        fun factory(repository: ShiftsRepository, uid: String, profileId: String) = viewModelFactory {
-            initializer { ShiftTypesManagerViewModel(repository, uid, profileId) }
+        fun factory(repository: ShiftsRepository, uid: String, profileId: String, settingsStore: ua.rytm.app.data.local.SettingsStore? = null) = viewModelFactory {
+            initializer { ShiftTypesManagerViewModel(repository, uid, profileId, settingsStore) }
         }
+    }
+
+    /** typeId -> minute of day; this phone only (see SettingsStore.shiftAlarms). */
+    var alarms by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
+    val alarmsAvailable: Boolean get() = settingsStore != null
+
+    fun setAlarm(typeId: String, minuteOfDay: Int?) {
+        val store = settingsStore ?: return
+        persist { store.setShiftAlarm(uid, profileId, typeId, minuteOfDay) }
     }
 
     var shiftTypes by mutableStateOf<List<ShiftType>>(emptyList())
@@ -44,6 +59,7 @@ class ShiftTypesManagerViewModel(private val repository: ShiftsRepository, priva
 
     init {
         repository.shiftTypes.onEach { shiftTypes = it }.launchIn(viewModelScope)
+        settingsStore?.shiftAlarms(uid, profileId)?.onEach { alarms = it }?.launchIn(viewModelScope)
     }
 
     fun toggleEdit(id: String) {
@@ -86,6 +102,7 @@ class ShiftTypesManagerViewModel(private val repository: ShiftsRepository, priva
     fun confirmDelete() {
         val id = pendingDeleteId ?: return
         persist { repository.deleteShiftType(uid, profileId, id) }
+        if (id in alarms) setAlarm(id, null)
         pendingDeleteId = null
         if (expandedId == id) expandedId = null
     }

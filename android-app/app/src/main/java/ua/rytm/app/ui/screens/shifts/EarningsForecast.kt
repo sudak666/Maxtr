@@ -2,7 +2,6 @@ package ua.rytm.app.ui.screens.shifts
 
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
 
 /**
@@ -43,9 +42,6 @@ object EarningsForecast {
         var earned = 0.0; var planned = 0.0; var fromSchedule = 0.0
         var plannedShifts = 0; var scheduleShifts = 0
         val scheduleType = byId[schedule.typeId]?.takeIf { schedule.enabled && !it.isOff }
-        val cycle = SHIFT_PATTERN_CYCLES[schedule.pattern] ?: SHIFT_PATTERN_CYCLES.getValue("every")
-        val period = cycle.first + cycle.second
-        val anchor = runCatching { LocalDate.parse(schedule.anchorDate) }.getOrNull()
 
         var day = month.atDay(1)
         val last = month.atEndOfMonth()
@@ -57,14 +53,11 @@ object EarningsForecast {
                     planned += sum
                     plannedShifts += ids.count { byId[it]?.isOff == false }
                 } else earned += sum
-            } else if (!day.isBefore(today) && scheduleType != null && anchor != null && period > 0) {
+            } else if (!day.isBefore(today) && scheduleType != null && schedule.coversDay(day)) {
                 // Today counts too: autofill only runs on load, so an app left
                 // open past midnight hasn't placed today's shift yet.
-                val diff = ChronoUnit.DAYS.between(anchor, day)
-                if (diff >= 0 && diff % period < cycle.first) {
-                    fromSchedule += scheduleType.amount
-                    scheduleShifts++
-                }
+                fromSchedule += scheduleType.amount
+                scheduleShifts++
             }
             day = day.plusDays(1)
         }

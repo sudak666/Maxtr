@@ -99,6 +99,7 @@ import ua.rytm.app.ui.screens.debt.DEBT_COLORS
 import ua.rytm.app.ui.screens.debt.Debt
 import ua.rytm.app.ui.screens.debt.DebtEntry
 import ua.rytm.app.ui.screens.debt.DebtForecastCard
+import ua.rytm.app.ui.screens.debt.shiftsToRepay
 import ua.rytm.app.ui.screens.debt.DebtViewModel
 import ua.rytm.app.ui.screens.debt.currentBalance
 import ua.rytm.app.ui.screens.debt.nextDueDate
@@ -124,6 +125,7 @@ import ua.rytm.app.ui.screens.debt.normalizeDebtEntryDate
 import ua.rytm.app.ui.icons.RytmIcons
 import ua.rytm.app.ui.icons.AccountBalanceWallet
 import ua.rytm.app.ui.icons.CheckCircle
+import ua.rytm.app.ui.icons.Work
 import ua.rytm.app.ui.icons.Delete
 import ua.rytm.app.ui.icons.ExpandMore
 import ua.rytm.app.ui.icons.Event
@@ -213,7 +215,7 @@ fun DebtScreen(
                 item { EmptyDebtState() }
             } else if (cd != null) {
                 item { HeroBalance(cd) }
-                item { ChipStatsRow(cd) }
+                item { ChipStatsRow(cd, cd.shiftsToRepay(viewModel.shiftScale)) }
                 item { DebtForecastCard(cd) }
                 item { InfoPanel(viewModel, cd, canEdit) }
                 val newestEntries = cd.entries.reversed()
@@ -506,9 +508,12 @@ private fun ProgressBarSection(cd: Debt, modifier: Modifier = Modifier) {
 // Matches the PWA's .chip-stat-row: due date folded in as a 4th chip
 // (#debt-due-chip lives inside the same row, not a separate banner card).
 @Composable
-private fun ChipStatsRow(cd: Debt) {
+private fun ChipStatsRow(cd: Debt, shiftsLeft: Int?) {
     val due = dueChipInfo(cd)
     RytmStatChipRow {
+        // What the rest costs in work: only an app with both a shift calendar
+        // and loans can say it (typical shift pay, loan currency to UAH).
+        if (shiftsLeft != null) item { RytmStatChip(RytmIcons.Work, maskedAmount("≈ " + java.text.NumberFormat.getIntegerInstance().format(shiftsLeft)), androidx.compose.ui.res.pluralStringResource(R.plurals.debt_shifts_left, shiftsLeft)) }
         // With a start amount the progress bar above already says «paid X of Y».
         if (cd.startAmount <= 0) item { RytmStatChip(RytmIcons.CheckCircle, maskedAmount("${formatMoney(cd.paid())}\u00A0${currencySymbol(cd.currency)}"), stringResource(if (cd.owedToMe) R.string.debt_received else R.string.debt_paid)) }
         item { RytmStatChip(RytmIcons.Receipt, cd.entries.size.toString(), stringResource(R.string.debt_payments)) }
