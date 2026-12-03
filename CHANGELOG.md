@@ -8,6 +8,7 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **vc81 uploaded to Play (2026-12-03)** — owner: "завантажив все ок". 2.20.1 (vc81) is in closed testing. Still open on the A51: the shift alarm on a locked phone overnight.
 - **#944 merged; flaky `android` job on main re-run (2026-12-03)** — squash `e040626f`. The push run on `main` (47097708650) failed in 46 s: Gradle could not resolve `org.jetbrains.kotlin.plugin.compose` 2.4.21 from the plugin repositories — a network blip, the same commit passed on the PR. `gh run rerun --failed` → all 5 jobs green. No code change.
 - **Android 2.20.1 (vc81) AAB built (2026-12-03)** — owner: "збирай". `versionCode` 80→81, `versionName` 2.20.0→2.20.1, `ANDROID_MIGRATION.md` checkpoint updated. `./gradlew bundleRelease` → `Desktop/Rytm-2.20.1-vc81.aab` (≈40 MB), signer SHA-256 `7C:A2:AF:88…` (upload key), manifest carries 2.20.1. New since vc80: shift-type editor polish + alarm row from Settings (#942).
 - **#942 merged (2026-12-03)** — squash `2a6a8099`, all 5 CI jobs green. Android only (no deploy); ships with vc81.
