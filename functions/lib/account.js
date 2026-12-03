@@ -56,8 +56,11 @@ async function deleteAccountData(db, uid) {
   }
 
   const invites = await db.collection('profile_invites').where('ownerUid', '==', uid).get();
+  // Schedule links would keep serving an empty calendar.
+  const feeds = await db.collection('schedule_feeds').where('uid', '==', uid).get();
   await Promise.all([
     ...invites.docs.map((/** @type {any} */ d) => d.ref.delete()),
+    ...feeds.docs.map((/** @type {any} */ d) => d.ref.delete()),
     db.doc(`push_tokens/${uid}`).delete(),
     db.doc(`entitlements/${uid}`).delete(),
     db.doc(`error_reports/${uid}`).delete(),

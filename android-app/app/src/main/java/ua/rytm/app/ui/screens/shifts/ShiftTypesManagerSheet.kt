@@ -134,6 +134,7 @@ fun ShiftTypesManagerContent(viewModel: ShiftTypesManagerViewModel, showTitle: B
                 onAmountChange = { viewModel.updateAmount(type, it) },
                 onHoursChange = { viewModel.updateHours(type, it) },
                 onIsOffChange = { viewModel.updateIsOff(type, it) },
+                onYearDaysChange = { viewModel.updateYearDays(type, it) },
                 onDelete = { viewModel.requestDelete(type.id) },
                 alarmMinute = viewModel.alarms[type.id],
                 onAlarmChange = if (viewModel.alarmsAvailable) ({ viewModel.setAlarm(type.id, it) }) else null,
@@ -201,6 +202,7 @@ private fun ShiftTypeRow(
     onAmountChange: (Double) -> Unit,
     onHoursChange: (Double) -> Unit,
     onIsOffChange: (Boolean) -> Unit,
+    onYearDaysChange: (Int) -> Unit,
     onDelete: () -> Unit,
     alarmMinute: Int? = null,
     onAlarmChange: ((Int?) -> Unit)? = null,
@@ -296,6 +298,24 @@ private fun ShiftTypeRow(
             ) {
                 ua.rytm.app.ui.components.RoundCheckbox(checked = type.isOff, modifier = Modifier.padding(end = RytmSpacing.md))
                 Text(stringResource(R.string.shift_day_off_unpaid), style = MaterialTheme.typography.bodySmall)
+            }
+
+            // A vacation type with its yearly allowance: the Shifts screen then counts what is left.
+            var yearDaysText by remember(type.id) { mutableStateOf(if (type.yearDays > 0) type.yearDays.toString() else "") }
+            val yearDays = if (yearDaysText.isBlank()) 0 else yearDaysText.trim().toIntOrNull()?.takeIf { it in 0..366 }
+            OutlinedTextField(
+                value = yearDaysText,
+                onValueChange = { yearDaysText = it.filter(Char::isDigit).take(3) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                isError = yearDays == null,
+                label = { Text(stringResource(R.string.shift_type_year_days)) },
+                supportingText = { Text(stringResource(R.string.shift_type_year_days_hint)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            androidx.compose.runtime.LaunchedEffect(yearDaysText) {
+                kotlinx.coroutines.delay(400)
+                if (yearDays != null && yearDays != type.yearDays) onYearDaysChange(yearDays)
             }
 
             if (!type.isOff && onAlarmChange != null) ShiftAlarmRow(alarmMinute, onAlarmChange)

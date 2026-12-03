@@ -24,6 +24,7 @@
     "lib/account.js",
     "lib/premium.js",
     "lib/insights.js",
+    "lib/schedule-feed.js",
     "index.js"
   ],
   "exclude": [

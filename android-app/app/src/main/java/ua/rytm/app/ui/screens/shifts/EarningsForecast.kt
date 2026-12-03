@@ -19,6 +19,8 @@ data class MonthForecast(
     val fromSchedule: Double,
     val plannedShifts: Int,
     val scheduleShifts: Int,
+    /** Hours of every shift counted above (worked, placed and from the schedule). */
+    val hours: Double = 0.0,
 ) {
     val total: Double get() = earned + planned + fromSchedule
 }
@@ -40,7 +42,7 @@ object EarningsForecast {
     ): MonthForecast {
         val byId = types.associateBy { it.id }
         var earned = 0.0; var planned = 0.0; var fromSchedule = 0.0
-        var plannedShifts = 0; var scheduleShifts = 0
+        var plannedShifts = 0; var scheduleShifts = 0; var hours = 0.0
         val scheduleType = byId[schedule.typeId]?.takeIf { schedule.enabled && !it.isOff }
 
         var day = month.atDay(1)
@@ -49,6 +51,7 @@ object EarningsForecast {
             val ids = shiftsByDate[day.toString()].orEmpty()
             if (ids.isNotEmpty()) {
                 val sum = ids.sumOf { byId[it]?.amount ?: 0.0 }
+                hours += ids.sumOf { byId[it]?.takeIf { t -> !t.isOff }?.hours ?: 0.0 }
                 if (day.isAfter(today)) {
                     planned += sum
                     plannedShifts += ids.count { byId[it]?.isOff == false }
@@ -57,12 +60,17 @@ object EarningsForecast {
                 // Today counts too: autofill only runs on load, so an app left
                 // open past midnight hasn't placed today's shift yet.
                 fromSchedule += scheduleType.amount
+                hours += scheduleType.hours
                 scheduleShifts++
             }
             day = day.plusDays(1)
         }
-        return MonthForecast(month, earned, planned, fromSchedule, plannedShifts, scheduleShifts)
+        return MonthForecast(month, earned, planned, fromSchedule, plannedShifts, scheduleShifts, hours)
     }
+
+    /** Working-time norm of a 40-hour week: 8 h per weekday (no holidays under martial law). */
+    fun normHours(month: YearMonth): Double =
+        (1..month.lengthOfMonth()).count { month.atDay(it).dayOfWeek.value <= 5 } * 8.0
 
     /**
      * Pay of a typical shift for the "≈ N more shifts" hint: the autofill
@@ -80,5 +88,20 @@ object EarningsForecast {
         val missing = goal - total
         val shifts = typicalPay?.takeIf { it > 0 }?.let { ceil(missing / it).toInt() }
         return GoalOutlook.Short(missing, shifts)
+    }
+}
+
+/** One leave type's use in a calendar year against its allowance. */
+data class LeaveUse(val type: ShiftType, val used: Int) {
+    val left: Int get() = type.yearDays - used
+}
+
+object LeaveBalance {
+    /** Types with a yearly allowance and how many days of [year] carry them (placed ahead included). */
+    fun forYear(year: Int, shiftsByDate: Map<String, List<String>>, types: List<ShiftType>): List<LeaveUse> {
+        val tracked = types.filter { it.yearDays > 0 }
+        if (tracked.isEmpty()) return emptyList()
+        val prefix = "$year-"
+        return tracked.map { t -> LeaveUse(t, shiftsByDate.count { (day, ids) -> day.startsWith(prefix) && t.id in ids }) }
     }
 }

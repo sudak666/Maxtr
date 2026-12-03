@@ -14,8 +14,8 @@ import ua.rytm.app.ui.screens.shifts.daysForShiftPattern
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-fun ShiftTypeEntity.toDomain() = ShiftType(id, name, short, code, colorHex, amount, hours, isOff)
-fun ShiftType.toEntity() = ShiftTypeEntity(id, name, short, code, colorHex, amount, hours, isOff)
+fun ShiftTypeEntity.toDomain() = ShiftType(id, name, short, code, colorHex, amount, hours, isOff, yearDays)
+fun ShiftType.toEntity() = ShiftTypeEntity(id, name, short, code, colorHex, amount, hours, isOff, yearDays)
 
 fun AutoFillScheduleEntity.toDomain() = AutoFillSchedule(enabled, typeId, pattern, anchorDate)
 fun AutoFillSchedule.toEntity() = AutoFillScheduleEntity(id = 0, enabled = enabled, typeId = typeId, pattern = pattern, anchorDate = anchorDate)

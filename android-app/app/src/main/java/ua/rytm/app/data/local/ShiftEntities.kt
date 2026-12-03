@@ -21,6 +21,8 @@ data class ShiftTypeEntity(
     val amount: Double,
     val hours: Double,
     val isOff: Boolean,
+    /** Days a year this type may be used (leave allowance); 0 = not counted. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val yearDays: Int = 0,
 )
 
 // One row per (date, shiftType) assignment — mirrors AppState.shifts[dateKey]: string[]

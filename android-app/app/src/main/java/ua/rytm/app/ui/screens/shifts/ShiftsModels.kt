@@ -11,6 +11,8 @@ data class ShiftType(
     val amount: Double,
     val hours: Double,
     val isOff: Boolean,
+    /** Leave allowance per calendar year (vacation); 0 = not tracked. */
+    val yearDays: Int = 0,
 ) {
     /** Calendar token: the explicit code, else the name's first letter (PWA shiftCode()). */
     val displayCode: String get() = code.ifBlank { name.take(1) }.take(2).uppercase()

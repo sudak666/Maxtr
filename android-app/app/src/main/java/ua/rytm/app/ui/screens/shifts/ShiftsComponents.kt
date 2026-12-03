@@ -288,6 +288,17 @@ internal fun ForecastCard(current: MonthForecast, next: MonthForecast, goal: Dou
             if (parts.isNotEmpty()) {
                 Text(maskedAmount(parts.joinToString(" · ")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            // Hours against a 40-hour week: overtime is what shift workers argue about.
+            if (current.hours > 0) {
+                val norm = EarningsForecast.normHours(current.month)
+                val over = current.hours - norm
+                Text(
+                    if (over > 0.5) stringResource(R.string.forecast_hours_over, formatMoney(current.hours), formatMoney(norm), formatMoney(over))
+                    else stringResource(R.string.forecast_hours, formatMoney(current.hours), formatMoney(norm)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (goal > 0) {
                 val (text, color) = when (val o = EarningsForecast.outlook(current.total, goal, typicalPay)) {
                     GoalOutlook.Reached -> stringResource(R.string.forecast_goal_reached, formatMoney(goal)) to ua.rytm.app.ui.theme.RytmSemantic.income
@@ -726,11 +737,12 @@ internal fun MonthNav(viewModel: ShiftsViewModel) {
         // Export the month to any calendar app via the system share sheet.
         // A calendar glyph, not the generic share one: it sends an .ics file,
         // and "share" didn't say what would be shared (2026-12-02).
-        val context = LocalContext.current
-        val chooserTitle = stringResource(R.string.shifts_export_calendar)
-        IconButton(onClick = { shareMonthIcs(context, viewModel, chooserTitle) }) {
-            Icon(RytmIcons.CalendarExport, contentDescription = chooserTitle)
+        // Opens «Поділитися графіком»: this month as a file, or a live link for family.
+        var shareOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        IconButton(onClick = { shareOpen = true }) {
+            Icon(RytmIcons.CalendarExport, contentDescription = stringResource(R.string.schedule_share_title))
         }
+        if (shareOpen) ScheduleShareSheet(viewModel) { shareOpen = false }
     }
 }
 
@@ -949,6 +961,42 @@ internal fun DayCell(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Black,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** «Відпустка: 10 з 24 днів» per type with a yearly allowance; days placed ahead count too. */
+@Composable
+internal fun LeaveCard(uses: List<LeaveUse>, year: Int) {
+    Card(
+        shape = RoundedCornerShape(RytmRadii.Card),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(RytmSpacing.lg), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(RytmIcons.BeachAccess, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(RytmSpacing.sm))
+                Text(stringResource(R.string.leave_title, year), style = MaterialTheme.typography.titleSmall)
+            }
+            uses.forEach { u ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).background(Color(u.type.colorHex), androidx.compose.foundation.shape.CircleShape))
+                    Spacer(Modifier.width(RytmSpacing.sm))
+                    Text(ua.rytm.app.ui.localizedDomainText(u.type.name), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(
+                        stringResource(R.string.leave_used, u.used, u.type.yearDays),
+                        style = MaterialTheme.typography.bodyMedium.tabularNums(),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Text(
+                    if (u.left >= 0) pluralStringResource(R.plurals.leave_left, u.left, u.left)
+                    else pluralStringResource(R.plurals.leave_over, -u.left, -u.left),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (u.left >= 0) MaterialTheme.colorScheme.onSurfaceVariant else ua.rytm.app.ui.theme.RytmSemantic.warning,
+                    modifier = Modifier.padding(start = 18.dp),
                 )
             }
         }

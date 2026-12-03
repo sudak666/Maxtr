@@ -230,6 +230,7 @@ fun ShiftsScreen() {
             }
         }
         item { ForecastCard(viewModel.currentForecast, viewModel.nextForecast, salaryGoal, viewModel.typicalShiftPay) }
+        viewModel.leaveBalances.takeIf { it.isNotEmpty() }?.let { uses -> item { LeaveCard(uses, java.time.LocalDate.now().year) } }
         viewModel.spendingInsight?.let { insight -> item { SpendingInsightCard(insight) } }
         item { IncomeChartSection(viewModel.sixMonthEarnings) }
     }

@@ -90,6 +90,9 @@ jobs:
       - name: Run Cloud Function insights tests
         run: node tests/functions-insights.mjs
 
+      - name: Run Cloud Function schedule feed tests
+        run: node tests/functions-schedule-feed.mjs
+
       - name: Run shift-money tests
         run: node tests/shift-money.mjs
 

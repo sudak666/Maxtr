@@ -20,7 +20,7 @@ import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebas
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setDoc, deleteDoc, doc, getDoc, getDocs, collection, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { setDoc, deleteDoc, doc, getDoc, getDocs, collection, updateDoc, arrayUnion, arrayRemove, query, where } from 'firebase/firestore';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const rules = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
@@ -189,6 +189,20 @@ await check('oversized entries list rejected', setDoc(doc(asA, `error_reports/${
 await check('missing updatedAt rejected', setDoc(doc(asA, `error_reports/${uidA}`), { entries: [] }), 'deny');
 await check('owner can delete their error log', deleteDoc(doc(asA, `error_reports/${uidA}`)), 'allow');
 await check('other user cannot delete uidA error log', deleteDoc(doc(asB, `error_reports/${uidA}`)), 'deny');
+
+// 11a. Schedule links (calendar feed for family): own links only.
+const FEED = 'AbCdEfGhJkMnPqRsTuVwXyZ234567892';
+await check('owner can create a schedule link', setDoc(doc(asA, `schedule_feeds/${FEED}`), { uid: uidA, profileId: 'default', createdAt: Date.now() }), 'allow');
+await check('cannot create a link for another account', setDoc(doc(asB, 'schedule_feeds/BbCdEfGhJkMnPqRsTuVwXyZ234567892'), { uid: uidA, profileId: 'default', createdAt: Date.now() }), 'deny');
+await check('short link token rejected', setDoc(doc(asA, 'schedule_feeds/short'), { uid: uidA, profileId: 'default', createdAt: Date.now() }), 'deny');
+await check('extra link fields rejected', setDoc(doc(asA, 'schedule_feeds/CbCdEfGhJkMnPqRsTuVwXyZ234567892'), { uid: uidA, profileId: 'default', createdAt: Date.now(), x: 1 }), 'deny');
+await check('owner can read own link', getDoc(doc(asA, `schedule_feeds/${FEED}`)), 'allow');
+await check('other user cannot read the link', getDoc(doc(asB, `schedule_feeds/${FEED}`)), 'deny');
+await check('owner lists own links', getDocs(query(collection(asA, 'schedule_feeds'), where('uid', '==', uidA), where('profileId', '==', 'default'))), 'allow');
+await check('listing other links denied', getDocs(collection(asB, 'schedule_feeds')), 'deny');
+await check('owner cannot rewrite a link', setDoc(doc(asA, `schedule_feeds/${FEED}`), { uid: uidA, profileId: 'p2', createdAt: Date.now() }), 'deny');
+await check('other user cannot delete the link', deleteDoc(doc(asB, `schedule_feeds/${FEED}`)), 'deny');
+await check('owner can turn the link off', deleteDoc(doc(asA, `schedule_feeds/${FEED}`)), 'allow');
 
 // 11b. Cloud backups: owner reads metadata only; nobody writes from a client.
 await testEnv.withSecurityRulesDisabled(async (ctx) => {

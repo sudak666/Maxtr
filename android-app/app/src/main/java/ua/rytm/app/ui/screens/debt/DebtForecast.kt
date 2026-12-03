@@ -177,18 +177,21 @@ fun DebtForecastCard(debt: Debt) {
                         }
                         Text(finishText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val whatIf = DebtPaceCalc.whatIfPayment(avgDown)
-                        Text(
+                        // With a rate the interest lines below say it better.
+                        if (debt.rate <= 0) Text(
                             stringResource(R.string.debt_forecast_what_if, maskedAmount("${formatMoney(whatIf)}\u00A0${currencySymbol(debt.currency)}"), DebtPaceCalc.finishDate(currentBalance, whatIf, gap, today).format(monthYear)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (debt.rate > 0) InterestLines(debt, currentBalance, pace?.typicalGapDays)
                     RytmTextButton(onClick = { explain = !explain }) {
                         Text(stringResource(R.string.cash_forecast_how))
                     }
                     ReducedMotionVisibility(visible = explain) {
                         Text(
-                            stringResource(R.string.debt_forecast_explanation, DebtPaceCalc.WINDOW),
+                            stringResource(R.string.debt_forecast_explanation, DebtPaceCalc.WINDOW) +
+                                if (debt.rate > 0) " " + stringResource(R.string.debt_interest_explanation) else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -196,6 +199,29 @@ fun DebtForecastCard(debt: Debt) {
                 }
             }
         }
+    }
+}
+
+/** Interest per month now, overpayment at the usual payment, and what paying more saves. */
+@Composable
+private fun InterestLines(debt: Debt, balance: Double, gapDays: Long?) {
+    val symbol = currencySymbol(debt.currency)
+    val hidden = ua.rytm.app.ui.LocalHideAmounts.current
+    fun money(v: Double) = if (hidden) "••••" else "${formatMoney(v.roundToInt().toDouble())} $symbol"
+    val small = MaterialTheme.typography.bodySmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Text(stringResource(R.string.debt_interest_monthly, money(DebtInterest.monthly(balance, debt.rate))), style = small, color = muted)
+    val monthly = DebtInterest.typicalMonthlyPayment(debt.entries, gapDays) ?: return
+    val now = DebtInterest.payoff(balance, debt.rate, monthly)
+    if (now == null) {
+        Text(stringResource(R.string.debt_interest_not_covered), style = small, color = ua.rytm.app.ui.theme.RytmSemantic.warning)
+        return
+    }
+    Text(stringResource(R.string.debt_interest_total, money(now.interest)), style = small, color = muted)
+    val more = DebtInterest.whatIfMonthly(monthly)
+    val then = DebtInterest.payoff(balance, debt.rate, more) ?: return
+    if (now.interest - then.interest >= 1) {
+        Text(stringResource(R.string.debt_interest_what_if, money(more), money(now.interest - then.interest)), style = small, color = muted)
     }
 }
 

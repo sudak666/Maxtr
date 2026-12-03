@@ -161,6 +161,7 @@ private fun ShiftTypeEntity.toRemoteMap(): Map<String, Any?> = mapOf(
     "amount" to amount,
     "hours" to hours,
     "isOff" to isOff,
+    "yearDays" to yearDays,
 )
 
 private fun parseRemoteShiftType(m: Map<*, *>): ShiftTypeEntity? {
@@ -175,5 +176,6 @@ private fun parseRemoteShiftType(m: Map<*, *>): ShiftTypeEntity? {
         id = id, name = name, short = short, code = code,
         colorHex = webStringToColorHex(m["color"] as? String),
         amount = amount, hours = hours, isOff = isOff,
+        yearDays = (m["yearDays"] as? Number)?.toInt()?.coerceIn(0, 366) ?: 0,
     )
 }
