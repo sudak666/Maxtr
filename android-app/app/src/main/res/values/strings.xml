@@ -925,4 +925,10 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="bank_mismatch_comment">Звірка з банком</string>
     <string name="bank_mismatch_fixed">Суму виправлено за банком</string>
     <string name="bank_mismatch_added">Різницю додано, баланс як у банку</string>
+    <plurals name="statement_corrected">
+        <item quantity="one">Ще %d операцію з push-сповіщення буде уточнено за випискою (курс або комісія)</item>
+        <item quantity="few">Ще %d операції з push-сповіщень буде уточнено за випискою (курс або комісія)</item>
+        <item quantity="many">Ще %d операцій з push-сповіщень буде уточнено за випискою (курс або комісія)</item>
+        <item quantity="other">Ще %d операції з push-сповіщень буде уточнено за випискою (курс або комісія)</item>
+    </plurals>
 </resources>

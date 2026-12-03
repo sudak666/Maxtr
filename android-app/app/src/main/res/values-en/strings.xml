@@ -905,4 +905,8 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="bank_mismatch_comment">Bank reconciliation</string>
     <string name="bank_mismatch_fixed">Amount fixed to match the bank</string>
     <string name="bank_mismatch_added">Difference added, balance matches the bank</string>
+    <plurals name="statement_corrected">
+        <item quantity="one">%d operation saved from a push will take the statement’s amount (rate or fee)</item>
+        <item quantity="other">%d operations saved from pushes will take the statement’s amount (rate or fee)</item>
+    </plurals>
 </resources>

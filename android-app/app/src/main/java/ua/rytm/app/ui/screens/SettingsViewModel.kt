@@ -74,7 +74,25 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     /** A statement's rows all go to one wallet; the user can change the matched one. */
     fun selectStatementWallet(wallet: ua.rytm.app.ui.screens.finance.Wallet) {
         val preview = csvImportPreview ?: return
-        csvImportPreview = preview.copy(transactions = preview.transactions.map { it.copy(walletId = wallet.id, currency = wallet.currency) })
+        val statement = preview.statement
+        if (statement == null) {
+            csvImportPreview = preview.copy(transactions = preview.transactions.map { it.copy(walletId = wallet.id, currency = wallet.currency) })
+            return
+        }
+        // Which stored operations a row corrects depends on the wallet: plan again.
+        viewModelScope.launch {
+            val plan = planStatement(statement, wallet)
+            csvImportPreview = preview.copy(transactions = plan.added, corrected = plan.corrected)
+        }
+    }
+
+    private suspend fun planStatement(statement: ua.rytm.app.data.Statement, wallet: ua.rytm.app.ui.screens.finance.Wallet? = null): ua.rytm.app.data.StatementPlan {
+        val me = FirebaseAuth.getInstance().currentUser
+        val finance = app.financeRepository
+        return statement.toTransactions(
+            finance.wallets.first(), finance.transactions.first(), finance.categoriesByType.first(),
+            me?.uid, me?.displayName?.takeIf { it.isNotBlank() } ?: me?.email?.substringBefore('@'), wallet,
+        )
     }
 
     fun dismissImportPreview() { if (!csvBusy) csvImportPreview = null }
@@ -90,19 +108,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val result = ua.rytm.app.data.StatementTable.apply(draft.table, mapping)
-                val me = FirebaseAuth.getInstance().currentUser
                 val finance = app.financeRepository
-                val new = result.statement.toTransactions(
-                    finance.wallets.first(), finance.transactions.first(), finance.categoriesByType.first(),
-                    me?.uid, me?.displayName?.takeIf { it.isNotBlank() } ?: me?.email?.substringBefore('@'),
-                )
+                val plan = planStatement(result.statement)
                 app.settingsStore.setStatementMapping(
                     ua.rytm.app.data.StatementTable.signature(draft.table, mapping.headerRow),
                     with(mapping) { listOf(headerRow, date, amount, debit, credit, details).joinToString(",") { it?.toString().orEmpty() } },
                 )
                 statementTable = null
-                if (new.isEmpty()) message = SettingsMessage.Text(R.string.settings_csv_empty)
-                else csvImportPreview = ua.rytm.app.data.CsvImportPreview(new, emptyList(), null, finance.wallets.first())
+                if (plan.isEmpty) message = SettingsMessage.Text(R.string.settings_csv_empty)
+                else csvImportPreview = ua.rytm.app.data.CsvImportPreview(plan.added, emptyList(), null, finance.wallets.first(), plan.corrected, result.statement)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -181,16 +195,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         message = SettingsMessage.Text(R.string.premium_required)
                         return@launch
                     }
-                    val me = FirebaseAuth.getInstance().currentUser
                     val finance = app.financeRepository
                     val statement = withContext(Dispatchers.Default) {
                         if (ua.rytm.app.data.PumbStatement.isPdf(bytes)) ua.rytm.app.data.PumbStatement.read(app, bytes) else ua.rytm.app.data.MonobankStatement.parse(bytes)
                     }
-                    val new = statement.toTransactions(
-                        finance.wallets.first(), finance.transactions.first(), finance.categoriesByType.first(),
-                        me?.uid, me?.displayName?.takeIf { it.isNotBlank() } ?: me?.email?.substringBefore('@'),
-                    )
-                    if (new.isEmpty()) message = SettingsMessage.Text(R.string.settings_csv_empty) else csvImportPreview = ua.rytm.app.data.CsvImportPreview(new, emptyList(), statement.totalsGap(), finance.wallets.first())
+                    val plan = planStatement(statement)
+                    if (plan.isEmpty) message = SettingsMessage.Text(R.string.settings_csv_empty)
+                    else csvImportPreview = ua.rytm.app.data.CsvImportPreview(plan.added, emptyList(), statement.totalsGap(), finance.wallets.first(), plan.corrected, statement)
                     return@launch
                 }
                 val text = bytes?.toString(Charsets.UTF_8)
@@ -228,7 +239,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 if (dataOwnerUid == FirebaseAuth.getInstance().currentUser?.uid) safetyBackup(profileId, "pre_import")
-                csvRepository.import(dataOwnerUid, profileId, preview.transactions)
+                csvRepository.import(dataOwnerUid, profileId, preview.transactions + preview.corrected)
                 message = SettingsMessage.Text(R.string.settings_csv_imported, preview.transactions.size)
                 csvImportPreview = null
             } catch (e: CancellationException) {

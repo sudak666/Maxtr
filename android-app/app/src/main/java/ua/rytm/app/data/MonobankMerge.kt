@@ -33,6 +33,9 @@ object MonobankMerge {
      *    user's category and comment, and only gains the bank id. Each stored
      *    operation is claimed once, so two equal purchases on one day stay two.
      *    Same wallet only: a cash purchase of the same sum must not move to the card.
+     * 3. What is left looks once more for one within a few percent of the bank's
+     *    amount ([NearAmountMatch]: a foreign purchase pushed at an estimate):
+     *    that operation gains the bank id and the bank's real amount.
      */
     fun merge(rows: List<Row>, existing: List<TransactionEntity>): Result {
         val paired = pairTransfers(rows)
@@ -41,9 +44,23 @@ object MonobankMerge {
             .mapValues { (_, list) -> list.toMutableList() }
         val added = mutableListOf<TransactionEntity>()
         val claimed = mutableListOf<TransactionEntity>()
+        val unmatched = mutableListOf<TransactionEntity>()
         paired.forEach { tx ->
             val match = free[key(tx)]?.removeFirstOrNull()
-            if (match != null) claimed += match.copy(monobankId = tx.monobankId) else added += tx
+            if (match != null) claimed += match.copy(monobankId = tx.monobankId) else unmatched += tx
+        }
+        unmatched.forEach { tx ->
+            val near = if (tx.type == "TRANSFER") null else NearAmountMatch.closest(
+                free.values.flatten().filter {
+                    NearAmountMatch.mayCorrect(it.id, it.monobankId) && it.type == tx.type && it.walletId == tx.walletId &&
+                        it.date.take(10) == tx.date.take(10) && NearAmountMatch.sameMerchant(it.comment, tx.comment)
+                },
+                { it.amount }, tx.amount,
+            )
+            if (near != null) {
+                free[key(near)]?.remove(near)
+                claimed += near.copy(monobankId = tx.monobankId, amount = tx.amount)
+            } else added += tx
         }
         return Result(added, claimed)
     }

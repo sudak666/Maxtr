@@ -143,6 +143,13 @@ fun CsvImportPreviewDialog(preview: CsvImportPreview, busy: Boolean, canImport: 
                         }
                     }
                 }
+                if (preview.corrected.isNotEmpty()) {
+                    Text(
+                        pluralStringResource(R.plurals.statement_corrected, preview.corrected.size, preview.corrected.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 preview.totalsGap?.let { (debits, credits) ->
                     Text(
                         stringResource(R.string.statement_totals_gap, ua.rytm.app.ui.screens.finance.formatMoney(debits), ua.rytm.app.ui.screens.finance.formatMoney(credits)),
