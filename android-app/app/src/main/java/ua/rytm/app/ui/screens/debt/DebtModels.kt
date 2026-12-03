@@ -22,6 +22,8 @@ data class Debt(
     val direction: String = "owe",
     /** [dueDate] repeats every month on its day of month. */
     val dueMonthly: Boolean = false,
+    /** Annual interest, percent; 0 = none (a loan between people). */
+    val rate: Double = 0.0,
 )
 
 val Debt.owedToMe: Boolean get() = direction == "owed"

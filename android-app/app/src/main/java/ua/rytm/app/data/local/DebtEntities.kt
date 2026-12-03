@@ -23,6 +23,8 @@ data class DebtEntity(
     @ColumnInfo(defaultValue = "owe") val direction: String = "owe",
     /** The due date repeats every month on its day of month. */
     @ColumnInfo(defaultValue = "0") val dueMonthly: Boolean = false,
+    /** Annual interest, percent; 0 = none. */
+    @ColumnInfo(defaultValue = "0") val rate: Double = 0.0,
 )
 
 // amount is a free-form string in the PWA (not always a plain number — see

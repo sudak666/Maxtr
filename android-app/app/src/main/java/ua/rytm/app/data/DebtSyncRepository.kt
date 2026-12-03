@@ -168,6 +168,7 @@ private fun DebtEntity.metaMap(): Map<String, Any?> = mapOf(
     "dueDate" to dueDate,
     "direction" to direction,
     "dueMonthly" to dueMonthly,
+    "rate" to rate,
 )
 
 private fun DebtEntryEntity.toRemoteMap(): Map<String, Any?> =
@@ -188,6 +189,7 @@ private fun parseRemoteDebt(m: Map<*, *>): DebtEntity? {
         dueDate = m["dueDate"] as? String ?: "",
         direction = if (m["direction"] == "owed") "owed" else "owe",
         dueMonthly = m["dueMonthly"] == true,
+        rate = (m["rate"] as? Number)?.toDouble()?.takeIf { it in 0.0..1000.0 } ?: 0.0,
     )
 }
 

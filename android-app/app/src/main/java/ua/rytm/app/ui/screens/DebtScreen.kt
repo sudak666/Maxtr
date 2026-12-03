@@ -576,6 +576,19 @@ private fun InfoPanel(viewModel: DebtViewModel, cd: Debt, canEdit: Boolean) {
                     OutlinedTextField(value = startAmount, onValueChange = { startAmount = it; commit() }, modifier = Modifier.weight(1f), singleLine = true, label = { Text(stringResource(R.string.debt_start_amount)) })
                     CurrencyPickerField(value = currency, onValueChange = { currency = it; commit() }, modifier = Modifier.weight(1f))
                 }
+                // Bank and card loans charge interest; between people it is usually 0.
+                var rateText by remember(cd.id) { mutableStateOf(if (cd.rate > 0) ua.rytm.app.ui.screens.finance.moneyInputText(cd.rate) else "") }
+                val rateValue = if (rateText.isBlank()) 0.0 else ua.rytm.app.ui.screens.finance.parseMoneyEdit(rateText)?.takeIf { it in 0.0..1000.0 }
+                OutlinedTextField(
+                    value = rateText,
+                    onValueChange = { rateText = it; (if (it.isBlank()) 0.0 else ua.rytm.app.ui.screens.finance.parseMoneyEdit(it)?.takeIf { v -> v in 0.0..1000.0 })?.let(viewModel::updateRate) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    isError = rateValue == null,
+                    label = { Text(stringResource(R.string.debt_rate)) },
+                    supportingText = { Text(stringResource(R.string.debt_rate_hint)) },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                )
                 DatePickerField(
                     value = dueDate,
                     onValueChange = { dueDate = it; commit() },

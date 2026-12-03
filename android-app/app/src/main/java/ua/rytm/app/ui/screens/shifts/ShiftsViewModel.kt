@@ -253,6 +253,8 @@ class ShiftsViewModel(
     // navigated one — a forecast of a past month makes no sense.
     val currentForecast: MonthForecast
         get() = EarningsForecast.forMonth(YearMonth.now(), LocalDate.now(), shiftsByDate, shiftTypes, autoFillSchedule)
+    val leaveBalances: List<LeaveUse>
+        get() = LeaveBalance.forYear(LocalDate.now().year, shiftsByDate, shiftTypes)
     val nextForecast: MonthForecast
         get() = EarningsForecast.forMonth(YearMonth.now().plusMonths(1), LocalDate.now(), shiftsByDate, shiftTypes, autoFillSchedule)
     val spendingInsight: ShiftSpendingInsight?

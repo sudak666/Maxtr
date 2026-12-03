@@ -861,4 +861,37 @@
     <string name="shift_alarm_text">Alarm %1$s, time to get ready</string>
     <string name="shift_alarm_dismiss">Dismiss</string>
     <string name="shift_alarm_snooze">%1$d more min</string>
+    <string name="debt_rate" formatted="false">Rate, % a year</string>
+    <string name="debt_rate_hint">For a loan with interest; between people usually 0</string>
+    <string name="debt_interest_monthly">Interest now ≈ %1$s a month</string>
+    <string name="debt_interest_not_covered">The usual payment does not cover the interest, so the loan will not shrink</string>
+    <string name="debt_interest_total">Interest until paid off ≈ %1$s</string>
+    <string name="debt_interest_what_if">Paying %1$s a month saves ≈ %2$s in interest</string>
+    <string name="debt_interest_explanation">Interest accrues monthly on the balance at the rate. The payment is the typical recent payment amount, converted to a month.</string>
+    <string name="forecast_hours">Hours ≈ %1$s · norm %2$s (40-hour week)</string>
+    <string name="forecast_hours_over">Hours ≈ %1$s · norm %2$s · overtime %3$s</string>
+    <string name="leave_title">Leave %1$d</string>
+    <string name="leave_used">%1$d of %2$d days</string>
+    <plurals name="leave_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <plurals name="leave_over">
+        <item quantity="one">%d day over the limit</item>
+        <item quantity="other">%d days over the limit</item>
+    </plurals>
+    <string name="shift_type_year_days">Days a year</string>
+    <string name="shift_type_year_days_hint">For leave: how many days a year are allowed. 0 = not counted</string>
+    <string name="schedule_share_title">Share schedule</string>
+    <string name="schedule_share_file">File for this month</string>
+    <string name="schedule_share_file_hint">.ics for any calendar, one time</string>
+    <string name="schedule_link_title">Link for family</string>
+    <string name="schedule_link_hint">The calendar behind the link updates itself. It shows shift names only: no money, no Rytm account needed.</string>
+    <string name="schedule_link_create">Create link</string>
+    <string name="schedule_link_share">Send link</string>
+    <string name="schedule_link_revoke">Turn link off</string>
+    <string name="schedule_link_message">My shift schedule: %1$s
+
+Google Calendar (on a computer): Other calendars → «+» → From URL → paste the link.
+iPhone: open %2$s and tap Subscribe.</string>
 </resources>

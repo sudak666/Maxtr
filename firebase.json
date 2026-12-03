@@ -20,7 +20,8 @@
     "rewrites": [
       { "source": "/api/privat-rates", "function": "privatRates" },
       { "source": "/api/backups", "function": "backups" },
-      { "source": "/api/account", "function": "account" }
+      { "source": "/api/account", "function": "account" },
+      { "source": "/cal/**", "function": "scheduleFeed" }
     ],
     "headers": [
       {

@@ -877,4 +877,41 @@
     <string name="shift_alarm_text">Будильник %1$s, час збиратися</string>
     <string name="shift_alarm_dismiss">Вимкнути</string>
     <string name="shift_alarm_snooze">Ще %1$d хв</string>
+    <string name="debt_rate" formatted="false">Ставка, % річних</string>
+    <string name="debt_rate_hint">Для кредиту з відсотками; між людьми зазвичай 0</string>
+    <string name="debt_interest_monthly">Відсотки зараз ≈ %1$s на місяць</string>
+    <string name="debt_interest_not_covered">Звичайний платіж не покриває відсотків, тож борг не зменшиться</string>
+    <string name="debt_interest_total">Переплата відсотків до кінця ≈ %1$s</string>
+    <string name="debt_interest_what_if">Якщо платити %1$s на місяць, зекономиш ≈ %2$s на відсотках</string>
+    <string name="debt_interest_explanation">Відсотки нараховуються щомісяця на залишок за ставкою. Платіж — середня «Сума платежу» з останніх записів, перерахована на місяць.</string>
+    <string name="forecast_hours">Годин ≈ %1$s · норма %2$s (40 год на тиждень)</string>
+    <string name="forecast_hours_over">Годин ≈ %1$s · норма %2$s · понад норму %3$s</string>
+    <string name="leave_title">Відпустки %1$d</string>
+    <string name="leave_used">%1$d з %2$d дн.</string>
+    <plurals name="leave_left">
+        <item quantity="one">Лишився %d день</item>
+        <item quantity="few">Лишилось %d дні</item>
+        <item quantity="many">Лишилось %d днів</item>
+        <item quantity="other">Лишилось %d дня</item>
+    </plurals>
+    <plurals name="leave_over">
+        <item quantity="one">Понад ліміт на %d день</item>
+        <item quantity="few">Понад ліміт на %d дні</item>
+        <item quantity="many">Понад ліміт на %d днів</item>
+        <item quantity="other">Понад ліміт на %d дня</item>
+    </plurals>
+    <string name="shift_type_year_days">Днів на рік</string>
+    <string name="shift_type_year_days_hint">Для відпустки: скільки днів можна за рік. 0 — не рахувати</string>
+    <string name="schedule_share_title">Поділитися графіком</string>
+    <string name="schedule_share_file">Файл на цей місяць</string>
+    <string name="schedule_share_file_hint">.ics для будь-якого календаря, один раз</string>
+    <string name="schedule_link_title">Посилання для рідних</string>
+    <string name="schedule_link_hint">Календар за посиланням оновлюється сам. Видно лише назви змін — без грошей і без акаунта Rytm.</string>
+    <string name="schedule_link_create">Створити посилання</string>
+    <string name="schedule_link_share">Надіслати посилання</string>
+    <string name="schedule_link_revoke">Вимкнути посилання</string>
+    <string name="schedule_link_message">Мій графік змін: %1$s
+
+Google Календар (у браузері): Інші календарі → «+» → З URL → встав посилання.
+iPhone: відкрий %2$s і натисни «Підписатися».</string>
 </resources>

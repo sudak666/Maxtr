@@ -91,6 +91,10 @@ class ShiftTypesManagerViewModel(
         persist { repository.updateShiftType(uid, profileId, type.copy(hours = hours)) }
     }
 
+    fun updateYearDays(type: ShiftType, days: Int) {
+        persist { repository.updateShiftType(uid, profileId, type.copy(yearDays = days.coerceIn(0, 366))) }
+    }
+
     fun updateIsOff(type: ShiftType, isOff: Boolean) {
         persist { repository.updateShiftType(uid, profileId, type.copy(isOff = isOff)) }
     }

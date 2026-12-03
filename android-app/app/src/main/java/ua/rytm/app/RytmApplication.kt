@@ -147,6 +147,7 @@ class RytmApplication : Application() {
     val widgetSettingsSyncRepository: WidgetSettingsSyncRepository by lazy { WidgetSettingsSyncRepository(settingsStore, FirebaseFirestore.getInstance()) }
     val autoRulesSyncRepository: AutoRulesSyncRepository by lazy { AutoRulesSyncRepository(database, FirebaseFirestore.getInstance()) }
     val pushRepository: PushRepository by lazy { PushRepository(FirebaseFirestore.getInstance()) }
+    val scheduleFeedRepository: ua.rytm.app.data.ScheduleFeedRepository by lazy { ua.rytm.app.data.ScheduleFeedRepository(FirebaseFirestore.getInstance()) }
     val backupsRepository: BackupsRepository by lazy {
         BackupsRepository(FirebaseFirestore.getInstance(), com.google.firebase.functions.FirebaseFunctions.getInstance())
     }

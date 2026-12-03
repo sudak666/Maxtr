@@ -314,6 +314,20 @@ service cloud.firestore {
     // together, not appended field-by-field. Nothing reads this from the
     // client — the account owner reads it via the Admin SDK/console, which
     // bypasses these rules — so this only needs to gate writes.
+    // Secret calendar links to an own profile's shift schedule, served as .ics
+    // by the scheduleFeed function (Admin SDK). The doc id is the secret: a
+    // client can only list/read/delete its own links and create one for itself.
+    match /schedule_feeds/{token} {
+      allow read, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null
+        && token.matches('^[A-Za-z0-9]{24,64}$')
+        && request.resource.data.keys().hasOnly(['uid', 'profileId', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.profileId is string
+        && request.resource.data.profileId.matches('^[A-Za-z0-9_]{1,64}$')
+        && request.resource.data.createdAt is number;
+    }
+
     match /error_reports/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow delete: if request.auth != null && request.auth.uid == uid;

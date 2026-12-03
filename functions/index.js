@@ -43,6 +43,7 @@ const backup = require('./lib/backup');
 const { deleteAccountData } = require('./lib/account');
 const premium = require('./lib/premium');
 const insights = require('./lib/insights');
+const scheduleFeed = require('./lib/schedule-feed');
 const { defineSecret } = require('firebase-functions/params');
 
 initializeApp();
@@ -274,6 +275,23 @@ exports.insights = onCall({ timeoutSeconds: 60, maxInstances: 5 }, async (req) =
     if (err instanceof insights.InsightsError) throw new HttpsError(/** @type {any} */ (err.code), err.message);
     logger.error('insights callable failed', { uid, model: insights.currentModel(), error: errMessage(err) });
     throw new HttpsError('unavailable', 'insight failed');
+  }
+});
+
+// Shift schedule as a calendar feed behind a secret link (Hosting /cal/<token>.ics).
+// Calendar apps poll it every few hours; shift names only, no amounts.
+exports.scheduleFeed = onRequest({ maxInstances: 3 }, async (req, res) => {
+  const m = /^\/cal\/([A-Za-z0-9]+)(?:\.ics)?$/.exec(req.path);
+  try {
+    const { status, body } = m ? await scheduleFeed.serveFeed(db, m[1], new Date()) : { status: 404, body: 'Not found' };
+    if (status === 200) {
+      res.set('Content-Type', 'text/calendar; charset=utf-8');
+      res.set('Cache-Control', 'private, max-age=900');
+    } else res.set('Content-Type', 'text/plain; charset=utf-8');
+    res.status(status).send(body);
+  } catch (err) {
+    logger.error('scheduleFeed failed', { error: errMessage(err) });
+    res.status(500).send('Error');
   }
 });
 

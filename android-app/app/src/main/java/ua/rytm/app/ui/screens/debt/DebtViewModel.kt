@@ -167,6 +167,12 @@ class DebtViewModel(
         }
     }
 
+    fun updateRate(rate: Double) {
+        val cd = currentDebt ?: return
+        if (rate == cd.rate) return
+        mutate(cd.id, dropIfBusy = false) { repository.updateDebt(cd.copy(rate = rate)) }
+    }
+
     fun updateDueMonthly(monthly: Boolean) {
         val cd = currentDebt ?: return
         mutate(cd.id) { repository.updateDebt(cd.copy(dueMonthly = monthly)) }
