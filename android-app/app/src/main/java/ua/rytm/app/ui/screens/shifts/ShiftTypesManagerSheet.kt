@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
@@ -71,7 +70,7 @@ fun ShiftTypesManagerSheet(
     uid: String,
     profileId: String,
     onDismiss: () -> Unit,
-    viewModel: ShiftTypesManagerViewModel = viewModel(key = "$uid|$profileId", factory = ShiftTypesManagerViewModel.factory(repository, uid, profileId)),
+    viewModel: ShiftTypesManagerViewModel = viewModel(key = "$uid|$profileId", factory = ShiftTypesManagerViewModel.factory(repository, uid, profileId, ua.rytm.app.ui.rytmApp().settingsStore)),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -246,7 +245,19 @@ private fun ShiftTypeRow(
                 if (nameText != type.name) onNameChange(nameText)
             }
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+            // Same Switch as the create form; a day off has no pay or hours to edit.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = type.isOff, role = Role.Switch, onValueChange = onIsOffChange)
+                    .heightIn(min = RytmDimens.TouchTarget),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.shift_day_off_unpaid), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = type.isOff, onCheckedChange = null, colors = ua.rytm.app.ui.theme.rytmSwitchColors())
+            }
+
+            if (!type.isOff) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = {
@@ -286,18 +297,6 @@ private fun ShiftTypeRow(
                     val parsed = ua.rytm.app.ui.screens.finance.parseMoneyEdit(hoursText) ?: return@LaunchedEffect
                     if (parsed >= 0 && parsed != type.hours) onHoursChange(parsed)
                 }
-            }
-
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = type.isOff, role = Role.Checkbox, onValueChange = onIsOffChange)
-                    .semantics(mergeDescendants = true) {}
-                    .heightIn(min = RytmDimens.TouchTarget),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ua.rytm.app.ui.components.RoundCheckbox(checked = type.isOff, modifier = Modifier.padding(end = RytmSpacing.md))
-                Text(stringResource(R.string.shift_day_off_unpaid), style = MaterialTheme.typography.bodySmall)
             }
 
             // A vacation type with its yearly allowance: the Shifts screen then counts what is left.
@@ -402,26 +401,41 @@ private fun ShiftAlarmRow(minute: Int?, onChange: (Int?) -> Unit) {
             initialMinute = (minute ?: 6 * 60) % 60,
             is24Hour = true,
         )
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { pickerOpen = false },
-            title = { Text(stringResource(R.string.shift_alarm_label)) },
-            text = { androidx.compose.material3.TimePicker(state = state) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    onChange(state.hour * 60 + state.minute)
-                    pickerOpen = false
-                    // Ask right away: an alarm that cannot ring is worse than none.
-                    if (!notifOk && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                        notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        // Own layout rather than AlertDialog: «Вимкнути» sits apart on the left,
+        // away from «Скасувати / Готово», so a quick tap does not turn the alarm off.
+        androidx.compose.material3.BasicAlertDialog(onDismissRequest = { pickerOpen = false }) {
+            androidx.compose.material3.Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Column(Modifier.padding(top = RytmSpacing.xl, start = RytmSpacing.xl, end = RytmSpacing.md, bottom = RytmSpacing.md)) {
+                    Text(stringResource(R.string.shift_alarm_label), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = RytmSpacing.lg))
+                    // The theme pins surfaceContainerHighest to the dialog's own tone, so the
+                    // stock dial and the unselected minutes box vanished into it (owner, 2026-12-03).
+                    androidx.compose.material3.TimePicker(
+                        state = state,
+                        colors = androidx.compose.material3.TimePickerDefaults.colors(
+                            clockDialColor = MaterialTheme.colorScheme.surfaceContainer,
+                            timeSelectorContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        ),
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(end = RytmSpacing.sm))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (minute != null) androidx.compose.material3.TextButton(onClick = { onChange(null); pickerOpen = false }) {
+                            Text(stringResource(R.string.shift_alarm_turn_off), color = MaterialTheme.colorScheme.error)
+                        }
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(onClick = { pickerOpen = false }) { Text(stringResource(R.string.action_cancel)) }
+                        androidx.compose.material3.TextButton(onClick = {
+                            onChange(state.hour * 60 + state.minute)
+                            pickerOpen = false
+                            // Ask right away: an alarm that cannot ring is worse than none.
+                            if (!notifOk && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }) { Text(stringResource(R.string.action_done)) }
                     }
-                }) { Text(stringResource(R.string.action_done)) }
-            },
-            dismissButton = {
-                Row {
-                    if (minute != null) androidx.compose.material3.TextButton(onClick = { onChange(null); pickerOpen = false }) { Text(stringResource(R.string.shift_alarm_turn_off)) }
-                    androidx.compose.material3.TextButton(onClick = { pickerOpen = false }) { Text(stringResource(R.string.action_cancel)) }
                 }
-            },
-        )
+            }
+        }
     }
 }

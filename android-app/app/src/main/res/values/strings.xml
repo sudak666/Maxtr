@@ -867,7 +867,7 @@
         <item quantity="other">зміни роботи</item>
     </plurals>
     <string name="shift_alarm_label">Будильник</string>
-    <string name="shift_alarm_hint">У дні з цією зміною, лише на цьому телефоні</string>
+    <string name="shift_alarm_hint">У дні цієї зміни · лише на цьому телефоні</string>
     <string name="shift_alarm_off">Вимк.</string>
     <string name="shift_alarm_turn_off">Вимкнути</string>
     <string name="shift_alarm_allow">Дозволити</string>
@@ -901,7 +901,7 @@
         <item quantity="other">Понад ліміт на %d дня</item>
     </plurals>
     <string name="shift_type_year_days">Днів на рік</string>
-    <string name="shift_type_year_days_hint">Для відпустки: скільки днів можна за рік. 0 — не рахувати</string>
+    <string name="shift_type_year_days_hint">Для відпустки: скільки днів на рік. Порожньо — не рахувати</string>
     <string name="schedule_share_title">Поділитися графіком</string>
     <string name="schedule_share_file">Файл на цей місяць</string>
     <string name="schedule_share_file_hint">.ics для будь-якого календаря, один раз</string>
