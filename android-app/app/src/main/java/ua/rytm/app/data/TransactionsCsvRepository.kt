@@ -24,7 +24,16 @@ internal fun csvRowLimitError(amount: Double, targetAmount: Double?, category: S
         else -> if (targetAmount != null && !isStoredAmountValid(targetAmount)) CsvImportErrorReason.AMOUNT_TOO_LARGE else null
     }
 data class CsvImportError(val row: Int, val reason: CsvImportErrorReason, val detail: String? = null)
-data class CsvImportPreview(val transactions: List<TransactionEntity>, val errors: List<CsvImportError>, val totalsGap: Pair<Double, Double>? = null, val wallets: List<ua.rytm.app.ui.screens.finance.Wallet> = emptyList())
+data class CsvImportPreview(
+    val transactions: List<TransactionEntity>,
+    val errors: List<CsvImportError>,
+    val totalsGap: Pair<Double, Double>? = null,
+    val wallets: List<ua.rytm.app.ui.screens.finance.Wallet> = emptyList(),
+    /** Stored operations a statement gives the bank's real amount (pushed at an estimate). */
+    val corrected: List<TransactionEntity> = emptyList(),
+    /** The statement itself, so a different wallet chip re-plans it. */
+    val statement: Statement? = null,
+)
 
 internal data class CsvDialect(val header: List<String>, val income: String, val expense: String, val transfer: String)
 

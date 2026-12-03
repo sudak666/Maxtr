@@ -75,10 +75,18 @@ object MonobankStatement {
         childNodes.let { list -> List(list.length) { list.item(it) }.filterIsInstance<Element>().filter { it.tagName == tag } }
 }
 
+/** What importing a statement does: [added] new operations, and [corrected] stored ones given the bank's real amount. */
+data class StatementPlan(val added: List<TransactionEntity>, val corrected: List<TransactionEntity>) {
+    val isEmpty: Boolean get() = added.isEmpty() && corrected.isEmpty()
+}
+
 /**
  * Turns a statement into new transactions. Ids are deterministic, so importing
  * the same file twice adds nothing; an existing operation of the same type,
- * date and amount (a bank-push quick-add) also counts as already there.
+ * date and amount (a bank-push quick-add) also counts as already there, and
+ * one within a few percent in the same wallet (a foreign purchase pushed at an
+ * estimate) takes the statement's amount instead of getting a twin
+ * ([NearAmountMatch]). [wallet] overrides the matched one (the preview's chips).
  */
 fun Statement.toTransactions(
     wallets: List<Wallet>,
@@ -86,11 +94,14 @@ fun Statement.toTransactions(
     categories: Map<TxType, List<String>>,
     createdBy: String?,
     createdByName: String?,
-): List<TransactionEntity> {
-    val wallet = WalletMatcher.pick(wallets, cardLast4, bankPackage, "UAH") ?: wallets.firstOrNull() ?: return emptyList()
+    wallet: Wallet? = null,
+): StatementPlan {
+    val target = wallet ?: WalletMatcher.pick(wallets, cardLast4, bankPackage, "UAH") ?: wallets.firstOrNull() ?: return StatementPlan(emptyList(), emptyList())
     val ids = existing.mapTo(HashSet()) { it.id }
     val taken = existing.groupingBy { Triple(it.type, it.date.take(10), it.amount) }.eachCount().toMutableMap()
-    return rows.mapNotNull { row ->
+    val correctedIds = HashSet<String>()
+    val corrected = mutableListOf<TransactionEntity>()
+    val added = rows.mapNotNull { row ->
         val type = if (row.amount > 0) TxType.INCOME else TxType.EXPENSE
         val amount = kotlin.math.abs(row.amount)
         val id = "stmt_" + MessageDigest.getInstance("SHA-256").digest("${row.date} ${row.time}|${row.amount}|${row.details}".toByteArray())
@@ -99,12 +110,25 @@ fun Statement.toTransactions(
         val key = Triple(type, row.date, amount)
         val same = taken[key] ?: 0
         if (same > 0) { taken[key] = same - 1; return@mapNotNull null }
+        val near = NearAmountMatch.closest(
+            existing.filter {
+                it.id !in correctedIds && NearAmountMatch.mayCorrect(it.id, it.monobankId) && it.type == type &&
+                    it.walletId == target.id && it.date.take(10) == row.date && NearAmountMatch.sameMerchant(it.comment, row.details)
+            },
+            { it.amount }, amount,
+        )
+        if (near != null) {
+            correctedIds += near.id
+            corrected += near.copy(amount = amount).toEntity()
+            return@mapNotNull null
+        }
         val cats = categories[type].orEmpty()
         val category = BankQuickSaveReceiver.confidentCategory(existing, cats, type == TxType.INCOME, row.details)
             ?: cats.firstOrNull { it == "Інше" } ?: cats.lastOrNull() ?: "Інше"
         Transaction(
-            id = id, type = type, amount = amount, currency = wallet.currency, date = row.date, walletId = wallet.id,
+            id = id, type = type, amount = amount, currency = target.currency, date = row.date, walletId = target.id,
             category = category, comment = row.details.ifBlank { null }, createdBy = createdBy, createdByName = createdByName,
         ).toEntity()
     }
+    return StatementPlan(added, corrected)
 }
