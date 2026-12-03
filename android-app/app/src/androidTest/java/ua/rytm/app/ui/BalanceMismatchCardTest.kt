@@ -29,7 +29,8 @@ class BalanceMismatchCardTest {
         val log = mutableListOf<String>()
         show(BalanceMismatch("pumb", 460.13, 465.01, push, fixedAmount = 333.88, at = 0), log)
         compose.onNodeWithText(ctx.getString(R.string.bank_mismatch_title)).assertExists()
-        compose.onNodeWithText("333,88", substring = true).assertExists()
+        // formatMoney follows the device locale (CI runs in English: 333.88).
+        compose.onNodeWithText(ua.rytm.app.ui.screens.finance.formatMoney(333.88), substring = true).assertExists()
         compose.onNodeWithText(ctx.getString(R.string.bank_mismatch_fix)).performClick()
         compose.onNodeWithText(ctx.getString(R.string.bank_mismatch_later)).performClick()
         assertEquals(listOf("fix", "later"), log)
