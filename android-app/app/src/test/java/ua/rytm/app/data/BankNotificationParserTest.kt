@@ -63,6 +63,30 @@ class BankNotificationParserTest {
         assertEquals("*7343", s.account)
     }
 
+    @Test fun pumbBalanceIsKeptApartFromTheAmount() {
+        val s = BankNotificationParser.parse(pumb, "Купівля", "329.00UAH\nGOOGLE *Brawl Stars\n03-12-2026 13:43\nКартка: *7343\nДоступно: 460.13UAH")!!
+        assertEquals(329.0, s.amount, 0.001)
+        assertEquals(460.13, s.balance!!, 0.001)
+    }
+
+    @Test fun negativeAvailableIsANegativeBalance() {
+        val s = BankNotificationParser.parse(pumb, "Надходження", "500.00UAH\nРахунок: *3924\nДоступно: -5135.82UAH")!!
+        assertEquals(-5135.82, s.balance!!, 0.001)
+    }
+
+    @Test fun monoBalanceLineAndNoBalance() {
+        assertEquals(12345.67, BankNotificationParser.parse(mono, "−245.50₴", "Сільпо\nБаланс 12 345.67₴")!!.balance!!, 0.001)
+        assertNull(BankNotificationParser.parse(mono, "Покупка", "🛒 Сільпо 150.00₴")!!.balance)
+    }
+
+    @Test fun creditLimitIsNotABalance() {
+        assertNull(BankNotificationParser.parse(pumb, "Купівля", "100.00UAH\nКредитний ліміт: 20000.00UAH")!!.balance)
+    }
+
+    @Test fun balanceInAnotherCurrencyIsDropped() {
+        assertNull(BankNotificationParser.parse(mono, "Покупка", "Amazon 10.00$\nБаланс 1 000.00₴")!!.balance)
+    }
+
     @Test fun realPumbIncomeWithNegativeAvailable() {
         val s = BankNotificationParser.parse(pumb, "Надходження", "500.00UAH\n06-10-2026 22:11\nРахунок: *3924\nДоступно: -5135.82UAH")!!
         assertTrue(s.isIncome)

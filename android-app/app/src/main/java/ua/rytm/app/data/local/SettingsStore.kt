@@ -237,6 +237,30 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    // The last balance a bank push reported per wallet, on this device only:
+    // "dataUid|profileId|walletId=amount@millis". Read by the Finance screen's
+    // «Баланс не збігається з банком» card (bank/BankBalanceCheck.kt).
+    private val bankBalancesKey = stringSetPreferencesKey("bank_balances")
+    fun bankBalances(dataUid: String, profileId: String): Flow<List<ua.rytm.app.bank.BankBalance>> = context.settingsDataStore.data.map { prefs ->
+        val prefix = "$dataUid|$profileId|"
+        (prefs[bankBalancesKey] ?: emptySet()).mapNotNull { entry ->
+            if (!entry.startsWith(prefix)) return@mapNotNull null
+            val walletId = entry.removePrefix(prefix).substringBeforeLast('=')
+            val value = entry.substringAfterLast('=')
+            val amount = value.substringBefore('@').toDoubleOrNull() ?: return@mapNotNull null
+            val at = value.substringAfter('@').toLongOrNull() ?: return@mapNotNull null
+            ua.rytm.app.bank.BankBalance(walletId, amount, at)
+        }
+    }
+    /** [amount] null forgets the wallet's figure (answered or dismissed). */
+    suspend fun setBankBalance(dataUid: String, profileId: String, walletId: String, amount: Double?, at: Long = System.currentTimeMillis()) {
+        val prefix = "$dataUid|$profileId|$walletId="
+        context.settingsDataStore.edit { prefs ->
+            val kept = (prefs[bankBalancesKey] ?: emptySet()).filterNot { it.startsWith(prefix) }.toSet()
+            prefs[bankBalancesKey] = if (amount == null) kept else kept + "$prefix$amount@$at"
+        }
+    }
+
     val cryptoCache: Flow<CryptoCache?> = context.settingsDataStore.data.map { prefs ->
         prefs[cryptoCacheKey]?.let { CryptoCache(it, prefs[cryptoCacheAtKey] ?: 0L) }
     }

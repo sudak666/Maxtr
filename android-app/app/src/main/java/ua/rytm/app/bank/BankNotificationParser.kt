@@ -4,15 +4,23 @@ package ua.rytm.app.bank
  * A transaction guessed from a bank app's push. Never saved on its own — it
  * only pre-fills the new-transaction form the user confirms.
  */
-data class BankSuggestion(val isIncome: Boolean, val amount: Double, val currency: String, val merchant: String?, val account: String? = null)
+data class BankSuggestion(
+    val isIncome: Boolean,
+    val amount: Double,
+    val currency: String,
+    val merchant: String?,
+    val account: String? = null,
+    /** What the bank says is on the account after this payment («Доступно: 460.13UAH»), in [currency]. */
+    val balance: Double? = null,
+)
 
 /**
  * Format-tolerant parser for Ukrainian bank pushes (Monobank, ПУМБ, Privat,
  * A-Bank, Sense, Oschad…). Banks change their wording often and we have no
  * sample corpus, so instead of per-bank templates it looks for:
  *  - the first money amount with a currency (₴, грн, UAH, $, USD, €, EUR);
- *    an amount right after "баланс"/"залишок"/"доступно" is the balance and
- *    is skipped;
+ *    an amount right after "баланс"/"залишок"/"доступно" is the balance: never
+ *    the payment, kept as [BankSuggestion.balance] (a credit "ліміт" is dropped);
  *  - direction from the sign (−/-/+) or keywords (списання, оплата, покупка
  *    → expense; зарахування, поповнення, надходження, переказ від → income);
  *  - the merchant: the first remaining line that is not an amount, balance
@@ -52,7 +60,8 @@ object BankNotificationParser {
     private val amountAfter = Regex("([−\\-+]?)\\s*(\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)\\s*$CUR", RegexOption.IGNORE_CASE)
     private val amountBefore = Regex("([−\\-+]?)\\s*$CUR\\s*(\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)", RegexOption.IGNORE_CASE)
     private val balanceWords = Regex("(баланс|залишок|доступно|ліміт|balance|available|limit)\\s*:?\\s*$", RegexOption.IGNORE_CASE)
-    private val expenseWords = Regex("списан|оплат|покупк|купівл|платіж|зняття|переказ на|withdraw|purchase|payment", RegexOption.IGNORE_CASE)
+    private val limitWords = Regex("(ліміт|limit)\\s*:?\\s*$", RegexOption.IGNORE_CASE)
+    private val expenseWords =Regex("списан|оплат|покупк|купівл|платіж|зняття|переказ на|withdraw|purchase|payment", RegexOption.IGNORE_CASE)
     private val incomeWords = Regex("зарахуван|поповнен|надходжен|переказ від|повернен|refund|received", RegexOption.IGNORE_CASE)
     private val senderLine = Regex("(^|\\n)\\s*від\\s*:", RegexOption.IGNORE_CASE)
     private val cashbackWords = Regex("кешбек|cashback", RegexOption.IGNORE_CASE)
@@ -64,17 +73,22 @@ object BankNotificationParser {
         if (full.isEmpty()) return null
 
         var sign = ""; var number: String? = null; var cur: String? = null; var start = -1; var end = -1
+        var balance: Pair<Double, String>? = null
         val candidates = (amountAfter.findAll(full).map { m -> Triple(m, m.groupValues[1], m.groupValues[2] to m.groupValues[3]) } +
             amountBefore.findAll(full).map { m -> Triple(m, m.groupValues[1], m.groupValues[3] to m.groupValues[2]) })
             .sortedBy { it.first.range.first }
         for ((m, s, numCur) in candidates) {
             val before = full.substring(0, m.range.first)
-            if (balanceWords.containsMatchIn(before.takeLast(30))) continue
-            sign = s; number = numCur.first; cur = numCur.second; start = m.range.first; end = m.range.last + 1
-            break
+            if (balanceWords.containsMatchIn(before.takeLast(30))) {
+                if (balance == null && !limitWords.containsMatchIn(before.takeLast(30))) {
+                    toNumber(numCur.first)?.let { v -> balance = (if (s == "-" || s == "−") -v else v) to numCur.second }
+                }
+                continue
+            }
+            if (number == null) { sign = s; number = numCur.first; cur = numCur.second; start = m.range.first; end = m.range.last + 1 }
         }
-        val amount = number?.replace(Regex("[ \\u00A0\\u202F]"), "")?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it > 0 } ?: return null
-        val currency = cur?.lowercase()?.trimEnd('.')?.let { currencyMap[it] } ?: "UAH"
+        val amount = number?.let(::toNumber)?.takeIf { it > 0 } ?: return null
+        val currency = currencyOf(cur)
 
         val isIncome = when {
             sign == "+" -> true
@@ -101,8 +115,14 @@ object BankNotificationParser {
             }
         // Card/account mask ("*5536"), shown on transfer suggestions as "*5536 → *3924".
         val account = Regex("\\*\\d{2,4}").find(full)?.value
-        return BankSuggestion(isIncome, amount, currency, merchant, account)
+        // A balance in another currency than the payment can't be checked against one wallet.
+        val bal = balance?.takeIf { currencyOf(it.second) == currency }?.first
+        return BankSuggestion(isIncome, amount, currency, merchant, account, bal)
     }
+
+    private fun toNumber(raw: String): Double? = raw.replace(Regex("[ \\u00A0\\u202F]"), "").replace(',', '.').toDoubleOrNull()
+
+    private fun currencyOf(raw: String?): String = raw?.lowercase()?.trimEnd('.')?.let { currencyMap[it] } ?: "UAH"
 
     /** Drops leading verbs ("Оплата", "Покупка в") so the comment reads as a place. */
     private fun cleanMerchant(s: String): String =

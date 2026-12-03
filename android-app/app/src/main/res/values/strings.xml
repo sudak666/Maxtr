@@ -914,4 +914,15 @@
 
 Google Календар (у браузері): Інші календарі → «+» → З URL → встав посилання.
 iPhone: відкрий %2$s і натисни «Підписатися».</string>
+    <string name="bank_mismatch_title">Баланс не збігається з банком</string>
+    <string name="bank_mismatch_line">%1$s: у банку %2$s, у Rytm %3$s</string>
+    <string name="bank_mismatch_rate_expense">Схоже, банк списав %1$s замість %2$s — курс або комісія</string>
+    <string name="bank_mismatch_rate_income">Схоже, банк зарахував %1$s замість %2$s — курс або комісія</string>
+    <string name="bank_mismatch_other">Різниця %1$s: пропущена операція, комісія чи курс</string>
+    <string name="bank_mismatch_fix">Виправити суму</string>
+    <string name="bank_mismatch_add">Додати різницю</string>
+    <string name="bank_mismatch_later">Не зараз</string>
+    <string name="bank_mismatch_comment">Звірка з банком</string>
+    <string name="bank_mismatch_fixed">Суму виправлено за банком</string>
+    <string name="bank_mismatch_added">Різницю додано, баланс як у банку</string>
 </resources>

@@ -394,6 +394,18 @@ fun FinanceScreen(
                     MonthSummaryCard(viewModel.lastMonthSummary, onOpen = { viewModel.openMonthSummary(lastMonth = true) }, onClose = viewModel::markMonthSummarySeen)
                 }
             }
+            if (canEdit && viewModel.balanceMismatches.isNotEmpty()) {
+                item(key = "balance-mismatch") {
+                    BalanceMismatchCard(
+                        viewModel.balanceMismatches,
+                        walletName = { id -> viewModel.wallets.firstOrNull { it.id == id }?.name.orEmpty() },
+                        walletCurrency = { id -> viewModel.wallets.firstOrNull { it.id == id }?.currency ?: "UAH" },
+                        onFix = viewModel::fixBalanceMismatch,
+                        onAddDifference = viewModel::addBalanceDifference,
+                        onDismiss = viewModel::dismissBalanceMismatch,
+                    )
+                }
+            }
             if (canEdit && viewModel.subscriptionCandidates.isNotEmpty()) {
                 item(key = "subscription-suggestions") {
                     SubscriptionSuggestionsCard(viewModel.subscriptionCandidates, viewModel::acceptSubscription, viewModel::dismissSubscription)
