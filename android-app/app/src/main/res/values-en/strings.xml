@@ -851,7 +851,7 @@
         <item quantity="other">shifts of work</item>
     </plurals>
     <string name="shift_alarm_label">Alarm</string>
-    <string name="shift_alarm_hint">On days with this shift, on this phone only</string>
+    <string name="shift_alarm_hint">On days of this shift · this phone only</string>
     <string name="shift_alarm_off">Off</string>
     <string name="shift_alarm_turn_off">Turn off</string>
     <string name="shift_alarm_allow">Allow</string>
@@ -881,7 +881,7 @@
         <item quantity="other">%d days over the limit</item>
     </plurals>
     <string name="shift_type_year_days">Days a year</string>
-    <string name="shift_type_year_days_hint">For leave: how many days a year are allowed. 0 = not counted</string>
+    <string name="shift_type_year_days_hint">For leave: days allowed per year. Empty = not counted</string>
     <string name="schedule_share_title">Share schedule</string>
     <string name="schedule_share_file">File for this month</string>
     <string name="schedule_share_file_hint">.ics for any calendar, one time</string>
