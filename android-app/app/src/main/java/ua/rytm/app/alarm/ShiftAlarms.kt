@@ -40,25 +40,27 @@ import java.time.format.DateTimeFormatter
  * set on this phone only. One system alarm clock is kept for the next ringing
  * shift and moved whenever the calendar, the types or the times change.
  *
- * It rings as an insistent alarm-category notification on the alarm stream —
- * a full-screen alarm needs USE_FULL_SCREEN_INTENT, which Play grants only to
- * clock and calling apps.
+ * It rings from [ShiftAlarmService], which plays the alarm sound itself:
+ * Android silences a notification's own sound as soon as the shade is opened.
+ * A full-screen alarm needs USE_FULL_SCREEN_INTENT, which Play grants only to
+ * clock and calling apps, so the alarm is a heads-up notification.
  */
 object ShiftAlarms {
     const val CHANNEL_ID = "shift_alarm"
+    const val RING_CHANNEL_ID = "shift_alarm_ring"
     const val ACTION_FIRE = "ua.rytm.app.alarm.FIRE"
     const val ACTION_SNOOZE = "ua.rytm.app.alarm.SNOOZE"
     const val ACTION_DISMISS = "ua.rytm.app.alarm.DISMISS"
     const val EXTRA_NAME = "name"
     const val EXTRA_TIME = "time"
     const val SNOOZE_MINUTES = 10L
-    private const val NOTIFICATION_ID = 7301
+    internal const val NOTIFICATION_ID = 7301
     private const val RC_NEXT = 7301
     private const val RC_SNOOZED = 7302
     private const val RC_SNOOZE_ACTION = 7303
     private const val RC_DISMISS_ACTION = 7304
     private const val RC_OPEN = 7305
-    private const val RING_TIMEOUT_MS = 10 * 60_000L
+    internal const val RING_TIMEOUT_MS = 10 * 60_000L
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 
     fun canScheduleExact(context: Context): Boolean =
@@ -138,19 +140,35 @@ object ShiftAlarms {
         )
 
     fun snooze(context: Context, name: String, time: String) {
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        dismiss(context)
         if (!canScheduleExact(context)) return
         val millis = System.currentTimeMillis() + SNOOZE_MINUTES * 60_000
         setAlarmClock(context, millis, fireIntent(context, RC_SNOOZED, name, time))
     }
 
-    fun dismiss(context: Context) = NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    fun dismiss(context: Context) {
+        context.stopService(Intent(context, ShiftAlarmService::class.java))
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
 
-    private fun ensureChannel(context: Context) {
+    /** Silent channel: the service plays the sound, so opening the shade cannot cut it. */
+    internal fun ensureRingChannel(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val channel = NotificationChannel(RING_CHANNEL_ID, context.getString(R.string.shift_alarm_channel), NotificationManager.IMPORTANCE_HIGH).apply {
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        nm.createNotificationChannel(channel)
+        // The old sounding channel only comes back if the service ever fails to start.
+        nm.deleteNotificationChannel(CHANNEL_ID)
+    }
+
+    private fun ensureSoundChannel(context: Context) {
         val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val channel = NotificationChannel(CHANNEL_ID, context.getString(R.string.shift_alarm_channel), NotificationManager.IMPORTANCE_HIGH).apply {
-            setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            setSound(sound, ALARM_AUDIO)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 800, 600, 800)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -158,15 +176,19 @@ object ShiftAlarms {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    fun ring(context: Context, name: String, time: String) {
-        if (!notificationsAllowed(context)) return
-        ensureChannel(context)
+    internal val ALARM_AUDIO: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+    private fun builder(context: Context, channelId: String, name: String, time: String): NotificationCompat.Builder {
         val open = PendingIntent.getActivity(
             context, RC_OPEN,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val dismiss = actionIntent(context, ACTION_DISMISS, RC_DISMISS_ACTION, name, time)
+        return NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification_rytm)
             .setColor(ContextCompat.getColor(context, R.color.ic_launcher_background))
             .setContentTitle(name.ifBlank { context.getString(R.string.shift_alarm_label) })
@@ -175,10 +197,39 @@ object ShiftAlarms {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(open)
+            .addAction(0, context.getString(R.string.shift_alarm_dismiss), dismiss)
+            .addAction(0, context.getString(R.string.shift_alarm_snooze, SNOOZE_MINUTES.toInt()), actionIntent(context, ACTION_SNOOZE, RC_SNOOZE_ACTION, name, time))
+    }
+
+    /** The service's notification: stays until «Вимкнути», «Ще 10 хв» or the timeout; a swipe (Android 14+) also silences. */
+    internal fun ringingNotification(context: Context, name: String, time: String): Notification =
+        builder(context, RING_CHANNEL_ID, name, time)
+            .setOngoing(true)
+            .setDeleteIntent(actionIntent(context, ACTION_DISMISS, RC_DISMISS_ACTION, name, time))
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+
+    fun ring(context: Context, name: String, time: String) {
+        if (!notificationsAllowed(context)) return
+        // systemExempted is allowed only while the exact-alarm permission is held.
+        if (canScheduleExact(context)) {
+            val intent = Intent(context, ShiftAlarmService::class.java).putExtra(EXTRA_NAME, name).putExtra(EXTRA_TIME, time)
+            val started = runCatching { ContextCompat.startForegroundService(context, intent) }.isSuccess
+            if (started) return
+        }
+        ringByNotification(context, name, time)
+    }
+
+    /**
+     * Fallback when the service cannot start: the notification itself rings.
+     * Android silences a notification's sound when the shade is opened, which
+     * is why this is not the main path.
+     */
+    internal fun ringByNotification(context: Context, name: String, time: String) {
+        ensureSoundChannel(context)
+        val notification = builder(context, CHANNEL_ID, name, time)
             .setAutoCancel(true)
             .setTimeoutAfter(RING_TIMEOUT_MS)
-            .addAction(0, context.getString(R.string.shift_alarm_dismiss), actionIntent(context, ACTION_DISMISS, RC_DISMISS_ACTION, name, time))
-            .addAction(0, context.getString(R.string.shift_alarm_snooze, SNOOZE_MINUTES.toInt()), actionIntent(context, ACTION_SNOOZE, RC_SNOOZE_ACTION, name, time))
             .build()
         // Repeats the sound until it is dismissed, opened or times out.
         notification.flags = notification.flags or Notification.FLAG_INSISTENT

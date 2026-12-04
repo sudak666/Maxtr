@@ -8,6 +8,11 @@
     <!-- Shift alarms (alarm/ShiftAlarms.kt): the user grants exact alarms in
          system settings; boot/update restore the next alarm. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- ShiftAlarmService plays the ring itself (a notification's sound stops
+         when the shade opens); systemExempted is allowed with exact alarms. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Voice input for quick entry: find the system speech recognizer (Android 11+ package visibility). -->
@@ -82,6 +87,11 @@
         <receiver
             android:name=".alarm.ShiftAlarmReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".alarm.ShiftAlarmService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted" />
 
         <receiver
             android:name=".alarm.ShiftAlarmRestoreReceiver"
