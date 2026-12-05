@@ -15,8 +15,8 @@ class DebtWalletCheckTest {
     private fun e(id: Long, amount: String, date: String, kind: String = DebtEntryKind.PAYMENT) = DebtEntry(id = id, amount = amount, balance = 0.0, date = date, kind = kind)
     private fun debt(vararg entries: DebtEntry, direction: String = "owe") =
         Debt(id = 1, name = "Кредит", note = "", currency = "UAH", startAmount = 10_000.0, dueDate = "", entries = entries.toList(), direction = direction)
-    private fun tx(amount: Double, date: String, type: TxType = TxType.EXPENSE, currency: String = "UAH") =
-        Transaction(id = "t$date$amount", type = type, amount = amount, currency = currency, date = date, walletId = "w", category = "Інше")
+    private fun tx(amount: Double, date: String, type: TxType = TxType.EXPENSE, currency: String = "UAH", category: String = "Інше", comment: String? = null) =
+        Transaction(id = "t$date$amount", type = type, amount = amount, currency = currency, date = date, walletId = "w", category = category, comment = comment)
 
     @Test fun paymentWithoutWalletOperationIsFlagged() {
         val d = debt(e(1, "1500", "01.12.2026"), e(2, "1500", "03.11.2026"))
@@ -34,6 +34,22 @@ class DebtWalletCheckTest {
         val d = debt(e(1, "200", "01.12.2026", DebtEntryKind.INTEREST), e(2, "+300", "02.12.2026", DebtEntryKind.ADJUST), e(3, "700", "01.11.2026"))
         assertEquals(emptySet<Long>(), DebtWalletCheck.unmatchedPayments(d, listOf(tx(50.0, "2026-11-20")), today))
         assertEquals(emptySet<Long>(), DebtWalletCheck.unmatchedPayments(debt(e(3, "700", "01.11.2026")), emptyList(), today))
+    }
+
+    @Test fun loanInAnotherCurrencyIsMatchedByNameOrRepaymentCategory() {
+        // 160 $ left a hryvnia card as 6 640 ₴: the amounts never meet, the loan's name or category does.
+        val d = debt(e(1, "160", "11.11.2026")).copy(currency = "USD", name = "Борг Роману")
+        val early = tx(5.0, "2026-10-01")
+        val cats = setOf("Повернення боргу", "Debt repayment")
+        assertEquals(setOf(1L), DebtWalletCheck.unmatchedPayments(d, listOf(early, tx(6640.0, "2026-11-11")), today, cats))
+        assertEquals(emptySet<Long>(), DebtWalletCheck.unmatchedPayments(d, listOf(early, tx(6640.0, "2026-11-12", comment = "Повернення боргу · Борг Роману")), today, cats))
+        assertEquals(emptySet<Long>(), DebtWalletCheck.unmatchedPayments(d, listOf(early, tx(6640.0, "2026-11-10", category = "Повернення боргу")), today, cats))
+        // The owner's own way: category «Борг», subcategory «Роман», no comment.
+        assertEquals(emptySet<Long>(), DebtWalletCheck.unmatchedPayments(d, listOf(early, tx(6640.0, "2026-11-11", category = "Борг").copy(subcategory = "Роман")), today, cats))
+        // Nothing of the loan in it: still flagged.
+        assertEquals(setOf(1L), DebtWalletCheck.unmatchedPayments(d, listOf(early, tx(6640.0, "2026-11-11", category = "Продукти", comment = "Сільпо")), today, cats))
+        // Outside the ±3 days it is another payment.
+        assertEquals(setOf(1L), DebtWalletCheck.unmatchedPayments(d, listOf(early, tx(6640.0, "2026-11-20", comment = "Борг Роману")), today, cats))
     }
 
     @Test fun loanGivenIsMatchedByIncomeInItsCurrency() {

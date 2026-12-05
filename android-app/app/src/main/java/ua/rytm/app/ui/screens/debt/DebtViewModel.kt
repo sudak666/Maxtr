@@ -57,6 +57,8 @@ class DebtViewModel(
     private val fieldSaveDebounceMs: Long = 600,
     shiftScaleFlow: kotlinx.coroutines.flow.Flow<ShiftScale?> = kotlinx.coroutines.flow.emptyFlow(),
     transactionsFlow: kotlinx.coroutines.flow.Flow<List<ua.rytm.app.ui.screens.finance.Transaction>> = kotlinx.coroutines.flow.emptyFlow(),
+    /** The category the payment sheet's Finance form fills in («Повернення боргу»), in both app languages. */
+    private val repaymentCategories: Set<String> = emptySet(),
 ) : ViewModel() {
 
     companion object {
@@ -70,7 +72,10 @@ class DebtViewModel(
                 ) { types, days, schedule, rates ->
                     ua.rytm.app.ui.screens.shifts.EarningsForecast.typicalShiftPay(days, types, schedule)?.let { ShiftScale(it, rates) }
                 }
-                DebtViewModel(app.debtRepository, AppDebtSaver(app), shiftScaleFlow = scale, transactionsFlow = app.financeRepository.transactions)
+                DebtViewModel(app.debtRepository, AppDebtSaver(app), shiftScaleFlow = scale, transactionsFlow = app.financeRepository.transactions, repaymentCategories = listOf("uk", "en").mapTo(HashSet()) { lang ->
+                    app.createConfigurationContext(android.content.res.Configuration(app.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(lang)) })
+                        .getString(R.string.debt_finance_category)
+                })
             }
         }
     }
@@ -121,7 +126,7 @@ class DebtViewModel(
 
     /** Recent payments of the open loan with no matching wallet operation (see [DebtWalletCheck]). */
     val unmatchedPaymentIds: Set<Long> by androidx.compose.runtime.derivedStateOf {
-        currentDebt?.let { DebtWalletCheck.unmatchedPayments(it, transactions, java.time.LocalDate.now()) }.orEmpty()
+        currentDebt?.let { DebtWalletCheck.unmatchedPayments(it, transactions, java.time.LocalDate.now(), repaymentCategories) }.orEmpty()
     }
 
     init {
