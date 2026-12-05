@@ -925,4 +925,5 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="home_plan_title">Plan for the month</string>
     <string name="home_plan_more">%1$d more — all budgets</string>
     <string name="home_plan_empty">Set a limit on a category to see here how much is left to spend.</string>
+    <string name="date_other">Other date</string>
 </resources>

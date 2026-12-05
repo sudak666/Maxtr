@@ -530,7 +530,7 @@ class FinanceViewModel(
         if (type == TxType.TRANSFER) return emptyList()
         val known = categoriesByType[type].orEmpty()
         val used = FinanceInsights.frequentCategories(transactions, type, known.toSet(), today.minusDays(90))
-        return (used + ua.rytm.app.data.PresetCategories.starterOrder(type.name, known)).distinct().take(6)
+        return (used + ua.rytm.app.data.PresetCategories.starterOrder(type.name, known)).distinct().take(CATEGORY_GRID_TILES)
     }
 
     /**

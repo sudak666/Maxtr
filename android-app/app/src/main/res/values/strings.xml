@@ -949,4 +949,5 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="home_plan_title">План на місяць</string>
     <string name="home_plan_more">Ще %1$d — усі бюджети</string>
     <string name="home_plan_empty">Постав ліміт на категорію — тут буде видно, скільки ще можна витратити.</string>
+    <string name="date_other">Інша дата</string>
 </resources>
