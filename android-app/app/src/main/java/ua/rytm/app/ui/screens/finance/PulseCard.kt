@@ -296,10 +296,12 @@ private fun PulseFooter(pulse: Pulse) {
     Row(verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(if (pulse.shortBeforeIncome) R.string.pulse_per_day_safe else R.string.pulse_per_day, formatDayMonth(pulse.perDayUntil)),
+                // The date never splits («до 9» / «грудня»): at font 1.3 the
+                // second line ended at «до 9» and «грудня» was cut (A51 2026-12-05).
+                stringResource(if (pulse.shortBeforeIncome) R.string.pulse_per_day_safe else R.string.pulse_per_day, formatDayMonth(pulse.perDayUntil).replace(' ', ' ')),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 3,
             )
             Text(
                 maskedAmount(formatMoney(pulse.perDay) + " ₴"),

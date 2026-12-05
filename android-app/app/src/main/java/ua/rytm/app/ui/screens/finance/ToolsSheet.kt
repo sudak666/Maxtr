@@ -1,6 +1,8 @@
 package ua.rytm.app.ui.screens.finance
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.draw.clip
 import ua.rytm.app.ui.components.fadingEdges
 import ua.rytm.app.ui.theme.RytmSpacing
@@ -148,7 +150,16 @@ fun AnalyticsScreen(financeViewModel: FinanceViewModel, onOpenFinance: () -> Uni
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(start = RytmSpacing.lg, end = RytmSpacing.lg, top = RytmSpacing.lg, bottom = ua.rytm.app.ui.theme.RytmDimens.BottomContentClearance),
+            // Plus the system navigation bar: without it the last card (the
+            // 6-month chart's footnote) ended under the floating tab bar
+            // (A51 check 2026-12-05). Finance and Loans get it from their Scaffold.
+            .padding(
+                start = RytmSpacing.lg,
+                end = RytmSpacing.lg,
+                top = RytmSpacing.lg,
+                bottom = ua.rytm.app.ui.theme.RytmDimens.BottomContentClearance +
+                    androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            ),
         verticalArrangement = Arrangement.spacedBy(RytmSpacing.lg),
     ) {
         // The month summary is a compact tonal pill beside the title (outside
@@ -184,7 +195,7 @@ private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) ->
             }
         }
 
-        AnalyticsSummary(vm.totalIncome, vm.totalExpense, vm.difference, vm.savingsRate)
+        AnalyticsSummary(vm.totalIncome, vm.totalExpense, vm.difference, vm.savingsRate, inProgress = vm.period == AnalyticsPeriod.MONTH)
 
         val expenseChange = vm.expenseChangePercent
         val categoryGrowth = vm.topExpenseGrowth
@@ -247,7 +258,7 @@ private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) ->
  * already repeats the expense total.
  */
 @Composable
-private fun AnalyticsSummary(income: Double, expense: Double, difference: Double, savingsRate: Int) {
+private fun AnalyticsSummary(income: Double, expense: Double, difference: Double, savingsRate: Int, inProgress: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -268,7 +279,11 @@ private fun AnalyticsSummary(income: Double, expense: Double, difference: Double
         Line(stringResource(R.string.analytics_expense_label), "−" + uah(expense), MaterialTheme.colorScheme.onSurface)
         // «Заощаджено −993 ₴» is a contradiction: a month that spent more
         // than it earned is named for what it is, without a negative rate.
-        if (difference < 0) {
+        // A month still running is not «перевитрата» yet: on the 5th, before
+        // payday, every month would read red (A51 check 2026-12-05).
+        if (difference < 0 && inProgress) {
+            Line(stringResource(R.string.analytics_difference), "−" + uah(difference), MaterialTheme.colorScheme.onSurface)
+        } else if (difference < 0) {
             Line(stringResource(R.string.analytics_overspent), "−" + uah(difference), ua.rytm.app.ui.theme.RytmSemantic.expense)
         } else {
             Line(stringResource(R.string.analytics_savings_rate), uah(difference) + " · " + formatPercent(savingsRate), ua.rytm.app.ui.theme.RytmSemantic.income)

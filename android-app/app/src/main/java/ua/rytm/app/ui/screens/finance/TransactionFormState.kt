@@ -202,7 +202,12 @@ class TransactionFormState(
     fun showError(field: TxFormField?, @StringRes res: Int) { errorField = field; errorRes = res }
     fun clearError() { errorRes = null; errorField = null }
 
-    private fun plainNumber(v: Double) = if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
+    /** «102,50», the way the app shows money (it opened an edit as «102.5»). */
+    private fun plainNumber(v: Double): String {
+        if (v == v.toLong().toDouble()) return v.toLong().toString()
+        val separator = java.text.DecimalFormatSymbols.getInstance().decimalSeparator
+        return java.math.BigDecimal.valueOf(v).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', separator)
+    }
 
     /**
      * The half-typed transaction survives process death, not just rotation.
