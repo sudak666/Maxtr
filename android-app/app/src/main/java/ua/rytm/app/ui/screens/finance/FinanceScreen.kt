@@ -285,10 +285,10 @@ fun FinanceScreen(
         }
     }
     val swipedRows = remember { androidx.compose.runtime.mutableStateSetOf<String>() }
-    // Banner, hero and quick actions, plus whatever optional item sits above
-    // the history header (it missed the month-summary card and the
-    // subscription suggestions, so the scroll landed one or two items short).
-    val historyHeaderIndex = 3 + (if (viewModel.loading) 1 else 0) + (if (viewModel.loadFailed) 1 else 0) +
+    // Banner and hero, plus whatever optional item sits above the history
+    // header (it missed the month-summary card and the subscription
+    // suggestions, so the scroll landed one or two items short).
+    val historyHeaderIndex = 2 + (if (viewModel.loading) 1 else 0) + (if (viewModel.loadFailed) 1 else 0) +
         (if (viewModel.showPulse) 1 else 0) +
         (if (viewModel.showMonthSummaryCard) 1 else 0) +
         (if (canEdit && viewModel.subscriptionCandidates.isNotEmpty()) 1 else 0)
@@ -384,14 +384,6 @@ fun FinanceScreen(
             }
             if (viewModel.showPulse) {
                 item(key = "pulse") { PulseCard(viewModel.pulse, onClick = onOpenForecast) }
-            }
-            item {
-                QuickActionsRow(
-                    canEdit = canEdit,
-                    onTools = { toolsSheetOpen = true },
-                    onBudgets = { budgetsSheetOpen = true },
-                    onGoals = { goalsSheetOpen = true },
-                )
             }
             if (viewModel.showMonthSummaryCard) {
                 item(key = "month-summary") {
@@ -543,6 +535,15 @@ fun FinanceScreen(
                         }
                     }
                 }
+            }
+            item(key = "month-plan") {
+                MonthPlanSection(
+                    lines = viewModel.monthPlan,
+                    canEdit = canEdit,
+                    onBudgets = { budgetsSheetOpen = true },
+                    onGoals = { goalsSheetOpen = true },
+                    onTools = { toolsSheetOpen = true },
+                )
             }
             widgetConfig.order.filter { it in widgetConfig.enabled }.forEach { key ->
                 item(key = "dashboard-widget-$key") { FinanceDashboardWidget(key, app) }

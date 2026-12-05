@@ -921,4 +921,8 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="pulse_income">Payday</string>
     <string name="pulse_payment">Payment</string>
     <string name="pulse_chart_desc">Balance from %1$s to %2$s: %3$s now, %4$s at the end</string>
+    <!-- Rytm 3.0 home: «This month's plan» under the history -->
+    <string name="home_plan_title">Plan for the month</string>
+    <string name="home_plan_more">%1$d more — all budgets</string>
+    <string name="home_plan_empty">Set a limit on a category to see here how much is left to spend.</string>
 </resources>
