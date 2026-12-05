@@ -625,7 +625,10 @@ class FinanceViewModel(
         form.openNew(txType, walletId, targetId, amount)
         // Through the normal setter so keyword auto-rules pick the category.
         prefill?.comment?.let { form.onCommentChange(it) }
-        prefill?.category?.takeIf { c -> categoriesByType[txType].orEmpty().contains(c) }?.let { form.onCategoryChange(it) }
+        prefill?.category?.takeIf { c -> categoriesByType[txType].orEmpty().contains(c) }?.let { c ->
+            form.onCategoryChange(c)
+            prefill.subcategory?.takeIf { it in subcategoriesOf(txType, c) }?.let(form::onSubcategoryChange)
+        }
     }
 
     /** Quick entry: a keyword rule wins (the form applies it); otherwise the category used before for this word. */

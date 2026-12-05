@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /** Form pre-fill handed from a bank-push suggestion to the new-transaction sheet. */
-data class TxPrefill(val isIncome: Boolean, val amount: Double, val currency: String, val comment: String?, val isTransfer: Boolean = false, val account: String? = null, val targetAccount: String? = null, val bank: String? = null, val targetBank: String? = null, val walletId: String? = null, val category: String? = null)
+data class TxPrefill(val isIncome: Boolean, val amount: Double, val currency: String, val comment: String?, val isTransfer: Boolean = false, val account: String? = null, val targetAccount: String? = null, val bank: String? = null, val targetBank: String? = null, val walletId: String? = null, val category: String? = null, val subcategory: String? = null)
 
 /**
  * Reads ONLY the notifications of the bank apps in
@@ -95,6 +95,8 @@ class BankNotificationListener : NotificationListenerService() {
         const val EXTRA_PREFILL_TARGET_ACCOUNT = "ua.rytm.app.PREFILL_TARGET_ACCOUNT"
         const val EXTRA_PREFILL_BANK = "ua.rytm.app.PREFILL_BANK"
         const val EXTRA_PREFILL_TARGET_BANK = "ua.rytm.app.PREFILL_TARGET_BANK"
+        const val EXTRA_PREFILL_CATEGORY = "ua.rytm.app.PREFILL_CATEGORY"
+        const val EXTRA_PREFILL_SUBCATEGORY = "ua.rytm.app.PREFILL_SUBCATEGORY"
         private const val PAIR_WINDOW_MS = 3 * 60 * 1000L
 
         fun isEnabled(context: Context): Boolean =
@@ -135,6 +137,8 @@ class BankNotificationListener : NotificationListenerService() {
                 targetAccount = intent.getStringExtra(EXTRA_PREFILL_TARGET_ACCOUNT),
                 bank = intent.getStringExtra(EXTRA_PREFILL_BANK),
                 targetBank = intent.getStringExtra(EXTRA_PREFILL_TARGET_BANK),
+                category = intent.getStringExtra(EXTRA_PREFILL_CATEGORY),
+                subcategory = intent.getStringExtra(EXTRA_PREFILL_SUBCATEGORY),
             )
         }
 
@@ -144,6 +148,8 @@ class BankNotificationListener : NotificationListenerService() {
             extras.extras?.let { putExtras(it) }
             putExtra(EXTRA_PREFILL_TOKEN, prefillToken(context))
             putExtra(MainActivity.EXTRA_LAUNCH_ACTION, MainActivity.ACTION_NEW_TRANSACTION)
+            // A tapped category that could not be saved here still lands in the form.
+            if (!hasExtra(EXTRA_PREFILL_CATEGORY)) extras.getStringExtra(BankQuickSaveReceiver.EXTRA_CATEGORY)?.let { putExtra(EXTRA_PREFILL_CATEGORY, it) }
             removeExtra(BankQuickSaveReceiver.EXTRA_CATEGORY)
             removeExtra(BankQuickSaveReceiver.EXTRA_NOTIFICATION_ID)
         }
@@ -164,7 +170,6 @@ class BankNotificationListener : NotificationListenerService() {
                 putExtra(EXTRA_PREFILL_BANK, bank)
                 putExtra(EXTRA_PREFILL_TARGET_BANK, targetBank)
             }
-            val pending = PendingIntent.getActivity(context, id, formIntent(context, data), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val symbol = when (s.currency) { "USD" -> "$"; "EUR" -> "€"; else -> "₴" }
             val title = context.getString(
                 when { transfer -> R.string.bank_suggest_transfer; s.isIncome -> R.string.bank_suggest_income; else -> R.string.bank_suggest_expense },
@@ -191,7 +196,7 @@ class BankNotificationListener : NotificationListenerService() {
                     .setColor(ContextCompat.getColor(context, R.color.ic_launcher_background))
                     .setContentTitle(title)
                     .setContentText(s.merchant ?: s.account?.let { context.getString(R.string.bank_suggest_account, it) } ?: context.getString(R.string.bank_suggest_tap))
-                    .setContentIntent(pending)
+                    .setContentIntent(formPending(context, app, s, id, data, quick.firstOrNull()))
                     .setAutoCancel(true)
                 quick.forEachIndexed { i, category ->
                     val save = Intent(context, BankQuickSaveReceiver::class.java).apply {
@@ -226,6 +231,25 @@ class BankNotificationListener : NotificationListenerService() {
             val wallet = WalletMatcher.forCard(app.financeRepository.wallets.first(), s.account, bank) ?: return
             if (wallet.currency != s.currency || wallet.kind == "credit") return
             app.settingsStore.setBankBalance(owner ?: uid, profileId, wallet.id, balance, at)
+        }
+
+        /**
+         * Tapping the suggestion itself opens the form with the best guess the
+         * buttons lead with: it used to open on the form's default category,
+         * and a Google One charge was saved as «Продукти» (A51, 2026-12-05).
+         */
+        private suspend fun formPending(context: Context, app: RytmApplication?, s: BankSuggestion, id: Int, data: Intent, best: String?): PendingIntent {
+            val extras = Intent(data)
+            if (best != null) {
+                extras.putExtra(EXTRA_PREFILL_CATEGORY, best)
+                val sub = app?.let { a ->
+                    val type = if (s.isIncome) TxType.INCOME else TxType.EXPENSE
+                    val subs = a.financeRepository.subcategoriesByKey.first()[ua.rytm.app.data.subKey(type.name, best)].orEmpty()
+                    runCatching { BankQuickSaveReceiver.merchantSubcategory(a.financeRepository.transactions.first(), s.isIncome, s.merchant, best, subs) }.getOrNull()
+                }
+                sub?.let { extras.putExtra(EXTRA_PREFILL_SUBCATEGORY, it) }
+            }
+            return PendingIntent.getActivity(context, id, formIntent(context, extras), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
         private suspend fun autoSaveCategory(app: RytmApplication, s: BankSuggestion): String? {
