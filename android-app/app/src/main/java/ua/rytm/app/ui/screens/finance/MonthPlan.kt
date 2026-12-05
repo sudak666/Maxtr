@@ -164,6 +164,6 @@ private fun PlanChip(label: String, icon: ImageVector, onClick: () -> Unit) {
         label = { Text(label) },
         leadingIcon = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
         shape = RoundedCornerShape(RytmRadii.Pill),
-        modifier = Modifier.height(ua.rytm.app.ui.theme.RytmDimens.TouchTarget).padding(vertical = 4.dp),
+        modifier = Modifier.height(ua.rytm.app.ui.theme.RytmDimens.TouchTarget).padding(vertical = RytmSpacing.xs),
     )
 }
