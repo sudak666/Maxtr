@@ -808,8 +808,6 @@
     <string name="cash_forecast_day_lowest">lowest point</string>
     <string name="cash_forecast_day_back">back above zero</string>
     <string name="cash_forecast_chart_desc">Balance by day from %1$s to %2$s</string>
-    <string name="cash_forecast_entry">Forecast</string>
-    <string name="cash_forecast_entry_gap">Cash forecast: a shortfall ahead</string>
     <string name="finance_pace_less">%1$s less than the same days of %2$s</string>
     <string name="finance_pace_more">%1$s more than the same days of %2$s</string>
     <string name="finance_pace_same">Same as the same days of %1$s</string>
@@ -909,4 +907,18 @@ iPhone: open %2$s and tap Subscribe.</string>
         <item quantity="one">%d operation saved from a push will take the statement’s amount (rate or fee)</item>
         <item quantity="other">%d operations saved from pushes will take the statement’s amount (rate or fee)</item>
     </plurals>
+    <!-- Rytm 3.0: the «Pulse» card on Finance -->
+    <string name="pulse_title">Pulse</string>
+    <string name="pulse_payday_today">Payday today</string>
+    <string name="pulse_payday_tomorrow">Payday tomorrow</string>
+    <plurals name="pulse_payday_in">
+        <item quantity="one">%d day to payday</item>
+        <item quantity="other">%d days to payday</item>
+    </plurals>
+    <string name="pulse_per_day">Per day</string>
+    <string name="pulse_per_day_until">until %1$s</string>
+    <string name="pulse_on_date">On %1$s</string>
+    <string name="pulse_income">Payday</string>
+    <string name="pulse_payment">Payment</string>
+    <string name="pulse_chart_desc">Balance from %1$s to %2$s: %3$s now, %4$s at the end</string>
 </resources>

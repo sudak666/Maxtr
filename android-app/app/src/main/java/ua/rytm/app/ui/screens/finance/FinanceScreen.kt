@@ -289,6 +289,7 @@ fun FinanceScreen(
     // the history header (it missed the month-summary card and the
     // subscription suggestions, so the scroll landed one or two items short).
     val historyHeaderIndex = 3 + (if (viewModel.loading) 1 else 0) + (if (viewModel.loadFailed) 1 else 0) +
+        (if (viewModel.showPulse) 1 else 0) +
         (if (viewModel.showMonthSummaryCard) 1 else 0) +
         (if (canEdit && viewModel.subscriptionCandidates.isNotEmpty()) 1 else 0)
 
@@ -375,11 +376,14 @@ fun FinanceScreen(
             if (viewModel.loading) item { ScreenLoadingState() }
             if (viewModel.loadFailed) item { ScreenLoadErrorState() }
             item {
-                HeroBalanceCard(viewModel, onOpenCapital = onOpenCapital, onOpenForecast = onOpenForecast, onWalletClick = { id ->
+                HeroBalanceCard(viewModel, onOpenCapital = onOpenCapital, onWalletClick = { id ->
                     viewModel.toggleWalletFilter(id)
                     // Selecting brings the filtered history into view; clearing stays put.
                     if (viewModel.historyFilter.walletId == id) scope.launch { listState.animateScrollToItem(historyHeaderIndex) }
                 }, onWalletLongClick = if (canEdit && viewModel.wallets.size > 1) { id -> walletOrderFocus = id } else null)
+            }
+            if (viewModel.showPulse) {
+                item(key = "pulse") { PulseCard(viewModel.pulse, onClick = onOpenForecast) }
             }
             item {
                 QuickActionsRow(

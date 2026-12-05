@@ -158,7 +158,6 @@ import ua.rytm.app.ui.theme.tabularNums
 internal fun HeroBalanceCard(
     vm: FinanceViewModel,
     onOpenCapital: () -> Unit,
-    onOpenForecast: () -> Unit,
     onWalletClick: (String) -> Unit = {},
     onWalletLongClick: ((String) -> Unit)? = null,
 ) {
@@ -181,19 +180,6 @@ internal fun HeroBalanceCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    // The forecast lives behind one quiet control (owner,
-                    // 2026-11-03: the orange «Можливий мінус» line under the
-                    // balance read as an alarm every time the app opened).
-                    // Outside review 2026-11-27: a bare chart glyph beside the
-                    // Analytics tab read as a second way to Analytics, so it
-                    // carries its name now; a dot in the warning colour (it was
-                    // the accent, the colour of everything else) says the
-                    // forecast has a gap to look at.
-                    val forecast = vm.cashForecast
-                    if (vm.wallets.isNotEmpty() && (forecast.habit != null || forecast.events.isNotEmpty())) {
-                        ForecastEntry(hasGap = forecast.shortfallDate != null, onClick = onOpenForecast)
-                        Spacer(Modifier.width(RytmSpacing.sm))
-                    }
                     ua.rytm.app.ui.screens.ProfileEntryAvatar()
                 }
                 Text(
@@ -372,41 +358,6 @@ private fun paceNoteText(pct: Int, previous: java.time.YearMonth): Pair<String, 
 
 /** A change under this many percent reads as «на рівні» everywhere (the PWA's band too). */
 internal const val SAME_PACE_BAND = 5
-
-/**
- * The forecast's entry beside the avatar: a small tonal pill with its name,
- * so it can't be taken for a way to Analytics, and a warning dot with a gap.
- */
-@Composable
-private fun ForecastEntry(hasGap: Boolean, onClick: () -> Unit) {
-    val label = stringResource(R.string.cash_forecast_entry)
-    val description = if (hasGap) stringResource(R.string.cash_forecast_entry_gap) else stringResource(R.string.cash_forecast_title)
-    Box {
-        Row(
-            Modifier
-                .heightIn(min = RytmDimens.TouchTarget)
-                .clip(RoundedCornerShape(RytmRadii.Pill))
-                .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
-                .semantics { contentDescription = description },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                Modifier
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(RytmRadii.Pill))
-                    .padding(horizontal = RytmSpacing.md, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(RytmIcons.TrendingUp, contentDescription = null, tint = if (hasGap) RytmSemantic.warning else MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        if (hasGap) Box(
-            Modifier.align(Alignment.TopEnd).padding(top = RytmSpacing.xs).size(9.dp)
-                .background(RytmSemantic.warning, CircleShape),
-        )
-    }
-}
 
 /**
  * A wallet in a picker: «ПУМБ», «Monobank ••5129», and the currency only when it

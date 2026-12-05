@@ -1,0 +1,324 @@
+package ua.rytm.app.ui.screens.finance
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import ua.rytm.app.R
+import ua.rytm.app.ui.LocalReducedMotion
+import ua.rytm.app.ui.components.formatDayMonth
+import ua.rytm.app.ui.localizedShiftCode
+import ua.rytm.app.ui.maskedAmount
+import ua.rytm.app.ui.theme.RytmRadii
+import ua.rytm.app.ui.theme.RytmSemantic
+import ua.rytm.app.ui.theme.RytmSpacing
+import ua.rytm.app.ui.theme.tabularNums
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+
+/**
+ * Rytm 3.0's signature (owner, 2026-12-05): the month's money as one line —
+ * solid up to today, dashed after it — with the shift days on the same axis
+ * under it, the next seven days spelled out and what can go out per day.
+ * It replaced the «Прогноз» pill beside the avatar: a tap opens the forecast.
+ */
+@Composable
+internal fun PulseCard(pulse: Pulse, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(RytmRadii.Card),
+    ) {
+        Column(
+            Modifier.padding(RytmSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(RytmSpacing.md),
+        ) {
+            PulseHeader(pulse)
+            PulseChart(pulse)
+            PulseWeek(pulse)
+            PulseFooter(pulse)
+        }
+    }
+}
+
+@Composable
+private fun PulseHeader(pulse: Pulse) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.pulse_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        val days = pulse.daysToIncome
+        val status = when {
+            pulse.shortfallDate != null -> stringResource(R.string.cash_forecast_hero_minus, formatDayMonth(pulse.shortfallDate))
+            days == null -> null
+            days <= 0 -> stringResource(R.string.pulse_payday_today)
+            days == 1 -> stringResource(R.string.pulse_payday_tomorrow)
+            else -> pluralStringResource(R.plurals.pulse_payday_in, days, days)
+        }
+        status?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (pulse.shortfallDate != null) RytmSemantic.warning else MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = RytmSpacing.sm),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PulseChart(pulse: Pulse) {
+    val accent = MaterialTheme.colorScheme.primary
+    val warning = RytmSemantic.warning
+    val income = RytmSemantic.income
+    val guide = MaterialTheme.colorScheme.outlineVariant
+    val weekBand = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+    val now = pulse.past.lastOrNull()?.uah ?: pulse.future.firstOrNull()?.balance ?: 0.0
+    val description = stringResource(
+        R.string.pulse_chart_desc,
+        formatDayMonth(pulse.from),
+        formatDayMonth(pulse.end),
+        maskedAmount(formatMoney(now) + " ₴"),
+        maskedAmount(formatMoney(pulse.endBalance) + " ₴"),
+    )
+    // Today's dot breathes three times when the card appears, then rests:
+    // a looping animation on the home screen would cost frames all day.
+    val reduced = LocalReducedMotion.current
+    val halo = remember { Animatable(0f) }
+    LaunchedEffect(reduced, pulse.today) {
+        if (reduced) return@LaunchedEffect
+        repeat(3) {
+            halo.snapTo(0f)
+            halo.animateTo(1f, tween(1200))
+        }
+        halo.snapTo(0f)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(112.dp)
+                .semantics { contentDescription = description },
+        ) {
+            val days = ChronoUnit.DAYS.between(pulse.from, pulse.end).toInt().coerceAtLeast(1)
+            val bandH = 6.dp.toPx()
+            val bandGap = 6.dp.toPx()
+            val chartH = size.height - bandH - bandGap
+            val pad = 6.dp.toPx()
+            val values = pulse.past.map { it.uah } + pulse.future.map { it.balance }
+            val max = maxOf(values.maxOrNull() ?: 0.0, 0.0)
+            val min = minOf(values.minOrNull() ?: 0.0, 0.0)
+            val span = (max - min).takeIf { it > 0 } ?: 1.0
+            val dayW = size.width / (days + 1)
+            fun x(d: java.time.LocalDate) = (ChronoUnit.DAYS.between(pulse.from, d).toInt() + 0.5f) * dayW
+            fun y(v: Double) = pad + ((max - v) / span * (chartH - 2 * pad)).toFloat()
+
+            // The next seven days, the ones spelled out under the chart.
+            val weekStart = x(pulse.today) - dayW / 2
+            drawRoundRect(weekBand, Offset(weekStart, 0f), Size(dayW * Pulse.WEEK_DAYS, chartH), CornerRadius(8.dp.toPx()))
+
+            val zeroY = y(0.0)
+            if (min < 0) drawLine(guide, Offset(0f, zeroY), Offset(size.width, zeroY), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+
+            val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val dashed = Stroke(
+                width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())),
+            )
+            val past = Path().apply {
+                pulse.past.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.date), y(p.uah)) else lineTo(x(p.date), y(p.uah)) }
+            }
+            val future = Path().apply {
+                val start = pulse.past.lastOrNull()
+                if (start != null) moveTo(x(start.date), y(start.uah))
+                pulse.future.forEachIndexed { i, p -> if (i == 0 && start == null) moveTo(x(p.date), y(p.balance)) else lineTo(x(p.date), y(p.balance)) }
+            }
+            // Each path drawn twice, clipped at zero: accent above, warning below.
+            clipRect(bottom = zeroY) {
+                drawPath(past, accent, style = stroke)
+                drawPath(future, accent.copy(alpha = 0.7f), style = dashed)
+            }
+            clipRect(top = zeroY) {
+                drawPath(past, warning, style = stroke)
+                drawPath(future, warning, style = dashed)
+            }
+            // Paydays on the line.
+            pulse.future.forEach { day ->
+                if (day.events.any { it.amountUah > 0 } && day.date.isAfter(pulse.today)) {
+                    drawCircle(income, radius = 4.dp.toPx(), center = Offset(x(day.date), y(day.balance)))
+                }
+            }
+            // Today.
+            val todayX = x(pulse.today)
+            val todayY = y(now)
+            if (halo.value > 0f) drawCircle(accent.copy(alpha = 0.35f * (1f - halo.value)), radius = (5 + 9 * halo.value).dp.toPx(), center = Offset(todayX, todayY))
+            drawCircle(accent, radius = 5.dp.toPx(), center = Offset(todayX, todayY))
+
+            // Shifts on the same axis: worked solid, ahead lighter, schedule and leave faint.
+            val bandY = size.height - bandH
+            pulse.marks.forEach { (date, mark) ->
+                if (date.isBefore(pulse.from) || date.isAfter(pulse.end)) return@forEach
+                val alpha = when (mark.kind) {
+                    ShiftMarkKind.WORKED -> 1f
+                    ShiftMarkKind.PLANNED -> 0.7f
+                    ShiftMarkKind.SCHEDULE, ShiftMarkKind.LEAVE -> 0.35f
+                }
+                val left = x(date) - dayW / 2 + 0.75.dp.toPx()
+                drawRoundRect(
+                    Color(mark.colorHex).copy(alpha = alpha),
+                    Offset(left, bandY),
+                    Size((dayW - 1.5.dp.toPx()).coerceAtLeast(1f), bandH),
+                    CornerRadius(2.dp.toPx()),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Text(formatDayMonth(pulse.from), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(formatDayMonth(pulse.end), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun PulseWeek(pulse: Pulse) {
+    val locale = LocalConfiguration.current.locales[0]
+    val incomeLabel = stringResource(R.string.pulse_income)
+    val paymentLabel = stringResource(R.string.pulse_payment)
+    Row(Modifier.fillMaxWidth()) {
+        pulse.week.forEachIndexed { i, day ->
+            val weekday = day.date.dayOfWeek.getDisplayName(TextStyle.SHORT_STANDALONE, locale).take(2).replaceFirstChar { it.titlecase(locale) }
+            val code = day.shift?.let { localizedShiftCode(it.name, it.code) }
+            val spoken = listOfNotNull(
+                formatDayMonth(day.date),
+                day.shift?.name,
+                incomeLabel.takeIf { day.income },
+                paymentLabel.takeIf { day.payment },
+            ).joinToString(", ")
+            Column(
+                Modifier.weight(1f).clearAndSetSemantics { contentDescription = spoken },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs),
+            ) {
+                Text(
+                    weekday,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (i == 0) FontWeight.Bold else null,
+                    color = if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                val shift = day.shift
+                val tokenColor = shift?.let { Color(it.colorHex) }
+                val faint = shift != null && (shift.kind == ShiftMarkKind.SCHEDULE || shift.kind == ShiftMarkKind.LEAVE)
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .background(
+                            when {
+                                tokenColor == null -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                faint -> tokenColor.copy(alpha = 0.3f)
+                                else -> tokenColor
+                            },
+                            RoundedCornerShape(9.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        code ?: day.date.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.labelMedium.tabularNums(),
+                        fontWeight = FontWeight.Bold,
+                        color = when {
+                            tokenColor == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                            faint -> MaterialTheme.colorScheme.onSurface
+                            else -> Color.White
+                        },
+                        maxLines = 1,
+                    )
+                }
+                Row(Modifier.height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (day.income) Box(Modifier.size(6.dp).background(RytmSemantic.income, CircleShape))
+                    if (day.payment) Box(Modifier.size(6.dp).background(RytmSemantic.expense, CircleShape))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PulseFooter(pulse: Pulse) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.pulse_per_day) + " " + stringResource(R.string.pulse_per_day_until, formatDayMonth(pulse.perDayUntil)),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
+            Text(
+                maskedAmount(formatMoney(pulse.perDay) + " ₴"),
+                style = MaterialTheme.typography.titleLarge.tabularNums(),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.size(RytmSpacing.md))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                stringResource(R.string.pulse_on_date, formatDayMonth(pulse.end)),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Text(
+                maskedAmount(formatMoney(pulse.endBalance) + " ₴"),
+                style = MaterialTheme.typography.titleMedium.tabularNums(),
+                fontWeight = FontWeight.SemiBold,
+                color = if (pulse.endBalance < 0) RytmSemantic.warning else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
+    }
+}
