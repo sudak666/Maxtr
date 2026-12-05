@@ -67,6 +67,7 @@ class MonobankRepository(
     private val db: RytmDatabase,
     private val firestore: FirebaseFirestore,
     private val auth: FirebaseAuth,
+    private val settingsStore: ua.rytm.app.data.local.SettingsStore,
 ) {
     private val requestMutex = Mutex()
     private var lastRequestAt = 0L
@@ -164,6 +165,9 @@ class MonobankRepository(
         val rules = db.autoRuleDao().getAllOnce()
         val currencies = db.walletDao().getAllOnce().associate { it.id to it.currency }
         val fetched = mutableListOf<MonobankMerge.Row>()
+        // Pending card payments: already in the bank's balance, not yet final, so not saved.
+        val holds = mutableListOf<MonobankMerge.Row>()
+        val holdIds = MonobankMerge.knownIds(db.transactionDao().getAllMonobankIds())
 
         entries.forEachIndexed { index, entry ->
             onProgress(MonobankSyncProgress(index + 1, entries.size))
@@ -175,8 +179,14 @@ class MonobankRepository(
                     ?: error("Некоректна відповідь Monobank")
                 for (rowIndex in 0 until rows.length()) {
                     val row = rows.getJSONObject(rowIndex)
-                    buildTransaction(row, entry.value, currencies[entry.value] ?: "UAH", rules, knownIds, fetched.size)
-                        ?.let { fetched += MonobankMerge.Row(it, row.optLong("time")) }
+                    val currency = currencies[entry.value] ?: "UAH"
+                    if (row.optBoolean("hold")) {
+                        buildTransaction(row, entry.value, currency, rules, holdIds, holds.size)
+                            ?.let { holds += MonobankMerge.Row(it, row.optLong("time")) }
+                    } else {
+                        buildTransaction(row, entry.value, currency, rules, knownIds, fetched.size)
+                            ?.let { fetched += MonobankMerge.Row(it, row.optLong("time")) }
+                    }
                 }
                 start = end
                 chunks++
@@ -196,20 +206,25 @@ class MonobankRepository(
             }
             db.transactionDao().insertAll(changed)
         }
-        val reconciled = reconcileOpeningBalances(connection.mapping, bankBalances)
+        // The bank's figure without pending payments Rytm doesn't hold yet
+        // (one saved from the push already counts on both sides).
+        val pending = MonobankBalance.pending(holds, db.transactionDao().getAllOnce())
+        val settled = connection.mapping.mapNotNull { (accountId, walletId) ->
+            bankBalances[accountId]?.let { walletId to MonobankBalance.settled(it, pending, walletId) }
+        }.toMap()
+        val reconciled = if (connection.lastSyncAt == null) {
+            reconcileOpeningBalances(settled)
+        } else {
+            val at = System.currentTimeMillis()
+            settled.forEach { (walletId, amount) -> settingsStore.setBankBalance(uid, profileId, walletId, amount, at, complete = true) }
+            false
+        }
         val renamed = renameLegacyWallets(connection.mapping, bankAccounts)
-        val updated = connection.copy(lastSyncAt = nowSec)
+        val updated = connection.copy(lastSyncAt = MonobankBalance.nextFrom(nowSec, holds))
         save(uid, profileId, updated, if (reconciled || renamed) db.walletDao().getAllOnce() else null)
         return updated to imported.size
     }
 
-    /**
-     * The statement only reaches back a month, so a wallet built from it alone
-     * shows that month's net, not the card's money. Each sync sets the
-     * wallet's opening balance so that opening + everything recorded in it
-     * equals what the bank reports now. Pending holds are already in the
-     * bank's figure and land in the history on a later sync.
-     */
     /** Wallets still carrying the old masked-number default get the card-type name; a name the user chose stays. */
     private suspend fun renameLegacyWallets(mapping: Map<String, String>, bankAccounts: List<MonobankAccount>): Boolean {
         var changed = false
@@ -224,12 +239,19 @@ class MonobankRepository(
         return changed
     }
 
-    private suspend fun reconcileOpeningBalances(mapping: Map<String, String>, bankBalances: Map<String, Double?>): Boolean {
-        if (bankBalances.isEmpty()) return false
+    /**
+     * First sync only: the statement reaches back a month, so a wallet built
+     * from it alone shows that month's net, not the card's money. The opening
+     * balance is set so that opening + everything recorded equals the bank.
+     * Later syncs leave it alone: a gap then is a missing or wrong operation,
+     * which the Finance screen's «Баланс не збігається з банком» card shows
+     * instead of hiding it in the opening balance.
+     */
+    private suspend fun reconcileOpeningBalances(settled: Map<String, Double>): Boolean {
+        if (settled.isEmpty()) return false
         val transactions = db.transactionDao().getAllOnce().map { it.toDomain() }
         var changed = false
-        mapping.forEach { (accountId, walletId) ->
-            val bank = bankBalances[accountId] ?: return@forEach
+        settled.forEach { (walletId, bank) ->
             val wallet = db.walletDao().getAllOnce().firstOrNull { it.id == walletId } ?: return@forEach
             val opening = kotlin.math.round((bank - FinanceRepository.walletBalance(transactions, walletId)) * 100) / 100
             if (abs(opening - wallet.openingBalance) >= 0.005) {
@@ -248,7 +270,6 @@ class MonobankRepository(
         knownIds: MutableSet<String>,
         offset: Int,
     ): TransactionEntity? {
-        if (row.optBoolean("hold")) return null
         val monobankId = row.optString("id")
         if (monobankId.isBlank() || !knownIds.add(monobankId)) return null
         val signedMinor = row.optLong("amount")
