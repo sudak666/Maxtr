@@ -47,16 +47,23 @@ import ua.rytm.app.ui.theme.RytmRadii
 
 private data class OnboardingPage(val preview: @Composable () -> Unit, @StringRes val title: Int, @StringRes val body: Int)
 
+/**
+ * Three pages about the app, then one question (Rytm 3.0 step 7): «Ти працюєш
+ * змінами?». [onAnswerShifts] gets the answer (true = shifts); without it an
+ * answer just completes. «Пропустити» completes without one.
+ */
 @Composable
-fun OnboardingScreen(onAddFirstExpense: (() -> Unit)? = null, onComplete: () -> Unit) {
+fun OnboardingScreen(onAnswerShifts: ((Boolean) -> Unit)? = null, onComplete: () -> Unit) {
     val pages = remember {
         listOf(
             OnboardingPage({ FinancePreview() }, R.string.onboarding_finance_title, R.string.onboarding_finance_body),
             OnboardingPage({ BankPreview() }, R.string.onboarding_bank_title, R.string.onboarding_bank_body),
-            OnboardingPage({ ShiftsPreview() }, R.string.onboarding_shifts_title, R.string.onboarding_shifts_body),
             OnboardingPage({ PrivacyPreview() }, R.string.onboarding_security_title, R.string.onboarding_security_body),
+            // Last: the answer is what finishes the onboarding.
+            OnboardingPage({ ShiftsPreview() }, R.string.onboarding_shifts_question, R.string.onboarding_shifts_question_body),
         )
     }
+    fun answer(worksShifts: Boolean) { onAnswerShifts?.invoke(worksShifts) ?: onComplete() }
     // rememberSaveable, not remember: a rotation used to bounce the user
     // back to page 1.
     val pagerState = rememberPagerState(pageCount = { pages.size })
@@ -110,7 +117,19 @@ fun OnboardingScreen(onAddFirstExpense: (() -> Unit)? = null, onComplete: () -> 
                 }
             }
             Spacer(Modifier.height(if (compactHeight) 8.dp else 20.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+            if (page == pages.lastIndex) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+                // The question's two answers replace «Назад» / «Далі»; a swipe still goes back.
+                ua.rytm.app.ui.components.RytmOutlinedButton(
+                    onClick = { answer(false) },
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(RytmRadii.Row),
+                ) { Text(stringResource(R.string.onboarding_shifts_no)) }
+                Button(
+                    onClick = { answer(true) },
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(RytmRadii.Row),
+                ) { Text(stringResource(R.string.onboarding_shifts_yes)) }
+            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                 if (page > 0) {
                     ua.rytm.app.ui.components.RytmOutlinedButton(
                         onClick = { scope.launch { pagerState.animateScrollToPage(page - 1) } },
@@ -119,14 +138,11 @@ fun OnboardingScreen(onAddFirstExpense: (() -> Unit)? = null, onComplete: () -> 
                     ) { Text(stringResource(R.string.action_back)) }
                 }
                 Button(
-                    onClick = {
-                        if (page == pages.lastIndex) (onAddFirstExpense ?: onComplete)()
-                        else scope.launch { pagerState.animateScrollToPage(page + 1) }
-                    },
+                    onClick = { scope.launch { pagerState.animateScrollToPage(page + 1) } },
                     // heightIn: a fixed 52dp clipped the label at large fonts.
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                     shape = RoundedCornerShape(RytmRadii.Row),
-                ) { Text(stringResource(if (page == pages.lastIndex) R.string.onboarding_start else R.string.action_next)) }
+                ) { Text(stringResource(R.string.action_next)) }
             }
         }
     }

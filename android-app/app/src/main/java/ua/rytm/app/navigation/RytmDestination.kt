@@ -29,6 +29,9 @@ enum class RytmDestination(
 
     companion object {
         val bar: List<RytmDestination> = entries.filter { it.inBar }
+
+        /** The bar's tabs; «Зміни» only for someone who works shifts (Rytm 3.0 step 7). */
+        fun bar(showShifts: Boolean): List<RytmDestination> = if (showShifts) bar else bar - Shifts
     }
 }
 

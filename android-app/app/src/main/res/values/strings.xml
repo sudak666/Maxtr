@@ -173,8 +173,6 @@
     <string name="onboarding_page_status">Сторінка %1$d з %2$d</string>
     <string name="onboarding_finance_title">Скільки грошей і чи вистачить</string>
     <string name="onboarding_finance_body">Усі гаманці в одному балансі, а прогноз підкаже, чи вистачить грошей до кінця місяця.</string>
-    <string name="onboarding_shifts_title">Робочий ритм</string>
-    <string name="onboarding_shifts_body">Познач зміни в календарі, і Rytm порахує, скільки ти заробиш за місяць.</string>
     <string name="onboarding_security_title">Приватність і синхронізація</string>
     <string name="onboarding_security_body">Дані синхронізуються між твоїми пристроями через акаунт. PIN-код і відбиток пальця вмикаються в Налаштуваннях.</string>
     <string name="action_cancel">Скасувати</string>
@@ -714,7 +712,6 @@
     <string name="analytics_six_months_running">%1$s — по %2$s, у середнє не входить</string>
     <string name="category_stats_by_sub">За підкатегоріями</string>
     <string name="category_stats_show_tx">До операцій</string>
-    <string name="onboarding_start">Почати</string>
     <string name="onboarding_demo_forecast">До кінця місяця вистачить</string>
     <string name="onboarding_demo_day">Д</string>
     <string name="onboarding_demo_night">Н</string>
@@ -988,4 +985,12 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="debt_record_sum">Записати · %1$s</string>
     <string name="debt_entry_agreement">домовленість</string>
     <string name="debt_interest_charged">Нараховано відсотків: %1$s</string>
+    <!-- Rytm 3.0 step 7: onboarding asks about shifts -->
+    <string name="onboarding_shifts_question">Ти працюєш змінами?</string>
+    <string name="onboarding_shifts_question_body">Тоді Rytm покаже зміни поруч із грошима: скільки заробиш за місяць і коли виплата. Якщо змін немає, вкладку «Зміни» сховаємо — повернути її можна в Налаштуваннях.</string>
+    <string name="onboarding_shifts_yes">Так, змінами</string>
+    <string name="onboarding_shifts_no">Ні</string>
+    <string name="settings_shifts_tab">Вкладка «Зміни»</string>
+    <string name="settings_shifts_tab_on">Показується в нижній панелі</string>
+    <string name="settings_shifts_tab_off">Прихована: якщо працюєш змінами, увімкни</string>
 </resources>
