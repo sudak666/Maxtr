@@ -469,8 +469,10 @@ private fun CategoryStatsSheet(vm: ToolsViewModel, type: TxType, category: Strin
             val changeText = when {
                 prev == null || prev <= 0 -> stringResource(R.string.category_stats_no_compare)
                 else -> {
-                    val pct = Math.round((d.total - prev) / prev * 100).toInt()
-                    stringResource(R.string.category_stats_vs_previous, formatPercent((if (pct > 0) "+" else if (pct < 0) "−" else "") + kotlin.math.abs(pct)), maskedAmount(formatMoney(prev) + "\u00A0₴"))
+                    val pct = Math.round((d.compared - prev) / prev * 100).toInt()
+                    // A running month or three months meet the same days before them (AnalyticsWindows).
+                    val sameDays = vm.period == AnalyticsPeriod.MONTH || vm.period == AnalyticsPeriod.M3
+                    stringResource(if (sameDays) R.string.category_stats_vs_same_days else R.string.category_stats_vs_previous, formatPercent((if (pct > 0) "+" else if (pct < 0) "−" else "") + kotlin.math.abs(pct)), maskedAmount(formatMoney(prev) + "\u00A0₴"))
                 }
             }
             Text(
@@ -603,6 +605,9 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
             }
         }
         val values = months.map { when (metric) { "income" -> it.income; "expense" -> it.expense; else -> it.income - it.expense } }
+        // The month in progress is only a part: its segment is dashed (like the
+        // forecast in «Пульс») and it stays out of the average.
+        val running = vm.currentMonthRunning && months.size > 1
         val minVal = values.minOrNull() ?: 0.0
         val maxVal = values.maxOrNull() ?: 1.0
         val span = (maxVal - minVal).takeIf { it > 0 } ?: 1.0
@@ -639,10 +644,17 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
             if (points.isNotEmpty()) {
                 val line = Path().apply { moveTo(points.first().x, points.first().y) }
                 val area = Path().apply { moveTo(points.first().x, points.first().y) }
+                val tail = Path()
                 points.drop(1).forEachIndexed { index, point ->
                     val previous = points[index]
                     val controlX = (previous.x + point.x) / 2f
-                    line.cubicTo(controlX, previous.y, controlX, point.y, point.x, point.y)
+                    val last = running && index == points.size - 2
+                    if (last) {
+                        tail.moveTo(previous.x, previous.y)
+                        tail.cubicTo(controlX, previous.y, controlX, point.y, point.x, point.y)
+                    } else {
+                        line.cubicTo(controlX, previous.y, controlX, point.y, point.x, point.y)
+                    }
                     area.cubicTo(controlX, previous.y, controlX, point.y, point.x, point.y)
                 }
                 area.lineTo(points.last().x, size.height)
@@ -651,9 +663,22 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
                 drawPath(area, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.24f), lineColor.copy(alpha = 0.02f))))
                 drawPath(line, lineColor.copy(alpha = 0.14f), style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawPath(line, lineColor, style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                points.forEach { point ->
+                if (running) {
+                    drawPath(
+                        tail,
+                        lineColor,
+                        style = Stroke(
+                            width = 3.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx())),
+                        ),
+                    )
+                }
+                points.forEachIndexed { i, point ->
                     drawCircle(pointFill, radius = 6.dp.toPx(), center = point)
-                    drawCircle(lineColor, radius = 4.dp.toPx(), center = point)
+                    // The running month's point is hollow: not a final figure yet.
+                    if (running && i == points.lastIndex) drawCircle(lineColor, radius = 4.dp.toPx(), center = point, style = Stroke(width = 2.dp.toPx()))
+                    else drawCircle(lineColor, radius = 4.dp.toPx(), center = point)
                 }
             }
         }
@@ -665,8 +690,21 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
         // into each other («53 473,14 ₴Найбільше:») and off the screen.
         // Only the sums are masked, not the labels.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
-            Text(stringResource(R.string.analytics_average_uah, maskedAmount(formatMoney(values.average()))), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+            val averaged = if (running) values.dropLast(1) else values
+            Text(stringResource(R.string.analytics_average_uah, maskedAmount(formatMoney(averaged.average()))), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
             Text(stringResource(R.string.analytics_maximum_uah, maskedAmount(formatMoney(maxVal))), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+        if (running) {
+            val locale = LocalConfiguration.current.locales[0]
+            Text(
+                stringResource(
+                    R.string.analytics_six_months_running,
+                    months.last().yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) },
+                    ua.rytm.app.ui.components.formatDayMonth(java.time.LocalDate.now()),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
     }
