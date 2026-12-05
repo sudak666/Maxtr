@@ -56,6 +56,7 @@ class DebtViewModel(
     private val saver: DebtSaver,
     private val fieldSaveDebounceMs: Long = 600,
     shiftScaleFlow: kotlinx.coroutines.flow.Flow<ShiftScale?> = kotlinx.coroutines.flow.emptyFlow(),
+    transactionsFlow: kotlinx.coroutines.flow.Flow<List<ua.rytm.app.ui.screens.finance.Transaction>> = kotlinx.coroutines.flow.emptyFlow(),
 ) : ViewModel() {
 
     companion object {
@@ -69,7 +70,7 @@ class DebtViewModel(
                 ) { types, days, schedule, rates ->
                     ua.rytm.app.ui.screens.shifts.EarningsForecast.typicalShiftPay(days, types, schedule)?.let { ShiftScale(it, rates) }
                 }
-                DebtViewModel(app.debtRepository, AppDebtSaver(app), shiftScaleFlow = scale)
+                DebtViewModel(app.debtRepository, AppDebtSaver(app), shiftScaleFlow = scale, transactionsFlow = app.financeRepository.transactions)
             }
         }
     }
@@ -116,8 +117,16 @@ class DebtViewModel(
     var shiftScale by mutableStateOf<ShiftScale?>(null)
         private set
 
+    private var transactions by mutableStateOf<List<ua.rytm.app.ui.screens.finance.Transaction>>(emptyList())
+
+    /** Recent payments of the open loan with no matching wallet operation (see [DebtWalletCheck]). */
+    val unmatchedPaymentIds: Set<Long> by androidx.compose.runtime.derivedStateOf {
+        currentDebt?.let { DebtWalletCheck.unmatchedPayments(it, transactions, java.time.LocalDate.now()) }.orEmpty()
+    }
+
     init {
         shiftScaleFlow.onEach { shiftScale = it }.catch { }.launchIn(viewModelScope)
+        transactionsFlow.onEach { transactions = it }.catch { }.launchIn(viewModelScope)
         repository.debts
             .onEach { list ->
                 debts = list

@@ -806,6 +806,27 @@ private fun DebtEntryContent(viewModel: DebtViewModel, entry: DebtEntry, currenc
                             Text(stringResource(R.string.debt_balance_value, maskedAmount(formatMoney(entry.balance)), currency), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
+                    val cd = viewModel.currentDebt
+                    val paid = parsePlainDebtAmount(entry.amount)
+                    if (canEdit && cd != null && paid != null && entry.id in viewModel.unmatchedPaymentIds) {
+                        // The payment's Finance form was closed unsaved: the wallets don't know about it.
+                        val app = ua.rytm.app.ui.rytmApp()
+                        val comment = stringResource(if (owedToMe) R.string.debt_finance_comment_owed else R.string.debt_finance_comment_owe, cd.name)
+                        val category = stringResource(R.string.debt_finance_category)
+                        Row(Modifier.fillMaxWidth().padding(start = 36.dp + RytmSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(if (owedToMe) R.string.debt_not_in_wallet_owed else R.string.debt_not_in_wallet_owe),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ua.rytm.app.ui.theme.RytmSemantic.warning,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ua.rytm.app.ui.components.RytmTextButton(onClick = {
+                                // Finance's form, filled in; saved only when the user confirms there.
+                                app.pendingPrefill.value = ua.rytm.app.bank.TxPrefill(isIncome = owedToMe, amount = paid, currency = cd.currency, comment = comment, category = category)
+                                app.pendingLaunchAction.value = ua.rytm.app.MainActivity.ACTION_NEW_TRANSACTION
+                            }) { Text(stringResource(R.string.debt_record_in_finance)) }
+                        }
+                    }
                 }
             }
     }

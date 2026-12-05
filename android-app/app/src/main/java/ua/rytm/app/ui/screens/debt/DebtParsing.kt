@@ -28,6 +28,13 @@ fun formatSignedDebtNumber(v: Double): String = (if (v > 0) "+" else "") + forma
 
 private val debtDisplayDate = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
+/** An entry's date, stored as dd.MM.yyyy (older data: ISO); null for free text. */
+fun parseDebtEntryDate(value: String): LocalDate? {
+    val trimmed = value.trim()
+    return runCatching { LocalDate.parse(trimmed, debtDisplayDate) }.getOrNull()
+        ?: runCatching { LocalDate.parse(trimmed) }.getOrNull()
+}
+
 /** Payment dates remain textual dd.MM.yyyy like the PWA; existing free text is preserved. */
 fun normalizeDebtEntryDate(value: String): String {
     val trimmed = value.trim()
