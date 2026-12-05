@@ -146,6 +146,15 @@ fun ShiftsScreen() {
         ),
     )
     val stats = viewModel.monthStats
+    // The onboarding's «Так, змінами» (Rytm 3.0 step 7): straight to the shift
+    // type and schedule. Waits for the role and the data, like Finance's actions.
+    val launchAction by app.pendingLaunchAction.collectAsStateWithLifecycle()
+    LaunchedEffect(launchAction, canEdit, viewModel.loading) {
+        if (launchAction == ua.rytm.app.MainActivity.ACTION_SHIFTS_SETUP && canEdit && !viewModel.loading) {
+            app.pendingLaunchAction.value = null
+            if (!viewModel.quickFillExpanded) viewModel.toggleQuickFillExpanded()
+        }
+    }
     val salaryGoal by app.settingsStore.salaryGoal(accountUid).collectAsStateWithLifecycle(initialValue = ua.rytm.app.data.local.DEFAULT_SALARY_GOAL)
     var editingGoal by rememberSaveable { mutableStateOf(false) }
     // Which sub-view Quick Fill's single sheet is currently showing -- see

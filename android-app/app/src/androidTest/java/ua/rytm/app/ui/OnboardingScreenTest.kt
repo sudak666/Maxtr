@@ -23,18 +23,20 @@ class OnboardingScreenTest {
     @Test
     fun pages_areNavigable_andPrimaryActionHasAccessibleSize() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        var completed = false
-        compose.setContent { RytmTheme { OnboardingScreen { completed = true } } }
+        var answer: Boolean? = null
+        compose.setContent { RytmTheme { OnboardingScreen(onAnswerShifts = { answer = it }, onComplete = {}) } }
 
         compose.onNodeWithText(context.getString(R.string.onboarding_finance_title)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.action_next)).assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithText(context.getString(R.string.onboarding_bank_title)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.action_next)).performClick()
-        compose.onNodeWithText(context.getString(R.string.onboarding_shifts_title)).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.action_next)).performClick()
         compose.onNodeWithText(context.getString(R.string.onboarding_security_title)).assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.onboarding_start)).performClick()
+        compose.onNodeWithText(context.getString(R.string.action_next)).performClick()
+        // Rytm 3.0 step 7: the last page asks, and the answer finishes the onboarding.
+        compose.onNodeWithText(context.getString(R.string.onboarding_shifts_question)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.onboarding_shifts_no)).assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText(context.getString(R.string.onboarding_shifts_yes)).assertHeightIsAtLeast(48.dp).performClick()
 
-        compose.runOnIdle { assertEquals(true, completed) }
+        compose.runOnIdle { assertEquals(true, answer) }
     }
 }

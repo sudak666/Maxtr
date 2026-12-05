@@ -47,6 +47,7 @@ import ua.rytm.app.ui.theme.OrangeDark
 import ua.rytm.app.ui.theme.Pink
 import ua.rytm.app.ui.theme.RytmRadii
 import ua.rytm.app.ui.icons.Public
+import ua.rytm.app.ui.icons.CalendarMonth
 import ua.rytm.app.ui.icons.AccountBalance
 import ua.rytm.app.ui.icons.BrightnessAuto
 import ua.rytm.app.ui.icons.Check
@@ -277,6 +278,7 @@ fun SettingsScreen(onBack: () -> Unit, authViewModel: AuthViewModel = viewModel(
     val reducedMotion = ua.rytm.app.ui.LocalReducedMotion.current
 
     val neutral = SettingsGroupColors.Neutral
+    val shiftsTabVisible by app.settingsStore.shiftsTabVisible.collectAsStateWithLifecycle(initialValue = true)
     fun link(key: String, icon: ImageVector, @StringRes title: Int, subtitle: String?, @StringRes fallback: Int, onClick: () -> Unit) =
         SettingsItem(key) { SettingsRow(icon, neutral, stringResource(title), subtitle ?: stringResource(fallback), onClick) }
 
@@ -356,10 +358,22 @@ fun SettingsScreen(onBack: () -> Unit, authViewModel: AuthViewModel = viewModel(
                         link("auto-rules", RytmIcons.Tune, R.string.auto_rules_title, summaries.autoRules, R.string.settings_auto_rules_subtitle) { openSheet = SettingsSheet.AutoRules },
                         link("rates", RytmIcons.CurrencyExchange, R.string.rates_title, summaries.rates, R.string.settings_rates_subtitle) { openSheet = SettingsSheet.Rates },
                     ))
-                    settingsGroup("shifts", R.string.nav_shifts, listOf(
-                        link("shift-types", RytmIcons.Style, R.string.shift_types_title, summaries.shiftTypes, R.string.settings_shift_types_subtitle) { openSheet = SettingsSheet.ShiftTypes },
-                    ))
                 }
+                settingsGroup("shifts", R.string.nav_shifts, buildList {
+                    // The tab is per device, so a viewer can switch it too; the types are the profile's.
+                    add(SettingsItem("shifts-tab") {
+                        SettingsToggleRow(
+                            icon = RytmIcons.CalendarMonth,
+                            badgeColor = neutral,
+                            title = stringResource(R.string.settings_shifts_tab),
+                            subtitle = stringResource(if (shiftsTabVisible) R.string.settings_shifts_tab_on else R.string.settings_shifts_tab_off),
+                            checked = shiftsTabVisible,
+                            enabled = true,
+                            onCheckedChange = { on -> scope.launch { app.settingsStore.setShiftsTabVisible(on) } },
+                        )
+                    })
+                    if (canEdit && shiftsTabVisible) add(link("shift-types", RytmIcons.Style, R.string.shift_types_title, summaries.shiftTypes, R.string.settings_shift_types_subtitle) { openSheet = SettingsSheet.ShiftTypes })
+                })
                 settingsGroup("app", R.string.settings_group_app, buildList {
                     if (uid != null) {
                         add(SettingsItem("push") {
