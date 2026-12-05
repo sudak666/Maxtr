@@ -710,6 +710,8 @@
     <string name="capital_chart_description">Графік капіталу, від %1$s до %2$s гривень</string>
     <string name="category_stats_no_compare">немає з чим порівняти</string>
     <string name="category_stats_vs_previous">%1$s до попереднього періоду (%2$s)</string>
+    <string name="category_stats_vs_same_days">%1$s до тих самих днів раніше (%2$s)</string>
+    <string name="analytics_six_months_running">%1$s — по %2$s, у середнє не входить</string>
     <string name="category_stats_by_sub">За підкатегоріями</string>
     <string name="category_stats_show_tx">До операцій</string>
     <string name="onboarding_start">Почати</string>
@@ -830,9 +832,9 @@
     <string name="spending_less_month">Витрати на %1$s менші, ніж за %2$s</string>
     <string name="spending_more_month">Витрати на %1$s більші, ніж за %2$s</string>
     <string name="spending_same_month">Витрати на рівні %1$s</string>
-    <string name="spending_less_3m">Витрати на %1$s менші, ніж за попередні 3 місяці</string>
-    <string name="spending_more_3m">Витрати на %1$s більші, ніж за попередні 3 місяці</string>
-    <string name="spending_same_3m">Витрати на рівні попередніх 3 місяців</string>
+    <string name="spending_less_3m">Витрати на %1$s менші, ніж за той самий відрізок трьома місяцями раніше</string>
+    <string name="spending_more_3m">Витрати на %1$s більші, ніж за той самий відрізок трьома місяцями раніше</string>
+    <string name="spending_same_3m">Витрати на рівні того самого відрізка трьома місяцями раніше</string>
     <string name="story_no_spend_days">Днів без витрат</string>
     <string name="story_no_spend_value">%1$d з %2$d</string>
     <string name="story_priciest_weekday">Найдорожчий день тижня</string>

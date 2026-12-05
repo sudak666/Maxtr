@@ -86,28 +86,15 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
         }
     }
 
-    private fun previousPeriodTransactions(): List<Transaction>? {
-        val transactions = statsTransactions
-        val today = LocalDate.now()
-        val now = FinancialMonth.of(today)
-        return when (period) {
-            // Month-to-date vs the same days of last month, like the month
-            // summary: against the whole previous month a 22-day October read
-            // "на рівні" here while the summary said "+5%" (P5, live screenshots).
-            AnalyticsPeriod.MONTH -> {
-                val prev = now.minusMonths(1)
-                val cutoff = FinancialMonth.cutoff(prev, FinancialMonth.dayNumber(today)).toString()
-                transactions.filter { FinancialMonth.contains(prev, it.date) && it.date.take(10) <= cutoff }
-            }
-            AnalyticsPeriod.PREV -> transactions.filter { FinancialMonth.contains(now.minusMonths(2), it.date) }
-            AnalyticsPeriod.M3 -> {
-                val from = FinancialMonth.firstDay(now.minusMonths(5)).toString()
-                val until = FinancialMonth.firstDay(now.minusMonths(2)).toString()
-                transactions.filter { it.date >= from && it.date < until }
-            }
-            AnalyticsPeriod.ALL -> null
-        }
+    // The two sides of the «на X% менші» comparison (AnalyticsWindows): a
+    // running period counts up to today and meets the same stretch before it.
+    private fun comparedTransactions(previous: Boolean): List<Transaction>? {
+        val (current, before) = AnalyticsWindows.comparison(period, LocalDate.now()) ?: return null
+        val window = if (previous) before else current
+        return statsTransactions.filter { window.contains(it.date) }
     }
+
+    private fun previousPeriodTransactions(): List<Transaction>? = comparedTransactions(previous = true)
 
     // Analytics totals are in UAH; a EUR/USD wallet's amounts used to be summed
     // raw ("57 грн" for 57 €, seen live), unlike the converted Finance balance.
@@ -122,19 +109,20 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
         get() {
             val previous = previousPeriodTransactions()?.filter { it.type == TxType.EXPENSE }?.sumOf { it.inBase() } ?: return null
             if (previous <= 0) return null
-            return kotlin.math.round(((totalExpense - previous) / previous) * 100).toInt()
+            val current = comparedTransactions(previous = false).orEmpty().filter { it.type == TxType.EXPENSE }.sumOf { it.inBase() }
+            return kotlin.math.round(((current - previous) / previous) * 100).toInt()
         }
 
     val topExpenseGrowth: CategoryGrowth?
         get() {
             val previous = previousPeriodTransactions() ?: return null
-            val currentByCategory = periodTransactions().filter { it.type == TxType.EXPENSE }.groupBy { it.category }.mapValues { it.value.sumOf { it.inBase() } }
+            val currentByCategory = comparedTransactions(previous = false).orEmpty().filter { it.type == TxType.EXPENSE }.groupBy { it.category }.mapValues { it.value.sumOf { it.inBase() } }
             val previousByCategory = previous.filter { it.type == TxType.EXPENSE }.groupBy { it.category }.mapValues { it.value.sumOf { it.inBase() } }
             return topCategoryGrowth(currentByCategory, previousByCategory)
         }
 
     /** One category in the chosen period: its total, the previous period's, and the split by subcategory (null = none). */
-    data class CategoryDetail(val total: Double, val previous: Double?, val count: Int, val bySubcategory: List<Pair<String?, Double>>)
+    data class CategoryDetail(val total: Double, val previous: Double?, val count: Int, val bySubcategory: List<Pair<String?, Double>>, val compared: Double = total)
 
     fun categoryDetail(type: TxType, category: String): CategoryDetail {
         val own = periodTransactions().filter { it.type == type && it.category == category }
@@ -144,6 +132,8 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
             previous = previous,
             count = own.size,
             bySubcategory = own.groupBy { it.subcategory }.mapValues { (_, txs) -> txs.sumOf { it.inBase() } }.toList().sortedByDescending { it.second },
+            // Up to today, like the stretch it is compared with (a payment dated later is not spent yet).
+            compared = comparedTransactions(previous = false)?.filter { it.type == type && it.category == category }?.sumOf { it.inBase() } ?: own.sumOf { it.inBase() },
         )
     }
 
@@ -174,6 +164,9 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
     // six times per read (~10% of an Analytics tab switch on the A51).
     private class SixMonthCache(val source: List<Transaction>, val rates: Map<String, Double>, val startDay: Int, val today: LocalDate, val result: List<MonthTotal>)
     private var sixMonthCache: SixMonthCache? = null
+
+    /** The current financial month is still running: its point is drawn apart and left out of the average. */
+    val currentMonthRunning: Boolean get() = LocalDate.now() < FinancialMonth.lastDay(FinancialMonth.of(LocalDate.now()))
 
     val sixMonthTotals: List<MonthTotal>
         get() {

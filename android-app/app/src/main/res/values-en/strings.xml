@@ -698,6 +698,8 @@
     <string name="capital_chart_description">Net worth chart, from %1$s to %2$s hryvnias</string>
     <string name="category_stats_no_compare">nothing to compare with</string>
     <string name="category_stats_vs_previous">%1$s vs the previous period (%2$s)</string>
+    <string name="category_stats_vs_same_days">%1$s vs the same days before (%2$s)</string>
+    <string name="analytics_six_months_running">%1$s so far, to %2$s; not in the average</string>
     <string name="category_stats_by_sub">By subcategory</string>
     <string name="category_stats_show_tx">Show transactions</string>
     <string name="onboarding_start">Get started</string>
@@ -816,9 +818,9 @@
     <string name="spending_less_month">Spending is %1$s lower than in %2$s</string>
     <string name="spending_more_month">Spending is %1$s higher than in %2$s</string>
     <string name="spending_same_month">Spending in line with %1$s</string>
-    <string name="spending_less_3m">Spending is %1$s lower than the previous 3 months</string>
-    <string name="spending_more_3m">Spending is %1$s higher than the previous 3 months</string>
-    <string name="spending_same_3m">Spending in line with the previous 3 months</string>
+    <string name="spending_less_3m">Spending is %1$s lower than the same stretch three months earlier</string>
+    <string name="spending_more_3m">Spending is %1$s higher than the same stretch three months earlier</string>
+    <string name="spending_same_3m">Spending in line with the same stretch three months earlier</string>
     <string name="story_no_spend_days">Days without spending</string>
     <string name="story_no_spend_value">%1$d of %2$d</string>
     <string name="story_priciest_weekday">Priciest weekday</string>

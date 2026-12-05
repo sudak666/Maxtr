@@ -47,7 +47,11 @@ data class MonthSummary(
          * same days (1–21 Oct vs 1–21 Sep), or a fresh month always looks "cheaper". */
         fun compute(transactions: List<Transaction>, month: YearMonth, upToDay: Int? = null, toUah: (Transaction) -> Double): MonthSummary {
             val previous = month.minusMonths(1)
-            val current = transactions.filter { FinancialMonth.contains(month, it.date) && it.type != TxType.TRANSFER }
+            // A running month counts up to its day [upToDay] only, like the stretch it meets.
+            val currentCutoff = upToDay?.let { FinancialMonth.cutoff(month, it).toString() }
+            val current = transactions.filter {
+                FinancialMonth.contains(month, it.date) && it.type != TxType.TRANSFER && (currentCutoff == null || it.date.take(10) <= currentCutoff)
+            }
             val previousCutoff = upToDay?.let { FinancialMonth.cutoff(previous, it).toString() }
             val previousExpenses = transactions.filter {
                 FinancialMonth.contains(previous, it.date) && it.type == TxType.EXPENSE && (previousCutoff == null || it.date.take(10) <= previousCutoff)

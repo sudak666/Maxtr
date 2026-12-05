@@ -68,9 +68,12 @@ class MonthSummaryTest {
             tx("1", TxType.EXPENSE, 100.0, "2026-09-05"),
             tx("2", TxType.EXPENSE, 900.0, "2026-09-25"),
             tx("3", TxType.EXPENSE, 100.0, "2026-10-04"),
+            // Planned for later in the month: not spent yet, so not in 1–21 October.
+            tx("4", TxType.EXPENSE, 500.0, "2026-10-28"),
         )
         val s = MonthSummary.compute(txs, YearMonth.of(2026, 10), upToDay = 21, toUah = toUah)
         assertEquals(100.0, s.previousExpense, 0.01)
+        assertEquals(100.0, s.expense, 0.01)
         assertEquals(0, s.expenseChangePercent)
     }
 }
