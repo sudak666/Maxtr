@@ -915,8 +915,8 @@ iPhone: open %2$s and tap Subscribe.</string>
         <item quantity="one">%d day to payday</item>
         <item quantity="other">%d days to payday</item>
     </plurals>
-    <string name="pulse_per_day">Per day</string>
-    <string name="pulse_per_day_until">until %1$s</string>
+    <string name="pulse_per_day">Per day until %1$s</string>
+    <string name="pulse_per_day_safe">To stay above zero, per day until %1$s</string>
     <string name="pulse_on_date">On %1$s</string>
     <string name="pulse_income">Payday</string>
     <string name="pulse_payment">Payment</string>

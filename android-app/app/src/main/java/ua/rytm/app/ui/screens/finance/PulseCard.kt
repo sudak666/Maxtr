@@ -89,8 +89,11 @@ private fun PulseHeader(pulse: Pulse) {
             modifier = Modifier.weight(1f),
         )
         val days = pulse.daysToIncome
+        // A gap before payday is spelled out by the footer's pace, so the
+        // header keeps the countdown; a later gap, or one with no payday ahead, needs it here.
+        val warn = pulse.shortfallDate != null && !(pulse.shortBeforeIncome && days != null)
         val status = when {
-            pulse.shortfallDate != null -> stringResource(R.string.cash_forecast_hero_minus, formatDayMonth(pulse.shortfallDate))
+            warn -> stringResource(R.string.cash_forecast_hero_minus, formatDayMonth(pulse.shortfallDate!!))
             days == null -> null
             days <= 0 -> stringResource(R.string.pulse_payday_today)
             days == 1 -> stringResource(R.string.pulse_payday_tomorrow)
@@ -101,7 +104,7 @@ private fun PulseHeader(pulse: Pulse) {
                 it,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (pulse.shortfallDate != null) RytmSemantic.warning else MaterialTheme.colorScheme.primary,
+                color = if (warn) RytmSemantic.warning else MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = RytmSpacing.sm),
@@ -127,6 +130,7 @@ private fun PulseChart(pulse: Pulse) {
     )
     // Today's dot breathes three times when the card appears, then rests:
     // a looping animation on the home screen would cost frames all day.
+    val showBand = pulse.showShiftBand
     val reduced = LocalReducedMotion.current
     val halo = remember { Animatable(0f) }
     LaunchedEffect(reduced, pulse.today) {
@@ -145,8 +149,8 @@ private fun PulseChart(pulse: Pulse) {
                 .semantics { contentDescription = description },
         ) {
             val days = ChronoUnit.DAYS.between(pulse.from, pulse.end).toInt().coerceAtLeast(1)
-            val bandH = 6.dp.toPx()
-            val bandGap = 6.dp.toPx()
+            val bandH = if (showBand) 6.dp.toPx() else 0f
+            val bandGap = if (showBand) 6.dp.toPx() else 0f
             val chartH = size.height - bandH - bandGap
             val pad = 6.dp.toPx()
             val values = pulse.past.map { it.uah } + pulse.future.map { it.balance }
@@ -200,7 +204,7 @@ private fun PulseChart(pulse: Pulse) {
 
             // Shifts on the same axis: worked solid, ahead lighter, schedule and leave faint.
             val bandY = size.height - bandH
-            pulse.marks.forEach { (date, mark) ->
+            if (showBand) pulse.marks.forEach { (date, mark) ->
                 if (date.isBefore(pulse.from) || date.isAfter(pulse.end)) return@forEach
                 val alpha = when (mark.kind) {
                     ShiftMarkKind.WORKED -> 1f
@@ -292,7 +296,7 @@ private fun PulseFooter(pulse: Pulse) {
     Row(verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(R.string.pulse_per_day) + " " + stringResource(R.string.pulse_per_day_until, formatDayMonth(pulse.perDayUntil)),
+                stringResource(if (pulse.shortBeforeIncome) R.string.pulse_per_day_safe else R.string.pulse_per_day, formatDayMonth(pulse.perDayUntil)),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

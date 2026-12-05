@@ -939,8 +939,8 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
         <item quantity="many">До виплати %d днів</item>
         <item quantity="other">До виплати %d дня</item>
     </plurals>
-    <string name="pulse_per_day">Можна на день</string>
-    <string name="pulse_per_day_until">до %1$s</string>
+    <string name="pulse_per_day">Можна на день до %1$s</string>
+    <string name="pulse_per_day_safe">Щоб не піти в мінус — на день до %1$s</string>
     <string name="pulse_on_date">На %1$s</string>
     <string name="pulse_income">Виплата</string>
     <string name="pulse_payment">Платіж</string>

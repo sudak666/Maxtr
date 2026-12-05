@@ -85,4 +85,28 @@ class PulseTest {
         assertTrue(pulse.week.first { it.date == d(8) }.payment)
         assertFalse(pulse.week.first { it.date == d(9) }.income)
     }
+
+    private fun pulse(shortfall: LocalDate?, until: LocalDate, marks: Map<LocalDate, ua.rytm.app.ui.screens.finance.ShiftMark>) =
+        Pulse(d(1), today, d(10), emptyList(), emptyList(), null, 0.0, until, 0.0, shortfall, emptyList(), marks)
+
+    @Test fun shortBeforeIncomeOnlyWhenTheGapComesFirst() {
+        assertTrue(pulse(d(8), d(9), emptyMap()).shortBeforeIncome)
+        assertFalse(pulse(d(20), d(9), emptyMap()).shortBeforeIncome)
+        assertFalse(pulse(null, d(9), emptyMap()).shortBeforeIncome)
+    }
+
+    @Test fun shiftBandHiddenWhenEveryDayIsTheSameShift() {
+        val d1 = ua.rytm.app.ui.screens.finance.ShiftMark("Д", "Денна", 0, ShiftMarkKind.WORKED)
+        val n = ua.rytm.app.ui.screens.finance.ShiftMark("Н", "Нічна", 0, ShiftMarkKind.WORKED)
+        val every = (1..10).associate { d(it) to d1 }
+        assertFalse(pulse(null, d(9), every).showShiftBand)
+        assertFalse(pulse(null, d(9), emptyMap()).showShiftBand)
+        assertTrue(pulse(null, d(9), every - d(4)).showShiftBand)
+        assertTrue(pulse(null, d(9), every + (d(4) to n)).showShiftBand)
+    }
+
+    @Test fun lineStartsAWeekBackWithinTheMonth() {
+        assertEquals(d(1), Pulse.lineStart(today, d(1)))
+        assertEquals(d(13), Pulse.lineStart(d(20), d(1)))
+    }
 }
