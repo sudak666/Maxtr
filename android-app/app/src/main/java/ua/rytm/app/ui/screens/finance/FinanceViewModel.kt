@@ -877,9 +877,9 @@ class FinanceViewModel(
         CashForecast.forProfile(wallets, transactions, recurring, today, CashForecast.horizonEnd(today), ::toUah)
     }
 
-    /** The «Пульс» card: this financial month's spendable balance, the forecast after today and the shifts under it. */
+    /** The «Пульс» card: the spendable balance from a week ago (within this financial month), the forecast after today and the shifts under it. */
     val pulse: Pulse by derivedStateOf {
-        val from = ua.rytm.app.data.FinancialMonth.firstDay(ua.rytm.app.data.FinancialMonth.of(today))
+        val from = Pulse.lineStart(today, ua.rytm.app.data.FinancialMonth.firstDay(ua.rytm.app.data.FinancialMonth.of(today)))
         val past = CapitalHistory.series(wallets.filter { it.isSpendable }, transactions, from, today, ::toUah)
         Pulse.build(cashForecast, past, shiftOutlook.marks, today, from)
     }

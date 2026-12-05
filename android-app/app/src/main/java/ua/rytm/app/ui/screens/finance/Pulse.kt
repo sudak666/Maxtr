@@ -45,8 +45,32 @@ data class Pulse(
 ) {
     val daysToIncome: Int? get() = nextIncome?.let { ChronoUnit.DAYS.between(today, it.date).toInt() }
 
+    /**
+     * The usual spending runs out before [perDayUntil]: then [perDay] is the
+     * pace that avoids it, and the card says so instead of «можна» next to a
+     * «мінус» warning (owner, 2026-12-05: the two read as a contradiction).
+     */
+    val shortBeforeIncome: Boolean get() = shortfallDate != null && shortfallDate.isBefore(perDayUntil)
+
+    /**
+     * Whether the shift band under the line tells anything: not when every
+     * day from [from] to [end] carries the same shift (a daily schedule draws
+     * one solid stripe), nor without shifts at all.
+     */
+    val showShiftBand: Boolean get() {
+        val inRange = marks.filterKeys { !it.isBefore(from) && !it.isAfter(end) }
+        if (inRange.isEmpty()) return false
+        val days = ChronoUnit.DAYS.between(from, end).toInt() + 1
+        return inRange.size < days || inRange.values.map { it.code }.distinct().size > 1
+    }
+
     companion object {
         const val WEEK_DAYS = 7L
+        /** How far back the line starts: a week, or the month's first day if later. */
+        const val PAST_DAYS = 7L
+
+        /** The line's first day: a week ago, but never before this financial month. */
+        fun lineStart(today: LocalDate, monthStart: LocalDate): LocalDate = maxOf(monthStart, today.minusDays(PAST_DAYS))
 
         fun build(
             forecast: CashForecast,
