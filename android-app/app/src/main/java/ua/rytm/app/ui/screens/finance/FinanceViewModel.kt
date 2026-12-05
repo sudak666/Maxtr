@@ -884,6 +884,16 @@ class FinanceViewModel(
         Pulse.build(cashForecast, past, shiftOutlook.marks, today, from)
     }
 
+    /** Finance's «План на місяць»: category limits against this financial month's spending (counted wallets only). */
+    val monthPlan: List<BudgetLine> by derivedStateOf {
+        val month = ua.rytm.app.data.FinancialMonth.of(today)
+        val spent = HashMap<String, Double>()
+        transactions.forStats(wallets).forEach { tx ->
+            if (tx.type == TxType.EXPENSE && ua.rytm.app.data.FinancialMonth.contains(month, tx.date)) spent.merge(tx.category, toUah(tx.amount, tx.currency), Double::plus)
+        }
+        MonthPlan.lines(budgets, spent)
+    }
+
     /** Shown once there is something to draw ahead: a spending habit or a planned event. */
     val showPulse: Boolean by derivedStateOf { wallets.isNotEmpty() && (cashForecast.habit != null || cashForecast.events.isNotEmpty()) }
 
