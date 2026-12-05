@@ -162,7 +162,7 @@
     <string name="shift_pattern_2_2">2 через 2</string>
     <string name="shift_pattern_3_3">3 через 3</string>
     <string name="shifts_clear_month">Очистити місяць</string>
-    <string name="shifts_weekend_a11y">вихідний</string><string name="shifts_other_month_a11y">день сусіднього місяця</string>
+    <string name="shifts_other_month_a11y">день сусіднього місяця</string>
     <string name="shifts_edit_day_a11y">редагувати зміни дня</string>
     <string name="shifts_clear_month_confirm">Усі призначені зміни цього місяця буде видалено. Дію не можна скасувати.</string>
     <string name="shifts_autofill_body">Нові дні заповнюються за цим шаблоном самі.</string>
@@ -936,8 +936,8 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
         <item quantity="many">До виплати %d днів</item>
         <item quantity="other">До виплати %d дня</item>
     </plurals>
-    <string name="pulse_per_day">Можна на день до %1$s</string>
-    <string name="pulse_per_day_safe">Щоб не піти в мінус — на день до %1$s</string>
+    <string name="pulse_per_day">Можна на день до&#160;%1$s</string>
+    <string name="pulse_per_day_safe">Щоб не піти в мінус&#160;— на день до&#160;%1$s</string>
     <string name="pulse_on_date">На %1$s</string>
     <string name="pulse_income">Виплата</string>
     <string name="pulse_payment">Платіж</string>

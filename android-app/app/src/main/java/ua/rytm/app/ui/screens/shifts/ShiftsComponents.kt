@@ -810,7 +810,6 @@ internal fun CalendarGrid(viewModel: ShiftsViewModel, canEdit: Boolean) {
                             date = date,
                             assigned = viewModel.shiftsFor(dateKey),
                             isToday = dateKey == todayKey,
-                            isWeekend = cell.isWeekend,
                             isOutsideMonth = !cell.isCurrentMonth,
                             enabled = canEdit,
                             onClick = {
@@ -838,7 +837,6 @@ internal fun DayCell(
     date: java.time.LocalDate,
     assigned: List<ShiftType>,
     isToday: Boolean,
-    isWeekend: Boolean,
     isOutsideMonth: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -858,12 +856,11 @@ internal fun DayCell(
     // TalkBack used to read "25", "Д", "Н" as three unrelated fragments. One
     // merged, labelled, Role.Button node instead.
     val locale = LocalConfiguration.current.locales[0]
-    val dayLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", locale))
+    val dayLabel = date.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM, EEEE", locale))
     val parts = buildList {
         add(dayLabel)
         if (isToday) add(stringResource(R.string.action_today))
         if (isOutsideMonth) add(stringResource(R.string.shifts_other_month_a11y))
-        if (isWeekend) add(stringResource(R.string.shifts_weekend_a11y))
         assigned.forEach { add(localizedDomainText(it.name)) }
     }
     val cellDescription = parts.joinToString(", ")

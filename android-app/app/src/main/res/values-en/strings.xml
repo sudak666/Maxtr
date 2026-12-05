@@ -156,7 +156,7 @@
     <string name="shift_pattern_2_2">2 on / 2 off</string>
     <string name="shift_pattern_3_3">3 on / 3 off</string>
     <string name="shifts_clear_month">Clear month</string>
-    <string name="shifts_weekend_a11y">weekend</string><string name="shifts_other_month_a11y">day in an adjacent month</string>
+    <string name="shifts_other_month_a11y">day in an adjacent month</string>
     <string name="shifts_edit_day_a11y">edit shifts</string>
     <string name="shifts_clear_month_confirm">Every shift assigned in this month will be deleted. This cannot be undone.</string>
     <string name="shifts_autofill_body">New days are filled from this template on their own.</string>

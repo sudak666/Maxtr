@@ -160,6 +160,7 @@ import androidx.compose.ui.semantics.semantics
 import ua.rytm.app.ui.icons.ArrowBack
 import ua.rytm.app.ui.icons.Language
 import ua.rytm.app.ui.icons.MoreVert
+import ua.rytm.app.ui.icons.Mobile
 
 // "Гаманці"/"Категорії"/"Типи змін"/"Бюджети"/"Теги"/"Регулярні платежі"/
 // "Push-сповіщення" (+ granular "Типи сповіщень")/"Профілі" (own+shared,
@@ -434,7 +435,7 @@ fun SettingsScreen(onBack: () -> Unit, authViewModel: AuthViewModel = viewModel(
                     })
                     add(SettingsItem("offline-cache") {
                         SettingsToggleRow(
-                            icon = RytmIcons.CloudDone,
+                            icon = RytmIcons.Mobile,
                             badgeColor = neutral,
                             title = stringResource(R.string.settings_offline_cache),
                             subtitle = stringResource(if (privacyCacheEnabled) R.string.settings_offline_cache_on else R.string.settings_offline_cache_off),

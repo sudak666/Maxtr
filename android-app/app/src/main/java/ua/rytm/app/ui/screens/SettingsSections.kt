@@ -24,7 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.annotation.StringRes
 import ua.rytm.app.R
-import ua.rytm.app.ui.icons.AccountBalance
+import ua.rytm.app.ui.icons.NotificationsActive
 import ua.rytm.app.ui.icons.AccountBalanceWallet
 import ua.rytm.app.ui.icons.Description
 import ua.rytm.app.ui.icons.PrivacyTip
@@ -145,7 +145,7 @@ internal fun SettingsRowScope.BankSuggestionsRow() {
         onPauseOrDispose { }
     }
     SettingsRow(
-        icon = RytmIcons.AccountBalance,
+        icon = RytmIcons.NotificationsActive,
         badgeColor = SettingsGroupColors.Notifications,
         title = stringResource(R.string.bank_listener_title),
         subtitle = stringResource(

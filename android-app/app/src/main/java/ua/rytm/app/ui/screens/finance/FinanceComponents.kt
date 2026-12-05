@@ -765,7 +765,13 @@ internal fun TransactionRow(
                 // A known merchant in the comment shows its monogram (MerchantBrands); else the category icon.
                 // Comment first (bank pushes put the merchant there), then the entry's tags ("Коло").
                 val brand = remember(tx.comment, tx.tags) { MerchantBrands.match(tx.comment) ?: tx.tags.firstNotNullOfOrNull { MerchantBrands.match(tagLookup(it)?.name) } }
-                if (brand != null && tx.type == TxType.EXPENSE) MerchantBadge(brand) else CategoryIconBadge(tx.category, iconOverride = iconOverride)
+                when {
+                    brand != null && tx.type == TxType.EXPENSE -> MerchantBadge(brand)
+                    // Neutral like its amount: the category hash gave transfers a
+                    // red badge, which read as an error (A51 check 2026-12-05).
+                    tx.type == TxType.TRANSFER -> CategoryIconBadge(tx.category, iconOverride = iconOverride, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else -> CategoryIconBadge(tx.category, iconOverride = iconOverride)
+                }
                 Spacer(Modifier.width(RytmSpacing.md))
                 // Every Text below is single-line + ellipsized on purpose:
                 // this Column's width follows the Card's own width, which
