@@ -993,4 +993,5 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="settings_shifts_tab">Вкладка «Зміни»</string>
     <string name="settings_shifts_tab_on">Показується в нижній панелі</string>
     <string name="settings_shifts_tab_off">Прихована: якщо працюєш змінами, увімкни</string>
+    <string name="forecast_goal_reached_overtime">Ціль %1$s ₴ — лише з понаднормовими (+%2$s год)</string>
 </resources>

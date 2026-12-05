@@ -28,6 +28,12 @@ data class MonthForecast(
 /** How far a forecast is from the salary goal. */
 sealed interface GoalOutlook {
     data object Reached : GoalOutlook
+    /**
+     * Reached only by working past the month's norm: at the norm's hours the
+     * month would earn less than the goal. Not green — the goal leans on
+     * [overHours] of overtime.
+     */
+    data class ReachedWithOvertime(val overHours: Double) : GoalOutlook
     /** [shiftsNeeded] is null when there's no paid shift type to estimate with. */
     data class Short(val missing: Double, val shiftsNeeded: Int?) : GoalOutlook
 }
@@ -83,8 +89,18 @@ object EarningsForecast {
         return paid.maxByOrNull { counts[it.id] ?: 0 }?.amount
     }
 
-    fun outlook(total: Double, goal: Double, typicalPay: Double?): GoalOutlook {
-        if (goal <= 0 || total >= goal) return GoalOutlook.Reached
+    /**
+     * [hours] and [normHours] (both for the month) tell a goal met within the
+     * norm from one met only through overtime: the month's pay scaled down to
+     * the norm's hours (pay per hour × norm) must still reach the goal.
+     */
+    fun outlook(total: Double, goal: Double, typicalPay: Double?, hours: Double = 0.0, normHours: Double = 0.0): GoalOutlook {
+        if (goal <= 0) return GoalOutlook.Reached
+        if (total >= goal) {
+            val over = hours - normHours
+            return if (normHours > 0 && over > 0.5 && total * normHours / hours < goal) GoalOutlook.ReachedWithOvertime(over)
+            else GoalOutlook.Reached
+        }
         val missing = goal - total
         val shifts = typicalPay?.takeIf { it > 0 }?.let { ceil(missing / it).toInt() }
         return GoalOutlook.Short(missing, shifts)

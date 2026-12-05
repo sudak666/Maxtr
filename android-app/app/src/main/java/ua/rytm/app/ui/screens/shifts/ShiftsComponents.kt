@@ -300,8 +300,9 @@ internal fun ForecastCard(current: MonthForecast, next: MonthForecast, goal: Dou
                 )
             }
             if (goal > 0) {
-                val (text, color) = when (val o = EarningsForecast.outlook(current.total, goal, typicalPay)) {
+                val (text, color) = when (val o = EarningsForecast.outlook(current.total, goal, typicalPay, current.hours, EarningsForecast.normHours(current.month))) {
                     GoalOutlook.Reached -> stringResource(R.string.forecast_goal_reached, formatMoney(goal)) to ua.rytm.app.ui.theme.RytmSemantic.income
+                    is GoalOutlook.ReachedWithOvertime -> stringResource(R.string.forecast_goal_reached_overtime, formatMoney(goal), formatMoney(o.overHours)) to ua.rytm.app.ui.theme.RytmSemantic.warning
                     is GoalOutlook.Short -> (o.shiftsNeeded?.let { pluralStringResource(R.plurals.forecast_goal_shifts, it, formatMoney(o.missing), it) }
                         ?: stringResource(R.string.forecast_goal_short, formatMoney(o.missing))) to MaterialTheme.colorScheme.onSurface
                 }

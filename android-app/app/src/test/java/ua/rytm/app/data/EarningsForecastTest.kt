@@ -90,4 +90,15 @@ class EarningsForecastTest {
         assertEquals(GoalOutlook.Short(100.0, null), EarningsForecast.outlook(19900.0, 20000.0, null))
         assertEquals(GoalOutlook.Reached, EarningsForecast.outlook(0.0, 0.0, 1500.0))
     }
+
+    // 15 shifts of 12 h = 180 h against a 168-h norm: 22 500 at 125/h; at the
+    // norm the month earns 21 000. A 22 000 goal is met only through the 12 h over.
+    @Test fun goalMetOnlyThroughOvertimeIsNotPlainReached() {
+        assertEquals(GoalOutlook.ReachedWithOvertime(12.0), EarningsForecast.outlook(22500.0, 22000.0, 1500.0, hours = 180.0, normHours = 168.0))
+        // Within the norm's pay the goal holds: plain reached, overtime or not.
+        assertEquals(GoalOutlook.Reached, EarningsForecast.outlook(22500.0, 20000.0, 1500.0, hours = 180.0, normHours = 168.0))
+        assertEquals(GoalOutlook.Reached, EarningsForecast.outlook(22500.0, 22000.0, 1500.0, hours = 160.0, normHours = 168.0))
+        // No hours known (types without hours): as before.
+        assertEquals(GoalOutlook.Reached, EarningsForecast.outlook(22500.0, 22000.0, 1500.0))
+    }
 }
