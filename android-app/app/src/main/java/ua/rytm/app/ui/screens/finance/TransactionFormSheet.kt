@@ -85,6 +85,8 @@ import ua.rytm.app.ui.theme.RytmSemantic
 import androidx.compose.foundation.layout.imePadding
 import ua.rytm.app.ui.components.RytmSheetTitle
 import ua.rytm.app.ui.components.fadingEdges
+import ua.rytm.app.ui.components.fadingBottomEdge
+import ua.rytm.app.ui.icons.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
@@ -184,11 +186,13 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
             // half-filled new transaction had no visible way back.
             ua.rytm.app.ui.components.RytmTextButton(onClick = vm.form::close) { Text(stringResource(R.string.action_cancel)) }
         }
+        val formScroll = rememberScrollState()
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .fadingBottomEdge(formScroll)
+                .verticalScroll(formScroll)
                 .padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -452,6 +456,18 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
         Column(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             // Pinned with the button: in the scroll they sat under the keyboard.
             if (amountFocused) OperatorRow(onOperator = vm.form::appendOperator)
+            // The edit form's scroll could end exactly at the date chips, so
+            // its comment and tags read as absent (A51 check 2026-12-05).
+            else if (showMore && formScroll.canScrollForward) {
+                ua.rytm.app.ui.components.RytmTextButton(
+                    onClick = { scope.launch { formScroll.animateScrollTo(formScroll.maxValue) } },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = RytmDimens.TouchTarget),
+                ) {
+                    Text(stringResource(R.string.transaction_more_fields))
+                    Spacer(Modifier.width(RytmSpacing.xs))
+                    Icon(RytmIcons.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+            }
             // Only the errors that do not belong to a visible field land here
             // now; everything else is marked on the field itself.
             if (vm.form.errorField == null || vm.form.errorField == TxFormField.WALLET ||

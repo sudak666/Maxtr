@@ -32,3 +32,21 @@ fun Modifier.fadingEdges(state: LazyListState, width: Dp = 24.dp): Modifier = th
             )
         }
     }
+
+/**
+ * A long sheet's bottom edge fades while there is more below: the edit form
+ * ended exactly at the date chips, and its comment and tags read as absent
+ * (A51 check 2026-12-05). Put it before verticalScroll, on the viewport.
+ */
+fun Modifier.fadingBottomEdge(state: androidx.compose.foundation.ScrollState, height: Dp = 40.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (state.canScrollForward) {
+            val h = height.toPx().coerceAtMost(size.height / 3)
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - h, endY = size.height),
+                topLeft = Offset(0f, size.height - h), size = size.copy(height = h), blendMode = BlendMode.DstIn,
+            )
+        }
+    }
