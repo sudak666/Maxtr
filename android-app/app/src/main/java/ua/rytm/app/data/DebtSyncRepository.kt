@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import ua.rytm.app.data.local.DebtEntity
 import ua.rytm.app.data.local.DebtEntryEntity
 import ua.rytm.app.data.local.RytmDatabase
+import ua.rytm.app.ui.screens.debt.DebtEntryKind
 
 // Same one-time cold-sync bootstrap pattern as the rest of this file's siblings,
 // applied to the separate top-level `debt` doc (not a field on `finance` — see
@@ -171,8 +172,12 @@ private fun DebtEntity.metaMap(): Map<String, Any?> = mapOf(
     "rate" to rate,
 )
 
-private fun DebtEntryEntity.toRemoteMap(): Map<String, Any?> =
-    mapOf("id" to id, "amount" to amount, "balance" to balance, "date" to date)
+// `kind` only when it is not a payment: a payment keeps the shape every
+// older client and the PWA write, so their entries never differ from ours.
+private fun DebtEntryEntity.toRemoteMap(): Map<String, Any?> {
+    val base = mapOf("id" to id, "amount" to amount, "balance" to balance, "date" to date)
+    return if (kind == DebtEntryKind.PAYMENT) base else base + ("kind" to kind)
+}
 
 private fun DebtEntity.toRemoteMap(entries: List<DebtEntryEntity>): Map<String, Any?> =
     metaMap() + ("entries" to entries.sortedBy { it.id }.map { it.toRemoteMap() })
@@ -200,7 +205,7 @@ private fun parseRemoteEntry(m: Map<*, *>): DebtEntryEntity? {
     val date = m["date"] as? String ?: return null
     // debtId filled in by the caller (copy(debtId=...)) once the parent debt's
     // real id is known — this parse function has no access to it.
-    return DebtEntryEntity(id = id, debtId = 0L, amount = amount, balance = balance, date = date)
+    return DebtEntryEntity(id = id, debtId = 0L, amount = amount, balance = balance, date = date, kind = DebtEntryKind.of(m["kind"]))
 }
 
 /** Older PWA loans stored a symbol ("$", "грн"); the picker and the Finance prefill need the code. */

@@ -8,9 +8,10 @@ import ua.rytm.app.data.local.DebtEntryEntity
 import ua.rytm.app.data.local.RytmDatabase
 import ua.rytm.app.ui.screens.debt.Debt
 import ua.rytm.app.ui.screens.debt.DebtEntry
+import ua.rytm.app.ui.screens.debt.DebtEntryKind
 
-fun DebtEntryEntity.toDomain() = DebtEntry(id, amount, balance, date)
-fun DebtEntry.toEntity(debtId: Long) = DebtEntryEntity(id, debtId, amount, balance, date)
+fun DebtEntryEntity.toDomain() = DebtEntry(id, amount, balance, date, DebtEntryKind.of(kind))
+fun DebtEntry.toEntity(debtId: Long) = DebtEntryEntity(id, debtId, amount, balance, date, kind)
 
 class DebtRepository(private val db: RytmDatabase) {
 

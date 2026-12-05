@@ -37,6 +37,8 @@ data class DebtEntryEntity(
     val amount: String,
     val balance: Double,
     val date: String,
+    /** payment / interest / adjust (DebtEntryKind). */
+    @ColumnInfo(defaultValue = "payment") val kind: String = "payment",
 )
 
 @Dao

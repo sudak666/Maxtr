@@ -8,7 +8,20 @@ data class DebtEntry(
     val amount: String,
     val balance: Double,
     val date: String,
+    /** [DebtEntryKind]: a payment lowers the balance, interest raises it, an adjustment changes it without money moving. */
+    val kind: String = DebtEntryKind.PAYMENT,
 )
+
+/** Stored as `kind` on the entry; absent (older entries, the PWA) means a payment. */
+object DebtEntryKind {
+    const val PAYMENT = "payment"
+    const val INTEREST = "interest"
+    const val ADJUST = "adjust"
+
+    fun of(value: Any?): String = when (value) { INTEREST -> INTEREST; ADJUST -> ADJUST; else -> PAYMENT }
+}
+
+val DebtEntry.isPayment: Boolean get() = kind == DebtEntryKind.PAYMENT
 
 data class Debt(
     val id: Long,
@@ -55,6 +68,46 @@ fun Debt.nextDueDate(today: java.time.LocalDate = java.time.LocalDate.now()): St
 
 fun Debt.currentBalance(): Double = entries.lastOrNull()?.balance ?: startAmount
 
+/** Each entry with the balance before it (the loan's amount for the first one). */
+private inline fun Debt.forEachChange(action: (DebtEntry, Double) -> Unit) {
+    var prev = startAmount
+    entries.forEach { e -> action(e, e.balance - prev); prev = e.balance }
+}
+
+/** What interest and adjustments added to the loan (negative when a discount took more off). */
+fun Debt.addedTotal(): Double {
+    var sum = 0.0
+    forEachChange { e, change -> if (!e.isPayment) sum += change }
+    return sum
+}
+
+/** Interest charged so far. */
+fun Debt.interestTotal(): Double {
+    var sum = 0.0
+    forEachChange { e, change -> if (e.kind == DebtEntryKind.INTEREST) sum += change }
+    return sum
+}
+
+/** The loan's amount plus everything charged on top: what the progress bar fills towards. */
+fun Debt.totalOwed(): Double = startAmount + addedTotal()
+
+/** Paid (or received) so far: only payments count, not interest or a changed amount. */
+fun Debt.paid(): Double = totalOwed() - currentBalance()
+
+/** Payments only; interest and adjustments are not payments. */
+val Debt.paymentCount: Int get() = entries.count { it.isPayment }
+
+/**
+ * The entry's change to the balance as its amount says it: a payment lowers
+ * it, interest raises it, an adjustment carries its own sign. Null for an
+ * amount that is not a plain number (older free-text entries).
+ */
+fun DebtEntry.signedChange(): Double? = when (kind) {
+    DebtEntryKind.INTEREST -> parsePlainDebtAmount(amount)
+    DebtEntryKind.ADJUST -> parseSignedDebtAmount(amount)
+    else -> parsePlainDebtAmount(amount)?.let { -it }
+}
+
 /** Pay of a typical shift (UAH) and the rates to convert a loan's currency with. */
 @Immutable
 data class ShiftScale(val payUah: Double, val rates: Map<String, Double>)
@@ -75,7 +128,7 @@ val DEBT_COLORS = listOf(0xFF1A8BA4, 0xFF10B981, 0xFF3B82F6, 0xFFF59E0B, 0xFFEC4
 
 /**
  * When every payment's balance was auto-filled from [oldStart] (start minus
- * the running sum of plain amounts), returns the same payments recounted from
+ * the running sum of plain amounts, each by its kind), returns the same payments recounted from
  * [newStart]; otherwise null, so balances the user typed by hand stay. This
  * repairs a loan first saved without its amount, whose balances went below
  * zero, as soon as the amount is entered.
@@ -85,10 +138,10 @@ fun rechainedEntries(entries: List<DebtEntry>, oldStart: Double, newStart: Doubl
     var old = oldStart
     var new = newStart
     return entries.map { e ->
-        val paid = parsePlainDebtAmount(e.amount) ?: return null
-        old -= paid
+        val change = e.signedChange() ?: return null
+        old += change
         if (kotlin.math.abs(old - e.balance) >= 0.005) return null
-        new -= paid
+        new += change
         e.copy(balance = kotlin.math.round(new * 100) / 100)
     }
 }

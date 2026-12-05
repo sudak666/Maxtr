@@ -946,4 +946,22 @@ iPhone: open %2$s and tap Subscribe.</string>
     <plurals name="settings_sub_limits"><item quantity="one">%1$d limit</item><item quantity="other">%1$d limits</item></plurals>
     <plurals name="settings_sub_goals"><item quantity="one">%1$d goal</item><item quantity="other">%1$d goals</item></plurals>
     <plurals name="settings_sub_rules"><item quantity="one">%1$d rule</item><item quantity="other">%1$d rules</item></plurals>
+    <!-- Rytm 3.0 step 6: loan entry kinds -->
+    <string name="debt_kind_payment">Payment</string>
+    <string name="debt_kind_repayment">Repayment</string>
+    <string name="debt_kind_interest">Interest</string>
+    <string name="debt_kind_adjust">New amount</string>
+    <string name="debt_kind_label">Entry type</string>
+    <string name="debt_new_interest">Interest charge</string>
+    <string name="debt_new_adjust">New loan amount</string>
+    <string name="debt_interest_amount">Interest amount</string>
+    <string name="debt_interest_hint">%1$s%% a year on the balance is ≈ %2$s a month. Raises the loan.</string>
+    <string name="debt_interest_hint_plain">Raises the loan.</string>
+    <string name="debt_adjust_hint">The amount changes with no money moving: a discount, an agreement, a fixed mistake.</string>
+    <string name="debt_adjust_change">Change: %1$s</string>
+    <string name="debt_adjust_same">The amount is the same</string>
+    <string name="debt_record">Save</string>
+    <string name="debt_record_sum">Save · %1$s</string>
+    <string name="debt_entry_agreement">agreement</string>
+    <string name="debt_interest_charged">Interest charged: %1$s</string>
 </resources>
