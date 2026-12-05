@@ -252,13 +252,16 @@ fun ProfileOverlay(onOpenSettings: () -> Unit, onMessage: (String) -> Unit) {
                 avatarRequest = avatarRequest,
             )
             Spacer(Modifier.height(RytmSpacing.md))
+            // Each tile says its state, like the Settings rows (A51 check
+            // 2026-12-05: here they only described themselves).
+            val tiles = profileTileStates(uid, session.profileId, isShared = session.ownerUid != null)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
-                ProfileTile(RytmIcons.Groups, stringResource(R.string.profiles_title), stringResource(R.string.settings_profiles_subtitle), Modifier.weight(1f)) { openSheet = SettingsSheet.Profiles }
-                ProfileTile(RytmIcons.Lock, stringResource(R.string.pin_settings_title), stringResource(R.string.settings_pin_subtitle), Modifier.weight(1f)) { openSheet = SettingsSheet.Pin }
+                ProfileTile(RytmIcons.Groups, stringResource(R.string.profiles_title), tiles.profiles, Modifier.weight(1f)) { openSheet = SettingsSheet.Profiles }
+                ProfileTile(RytmIcons.Lock, stringResource(R.string.pin_settings_title), tiles.pin, Modifier.weight(1f)) { openSheet = SettingsSheet.Pin }
             }
             Spacer(Modifier.height(RytmSpacing.md))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
-                ProfileTile(RytmIcons.CloudDone, stringResource(R.string.settings_backups_title), stringResource(R.string.settings_backups_subtitle), Modifier.weight(1f)) {
+                ProfileTile(RytmIcons.CloudDone, stringResource(R.string.settings_backups_title), tiles.backups, Modifier.weight(1f)) {
                     if (session.ownerUid != null) onMessage(backupsUnavailable) else openSheet = SettingsSheet.Backups
                 }
                 ProfileTile(RytmIcons.Star, stringResource(R.string.settings_premium), premiumSubtitle(premiumStatus), Modifier.weight(1f)) { premiumOpen = true }
@@ -309,6 +312,45 @@ fun ProfileOverlay(onOpenSettings: () -> Unit, onMessage: (String) -> Unit) {
             size = PanelAvatarSize,
         )
     }
+}
+
+private data class ProfileTileStates(val profiles: String, val pin: String, val backups: String)
+
+@Composable
+private fun profileTileStates(uid: String, profileId: String, isShared: Boolean): ProfileTileStates {
+    val app = rytmApp()
+    val hasPin by app.pinStore.hasPin(uid).collectAsStateWithLifecycle(initialValue = false)
+    val biometric by app.pinStore.isBiometricEnabled(uid).collectAsStateWithLifecycle(initialValue = false)
+    val profiles by androidx.compose.runtime.produceState<List<ua.rytm.app.data.ProfileMeta>?>(null, uid) {
+        value = runCatching { app.profilesRepository.list(uid) }.getOrNull()
+    }
+    val backups by remember(uid, profileId, isShared) {
+        if (isShared) kotlinx.coroutines.flow.flowOf(null) else app.backupsRepository.observe(uid, profileId)
+    }.collectAsStateWithLifecycle(initialValue = null)
+
+    // The active profile's name only once there is more than one to choose from.
+    val active = profiles?.takeIf { it.size > 1 }?.firstOrNull { it.id == profileId }?.name
+    val profilesText = active?.let { stringResource(R.string.profile_tile_active, ua.rytm.app.ui.localizedDomainText(it)) }
+        ?: stringResource(R.string.settings_profiles_subtitle)
+    val pinText = stringResource(
+        when { hasPin && biometric -> R.string.settings_sub_pin_bio; hasPin -> R.string.settings_sub_pin_on; else -> R.string.settings_sub_pin_off },
+    )
+    val list = backups
+    val backupsText = when {
+        list == null -> stringResource(R.string.settings_backups_subtitle)
+        list.isEmpty() -> stringResource(R.string.profile_tile_backup_none)
+        else -> {
+            val day = java.time.Instant.ofEpochMilli(list.maxOf { it.createdAt }).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            val today = java.time.LocalDate.now()
+            val label = when (day) {
+                today -> stringResource(R.string.action_today).lowercase()
+                today.minusDays(1) -> stringResource(R.string.finance_day_yesterday).lowercase()
+                else -> ua.rytm.app.ui.components.formatDayMonth(day)
+            }
+            stringResource(R.string.profile_tile_backup_last, label)
+        }
+    }
+    return ProfileTileStates(profilesText, pinText, backupsText)
 }
 
 @Composable

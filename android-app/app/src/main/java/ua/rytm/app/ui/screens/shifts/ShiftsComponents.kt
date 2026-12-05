@@ -809,6 +809,7 @@ internal fun CalendarGrid(viewModel: ShiftsViewModel, canEdit: Boolean) {
                         DayCell(
                             date = date,
                             assigned = viewModel.shiftsFor(dateKey),
+                            scheduled = viewModel.scheduledFor(date, java.time.LocalDate.now()),
                             isToday = dateKey == todayKey,
                             isOutsideMonth = !cell.isCurrentMonth,
                             enabled = canEdit,
@@ -839,6 +840,7 @@ internal fun DayCell(
     isToday: Boolean,
     isOutsideMonth: Boolean,
     enabled: Boolean,
+    scheduled: ShiftType? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -862,6 +864,7 @@ internal fun DayCell(
         if (isToday) add(stringResource(R.string.action_today))
         if (isOutsideMonth) add(stringResource(R.string.shifts_other_month_a11y))
         assigned.forEach { add(localizedDomainText(it.name)) }
+        scheduled?.let { add(stringResource(R.string.shifts_scheduled_a11y, localizedDomainText(it.name))) }
     }
     val cellDescription = parts.joinToString(", ")
     val editLabel = stringResource(R.string.shifts_edit_day_a11y)
@@ -949,6 +952,18 @@ internal fun DayCell(
                         .padding(horizontal = RytmSpacing.xs, vertical = 1.dp),
                 ) {
                     Text(ua.rytm.app.ui.localizedShiftCode(type.name, type.displayCode), style = MaterialTheme.typography.labelSmall, color = onColorFor(accent), fontWeight = FontWeight.Black)
+                }
+            }
+            // A day the schedule will fill: the same token, outlined instead of
+            // filled, so «Пульс» and the calendar show the same week.
+            scheduled?.let { type ->
+                val accent = Color(type.colorHex)
+                Box(
+                    Modifier
+                        .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(7.dp))
+                        .padding(horizontal = RytmSpacing.xs, vertical = 1.dp),
+                ) {
+                    Text(ua.rytm.app.ui.localizedShiftCode(type.name, type.displayCode), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
                 }
             }
             // The model allows any number of shifts per day; the cell silently

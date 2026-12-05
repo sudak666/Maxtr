@@ -602,7 +602,11 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
     Column(Modifier.fillMaxWidth().padding(RytmSpacing.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.analytics_six_months), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        val months = vm.sixMonthTotals
+        // «Різниця» of a month before its payday is a plunge, not a trend
+        // (A51 check 2026-12-05: December at −3 191 ₴ dwarfed every finished
+        // month), so that view leaves the running month out and says so.
+        val hideRunning = vm.currentMonthRunning && vm.sixMonthTotals.size > 1 && metric == "balance"
+        val months = if (hideRunning) vm.sixMonthTotals.dropLast(1) else vm.sixMonthTotals
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("balance" to R.string.analytics_difference, "income" to R.string.analytics_income_label, "expense" to R.string.analytics_expense_label).forEach { (key, labelRes) ->
                 ua.rytm.app.ui.components.RytmFilterChip(
@@ -622,7 +626,7 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
         val values = months.map { when (metric) { "income" -> it.income; "expense" -> it.expense; else -> it.income - it.expense } }
         // The month in progress is only a part: its segment is dashed (like the
         // forecast in «Пульс») and it stays out of the average.
-        val running = vm.currentMonthRunning && months.size > 1
+        val running = vm.currentMonthRunning && months.size > 1 && !hideRunning
         val minVal = values.minOrNull() ?: 0.0
         val maxVal = values.maxOrNull() ?: 1.0
         val span = (maxVal - minVal).takeIf { it > 0 } ?: 1.0
@@ -709,14 +713,12 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
             Text(stringResource(R.string.analytics_average_uah, maskedAmount(formatMoney(averaged.average()))), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
             Text(stringResource(R.string.analytics_maximum_uah, maskedAmount(formatMoney(maxVal))), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
-        if (running) {
+        if (running || hideRunning) {
             val locale = LocalConfiguration.current.locales[0]
+            val monthName = vm.sixMonthTotals.last().yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) }
             Text(
-                stringResource(
-                    R.string.analytics_six_months_running,
-                    months.last().yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) },
-                    ua.rytm.app.ui.components.formatDayMonth(java.time.LocalDate.now()),
-                ),
+                if (hideRunning) stringResource(R.string.analytics_six_months_running_hidden, monthName)
+                else stringResource(R.string.analytics_six_months_running, monthName, ua.rytm.app.ui.components.formatDayMonth(java.time.LocalDate.now())),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

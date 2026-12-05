@@ -133,6 +133,18 @@ class ShiftsViewModel(
     fun shiftsFor(dateKey: String): List<ShiftType> =
         shiftsByDate[dateKey].orEmpty().mapNotNull { id -> shiftTypes.firstOrNull { it.id == id } }
 
+    /**
+     * The shift the autofill schedule will put on an empty day from today on —
+     * the same reading as «Пульс» and the earnings forecast, which already
+     * counted these days while the calendar showed them blank.
+     */
+    fun scheduledFor(date: LocalDate, today: LocalDate): ShiftType? {
+        val schedule = autoFillSchedule
+        if (!schedule.enabled || date.isBefore(today) || shiftsByDate[date.toString()].orEmpty().isNotEmpty()) return null
+        if (!schedule.coversDay(date)) return null
+        return shiftTypes.firstOrNull { it.id == schedule.typeId }?.takeIf { !it.isOff }
+    }
+
     // Paint mode: with a shift type picked as the "brush", tapping a day
     // toggles that type on it directly — no sheet per day. Filling a month by
     // hand used to cost two taps + a sheet per day.
