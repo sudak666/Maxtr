@@ -197,18 +197,6 @@ internal fun csvImportErrorText(error: CsvImportError): String {
     return stringResource(R.string.settings_csv_error_row, error.row, reason)
 }
 
-/**
- * Lowercased search keywords for one settings section, resolved once per
- * locale. Keyed on the resolved strings themselves, so a locale change (which
- * re-runs stringResource) produces a new list and a config change is handled
- * without an explicit configuration key.
- */
-@Composable
-internal fun rememberSettingsKeywords(vararg @StringRes ids: Int): List<String> {
-    val resolved = ids.map { stringResource(it) }
-    return remember(resolved) { resolved.map { it.lowercase() } }
-}
-
 @Composable
 internal fun SettingsSectionLabel(text: String, color: androidx.compose.ui.graphics.Color = ua.rytm.app.ui.theme.RytmSemantic.link) {
     Text(

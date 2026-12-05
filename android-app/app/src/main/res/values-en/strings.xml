@@ -295,8 +295,6 @@
     <string name="profile_members_load_failed">Could not load members</string>
     <string name="profile_role_change_failed">Could not change the role</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_clear_search">Clear search</string>
-    <string name="settings_group_all">All</string>
     <string name="settings_account">Account</string>
     <string name="settings_finance">Finance</string>
     <string name="settings_security">Security</string>
@@ -347,8 +345,6 @@
     <string name="settings_csv_export_subtitle">Save all transactions to a CSV file</string>
     <string name="settings_csv_import">Import transactions</string>
     <string name="settings_csv_import_subtitle">From a file: a bank statement (CSV or Excel), a PUMB PDF, or a saved CSV</string>
-    <string name="settings_search_empty">Nothing found</string>
-    <string name="settings_search_empty_body">Try another search query</string>
     <string name="settings_push_enabled">Push notifications enabled</string>
     <string name="settings_push_disabled">Push notifications disabled</string>
     <string name="settings_push_change_failed">Could not change notification settings</string>
@@ -471,7 +467,6 @@
     <string name="backups_rate_limited">Wait a moment before the next backup</string>
     <string name="backups_shared_unavailable">Backups of a shared profile are made by its owner</string>
     <string name="finance_search_prefix">Search</string>
-    <string name="settings_search_what_wallets">wallets</string><string name="settings_search_what_categories">categories</string><string name="settings_search_what_notifications">notifications</string><string name="settings_search_what_pin">PIN</string><string name="settings_search_what_theme">theme</string>
     <string name="finance_day_yesterday">Yesterday</string>
     <string name="shifts_brush_hint">Pick a type, then tap days in the calendar</string>
     <string name="shifts_brush_active_hint">Brush mode: tapping a day adds or removes this shift. Tap the type again to exit</string>
@@ -926,4 +921,27 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="home_plan_more">%1$d more — all budgets</string>
     <string name="home_plan_empty">Set a limit on a category to see here how much is left to spend.</string>
     <string name="date_other">Other date</string>
+    <string name="settings_group_ledger">Tracking</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_group_banks_files">Banks and files</string>
+    <string name="settings_group_data">Data</string>
+    <string name="settings_group_other">Other</string>
+    <string name="settings_more">More</string>
+    <string name="settings_more_subtitle">Banks, files, backups, Premium</string>
+    <string name="settings_look_title">Appearance and language</string>
+    <string name="settings_look_subtitle">%1$s theme · %2$s</string>
+    <string name="settings_sub_recurring">%1$d · next on %2$s</string>
+    <string name="settings_sub_recurring_paused">All paused</string>
+    <string name="settings_sub_rates_nbu">NBU</string>
+    <string name="settings_sub_rates_privat">PrivatBank</string>
+    <string name="settings_sub_rates_updated">%1$s · updated %2$s</string>
+    <string name="settings_sub_pin_on">On</string>
+    <string name="settings_sub_pin_bio">On, with biometrics</string>
+    <string name="settings_sub_pin_off">Off</string>
+    <plurals name="settings_sub_expense_categories"><item quantity="one">%1$d expense</item><item quantity="other">%1$d expense</item></plurals>
+    <plurals name="settings_sub_income_categories"><item quantity="one">%1$d income</item><item quantity="other">%1$d income</item></plurals>
+    <plurals name="settings_sub_tags"><item quantity="one">%1$d tag</item><item quantity="other">%1$d tags</item></plurals>
+    <plurals name="settings_sub_limits"><item quantity="one">%1$d limit</item><item quantity="other">%1$d limits</item></plurals>
+    <plurals name="settings_sub_goals"><item quantity="one">%1$d goal</item><item quantity="other">%1$d goals</item></plurals>
+    <plurals name="settings_sub_rules"><item quantity="one">%1$d rule</item><item quantity="other">%1$d rules</item></plurals>
 </resources>
