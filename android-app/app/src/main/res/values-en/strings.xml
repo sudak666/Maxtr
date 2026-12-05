@@ -969,4 +969,5 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="settings_shifts_tab">Shifts tab</string>
     <string name="settings_shifts_tab_on">Shown in the bottom bar</string>
     <string name="settings_shifts_tab_off">Hidden: turn it on if you work shifts</string>
+    <string name="forecast_goal_reached_overtime">Goal of %1$s ₴ only with overtime (+%2$s h)</string>
 </resources>
