@@ -167,8 +167,6 @@
     <string name="onboarding_page_status">Page %1$d of %2$d</string>
     <string name="onboarding_finance_title">Your money, and whether it lasts</string>
     <string name="onboarding_finance_body">All wallets in one balance, and a forecast of whether the money lasts to the end of the month.</string>
-    <string name="onboarding_shifts_title">Your work rhythm</string>
-    <string name="onboarding_shifts_body">Mark shifts in the calendar and Rytm works out what you will earn this month.</string>
     <string name="onboarding_security_title">Privacy and synchronization</string>
     <string name="onboarding_security_body">Data syncs across your devices through your account. A PIN and fingerprint can be turned on in Settings.</string>
     <string name="action_cancel">Cancel</string>
@@ -702,7 +700,6 @@
     <string name="analytics_six_months_running">%1$s so far, to %2$s; not in the average</string>
     <string name="category_stats_by_sub">By subcategory</string>
     <string name="category_stats_show_tx">Show transactions</string>
-    <string name="onboarding_start">Get started</string>
     <string name="onboarding_demo_forecast">Lasts to the end of the month</string>
     <string name="onboarding_demo_day">D</string>
     <string name="onboarding_demo_night">N</string>
@@ -964,4 +961,12 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="debt_record_sum">Save · %1$s</string>
     <string name="debt_entry_agreement">agreement</string>
     <string name="debt_interest_charged">Interest charged: %1$s</string>
+    <!-- Rytm 3.0 step 7: onboarding asks about shifts -->
+    <string name="onboarding_shifts_question">Do you work shifts?</string>
+    <string name="onboarding_shifts_question_body">Then Rytm shows your shifts next to your money: what the month will earn and when pay comes. With no shifts, the Shifts tab is hidden — Settings brings it back.</string>
+    <string name="onboarding_shifts_yes">Yes, shifts</string>
+    <string name="onboarding_shifts_no">No</string>
+    <string name="settings_shifts_tab">Shifts tab</string>
+    <string name="settings_shifts_tab_on">Shown in the bottom bar</string>
+    <string name="settings_shifts_tab_off">Hidden: turn it on if you work shifts</string>
 </resources>

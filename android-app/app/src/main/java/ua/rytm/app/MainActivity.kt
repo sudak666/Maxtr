@@ -194,9 +194,14 @@ class MainActivity : FragmentActivity() {
                         when {
                             onboardingComplete == null -> {}
                             onboardingComplete == false -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                                OnboardingScreen(onAddFirstExpense = {
-                                    app.pendingLaunchAction.value = ACTION_NEW_EXPENSE
-                                    lifecycleScope.launch { app.settingsStore.setOnboardingComplete(true) }
+                                OnboardingScreen(onAnswerShifts = { worksShifts ->
+                                    // Yes: straight to the shift type and schedule. No: the tab
+                                    // goes away (Settings brings it back) and the first expense opens.
+                                    app.pendingLaunchAction.value = if (worksShifts) ACTION_SHIFTS_SETUP else ACTION_NEW_EXPENSE
+                                    lifecycleScope.launch {
+                                        app.settingsStore.setShiftsTabVisible(worksShifts)
+                                        app.settingsStore.setOnboardingComplete(true)
+                                    }
                                 }, onComplete = {
                                     lifecycleScope.launch { app.settingsStore.setOnboardingComplete(true) }
                                 })
@@ -230,6 +235,8 @@ class MainActivity : FragmentActivity() {
         const val ACTION_NEW_INCOME = "new_income"
         const val ACTION_QUICK_ENTRY = "quick_entry"
         const val ACTION_MONTH_SUMMARY = "month_summary"
+        /** Shifts tab with «Швидке заповнення» open: the onboarding's «Так, змінами». */
+        const val ACTION_SHIFTS_SETUP = "shifts_setup"
         /** Actions FinanceScreen consumes (the nav host switches to Finance first). */
         val FINANCE_ACTIONS = setOf(ACTION_NEW_TRANSACTION, ACTION_NEW_EXPENSE, ACTION_NEW_INCOME, ACTION_QUICK_ENTRY, ACTION_MONTH_SUMMARY)
     }

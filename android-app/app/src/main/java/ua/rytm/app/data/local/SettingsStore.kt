@@ -42,6 +42,7 @@ class SettingsStore(private val context: Context) {
     // "uid|validUntilMillis": the old bare boolean had no owner and no end.
     private val premiumCacheKey = stringPreferencesKey("premium_cache")
     private val onboardingCompleteKey = booleanPreferencesKey("onboarding_complete")
+    private val shiftsTabVisibleKey = booleanPreferencesKey("shifts_tab_visible")
     private val languageKey = stringPreferencesKey("language")
 
     val isDarkTheme: Flow<Boolean> = context.settingsDataStore.data.map { it[darkThemeKey] ?: true }
@@ -102,6 +103,14 @@ class SettingsStore(private val context: Context) {
 
     val onboardingComplete: Flow<Boolean> = context.settingsDataStore.data.map { it[onboardingCompleteKey] ?: false }
     suspend fun setOnboardingComplete(complete: Boolean) { context.settingsDataStore.edit { it[onboardingCompleteKey] = complete } }
+
+    /**
+     * The «Зміни» tab in the bottom bar (Rytm 3.0 step 7). On by default; the
+     * onboarding's «Ти працюєш змінами? — Ні» hides it, Settings brings it back.
+     * Per device, like the onboarding itself.
+     */
+    val shiftsTabVisible: Flow<Boolean> = context.settingsDataStore.data.map { it[shiftsTabVisibleKey] ?: true }
+    suspend fun setShiftsTabVisible(visible: Boolean) { context.settingsDataStore.edit { it[shiftsTabVisibleKey] = visible } }
     val language: Flow<String> = context.settingsDataStore.data.map { if (it[languageKey] == "en") "en" else "uk" }
     suspend fun setLanguage(language: String) { context.settingsDataStore.edit { it[languageKey] = if (language == "en") "en" else "uk" } }
 

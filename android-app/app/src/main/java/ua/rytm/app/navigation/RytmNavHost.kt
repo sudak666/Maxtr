@@ -129,8 +129,20 @@ fun RytmNavHost() {
     // Widget "+" → make sure the Finance tab is showing; FinanceScreen then
     // opens the new-transaction sheet and consumes the action.
     val launchAction by app.pendingLaunchAction.collectAsStateWithLifecycle()
+    // Rytm 3.0 step 7: «Зміни» is a tab only for someone who works shifts.
+    val showShiftsTab by app.settingsStore.shiftsTabVisible.collectAsStateWithLifecycle(initialValue = true)
+    val barTabs = remember(showShiftsTab) { RytmDestination.bar(showShiftsTab) }
     LaunchedEffect(launchAction) {
         val route = navController.currentDestination?.route
+        // The onboarding's «Так, змінами»: ShiftsScreen opens quick fill and consumes the action.
+        if (launchAction == ua.rytm.app.MainActivity.ACTION_SHIFTS_SETUP && route != RytmDestination.Shifts.route) {
+            navController.navigate(RytmDestination.Shifts.route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+            return@LaunchedEffect
+        }
         if (launchAction in ua.rytm.app.MainActivity.FINANCE_ACTIONS && route != RytmDestination.Finance.route) {
             // From Capital or the forecast just step back: navigating to the
             // tab would restore its saved stack, detail screen included.
@@ -159,6 +171,16 @@ fun RytmNavHost() {
     // Capital and the forecast are full screens with their own «Назад»: the
     // tab capsule and its "+" step aside there, as in banking apps.
     val onDetail = hidesTabBar(currentEntry?.destination?.route)
+    // The tab switched off in Settings while it was open (it sits under
+    // Settings in the stack): back on Finance, not on a tab the bar no longer has.
+    LaunchedEffect(showShiftsTab, currentEntry?.destination?.route) {
+        if (!showShiftsTab && currentEntry?.destination?.route == RytmDestination.Shifts.route) {
+            navController.navigate(RytmDestination.Finance.route) {
+                popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
     val contentOffsetPx = with(LocalDensity.current) { 4.dp.roundToPx() }
     val detailDriftPx = with(LocalDensity.current) { 30.dp.roundToPx() }
     var refreshing by remember { mutableStateOf(false) }
@@ -218,7 +240,7 @@ fun RytmNavHost() {
     val hiddenUnderOverlay = if (profileOverlay.visible) Modifier.clearAndSetSemantics { } else Modifier
     Row(Modifier.fillMaxSize()) {
     if (mediumWidth) {
-        RytmNavigationRail(navController, hiddenUnderOverlay)
+        RytmNavigationRail(navController, barTabs, hiddenUnderOverlay)
     }
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
@@ -346,6 +368,7 @@ fun RytmNavHost() {
         )
         RytmBottomBar(
             navController = navController,
+            tabs = barTabs,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
@@ -365,7 +388,7 @@ fun RytmNavHost() {
  * landscape phones over 600dp). Same accent-glyph selection as the floating capsule.
  */
 @Composable
-private fun RytmNavigationRail(navController: androidx.navigation.NavHostController, modifier: Modifier = Modifier) {
+private fun RytmNavigationRail(navController: androidx.navigation.NavHostController, tabs: List<RytmDestination>, modifier: Modifier = Modifier) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val plus = ua.rytm.app.ui.components.LocalPrimaryAction.current?.action
@@ -378,7 +401,7 @@ private fun RytmNavigationRail(navController: androidx.navigation.NavHostControl
         modifier = modifier.safeDrawingPadding(),
         header = { plus?.let { PrimaryPlusButton(it, size = if (compactHeight) 48.dp else 56.dp) } },
     ) {
-        RytmDestination.bar.forEach { destination ->
+        tabs.forEach { destination ->
             val selected = destination.owns(currentDestination?.route)
             NavigationRailItem(
                 selected = selected,
@@ -429,7 +452,7 @@ private fun RytmNavigationRail(navController: androidx.navigation.NavHostControl
 // part-animation (AnimatedTabIcons.kt), monobank-style, with no pill. Every tab has a "+", so the
 // capsule keeps one width and nothing ever shifts.
 @Composable
-private fun RytmBottomBar(navController: androidx.navigation.NavHostController, modifier: Modifier = Modifier) {
+private fun RytmBottomBar(navController: androidx.navigation.NavHostController, tabs: List<RytmDestination>, modifier: Modifier = Modifier) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     // Full pill (owner, 2026-11-18: "як у моно, більше схоже на кружечок"):
@@ -459,7 +482,7 @@ private fun RytmBottomBar(navController: androidx.navigation.NavHostController, 
         // on a near-black page); light theme keeps a white capsule + shadow.
         val barColor = if (RytmSemantic.isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface
         val plus = ua.rytm.app.ui.components.LocalPrimaryAction.current?.action
-        val selectedIndex = RytmDestination.bar.indexOfFirst { d -> d.owns(currentDestination?.route) }
+        val selectedIndex = tabs.indexOfFirst { d -> d.owns(currentDestination?.route) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             // Capsule and "+" share one height, so their tops and bottoms line up.
             val barHeight = if (compactHeight) 52.dp else 64.dp
@@ -484,7 +507,7 @@ private fun RytmBottomBar(navController: androidx.navigation.NavHostController, 
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val measurer = rememberTextMeasurer()
                     val density = LocalDensity.current
-                    val labels = RytmDestination.bar.map { stringResource(it.labelRes) }
+                    val labels = tabs.map { stringResource(it.labelRes) }
                     val labelStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold)
                     val contentWidths = remember(labels, labelStyle, density, showLabels) {
                         labels.map { label ->
@@ -499,7 +522,7 @@ private fun RytmBottomBar(navController: androidx.navigation.NavHostController, 
                         // Each slot is its content plus one gap (half on each side),
                         // so a half-gap at both ends completes the even rhythm.
                         Spacer(Modifier.width(gap / 2))
-                        RytmDestination.bar.forEachIndexed { index, destination ->
+                        tabs.forEachIndexed { index, destination ->
                             RytmTabSlot(
                                 destination = destination,
                                 selected = index == selectedIndex,
