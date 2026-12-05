@@ -45,6 +45,9 @@ object FinanceRoutes {
 /** True for a route below a tab, e.g. "finance/capital". */
 fun isDetailRoute(route: String?): Boolean = route != null && '/' in route
 
+/** Routes with their own «Назад», where the tab capsule and its "+" step aside. */
+fun hidesTabBar(route: String?): Boolean = isDetailRoute(route) || route == RytmDestination.Settings.route
+
 /** True when [route] is [destination] itself or a screen below it. */
 fun RytmDestination.owns(route: String?): Boolean =
     route == this.route || route?.startsWith(this.route + "/") == true

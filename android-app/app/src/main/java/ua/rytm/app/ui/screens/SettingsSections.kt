@@ -103,9 +103,6 @@ internal fun SettingsRowScope.FinancialMonthRow(startDay: Int, onPick: (Int) -> 
     }
 }
 
-/** One tappable Settings row described as data (the Finance group is a list of these). */
-class SettingsLink(val icon: ImageVector, @StringRes val title: Int, @StringRes val subtitle: Int, val onClick: () -> Unit)
-
 /** Bank-push suggestions row: opens the system notification-access switch after a disclosure. */
 @Composable
 internal fun SettingsRowScope.BankSuggestionsRow() {

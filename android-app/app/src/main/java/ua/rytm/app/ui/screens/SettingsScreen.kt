@@ -136,6 +136,29 @@ import ua.rytm.app.ui.icons.Style
 import ua.rytm.app.ui.icons.Tune
 import ua.rytm.app.ui.icons.Upload
 import ua.rytm.app.ui.icons.VisibilityOff
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import ua.rytm.app.ui.icons.ArrowBack
+import ua.rytm.app.ui.icons.Language
+import ua.rytm.app.ui.icons.MoreVert
 
 // "Гаманці"/"Категорії"/"Типи змін"/"Бюджети"/"Теги"/"Регулярні платежі"/
 // "Push-сповіщення" (+ granular "Типи сповіщень")/"Профілі" (own+shared,
@@ -151,7 +174,7 @@ import ua.rytm.app.ui.icons.VisibilityOff
 // "Chesno not done" convention for what's still genuinely unbuilt here.
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(authViewModel: AuthViewModel = viewModel()) {
+fun SettingsScreen(onBack: () -> Unit, authViewModel: AuthViewModel = viewModel()) {
     val canEdit = LocalCanEditProfile.current
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -162,13 +185,6 @@ fun SettingsScreen(authViewModel: AuthViewModel = viewModel()) {
     var pendingDeleteAccount by rememberSaveable { mutableStateOf(false) }
     var deletePasswordOpen by rememberSaveable { mutableStateOf(false) }
     var pendingResetProfile by rememberSaveable { mutableStateOf(false) }
-    var settingsSearch by rememberSaveable { mutableStateOf("") }
-    var settingsGroup by remember { mutableStateOf("all") }
-    // The bar's "+" stays on every tab (fixed-width capsule, 2026-11-18);
-    // here it is the app's most common action: a new operation in Finance.
-    ua.rytm.app.ui.components.ProvidePrimaryAction(stringResource(R.string.transaction_new_title), enabled = canEdit) {
-        app.pendingLaunchAction.value = ua.rytm.app.MainActivity.ACTION_NEW_TRANSACTION
-    }
     val settingsViewModel: SettingsViewModel = viewModel()
     val csvImportPreview = settingsViewModel.csvImportPreview
     val csvBusy = settingsViewModel.csvBusy
@@ -229,13 +245,6 @@ fun SettingsScreen(authViewModel: AuthViewModel = viewModel()) {
         if (needsRuntimePermission) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) else applyPushEnabled(target)
     }
 
-    /** [keywords] are already lowercased — see rememberSettingsKeywords. */
-    fun sectionVisible(group: String, keywords: List<String>): Boolean {
-        if (settingsGroup != "all" && settingsGroup != group) return false
-        val query = settingsSearch.trim().lowercase()
-        return query.isEmpty() || keywords.any { it.contains(query) }
-    }
-
     fun openExternalUrl(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
             .onFailure { pendingMessage = linkOpenFailedMessage }
@@ -251,140 +260,81 @@ fun SettingsScreen(authViewModel: AuthViewModel = viewModel()) {
     val csvImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) settingsViewModel.readImport(uri)
     }
+    val summaries = rememberSettingsSummaries()
+    val hasPin by (if (uid != null) app.pinStore.hasPin(uid) else flowOf(false)).collectAsStateWithLifecycle(initialValue = false)
+    val biometric by (if (uid != null) app.pinStore.isBiometricEnabled(uid) else flowOf(false)).collectAsStateWithLifecycle(initialValue = false)
+
+    // Rytm 3.0 step 4: two levels. The first one holds what a newcomer
+    // needs day to day; banks, files, backups, widgets, Premium and the
+    // danger zone sit behind «Більше». Theme, language and the month start
+    // get their own page instead of a sheet, so the month-start sheet never
+    // opens over another sheet.
+    var page by rememberSaveable { mutableStateOf(SettingsPage.Main) }
+    BackHandler(enabled = page != SettingsPage.Main) { page = SettingsPage.Main }
+    val mainListState = rememberLazyListState()
+    val moreListState = rememberLazyListState()
+    val lookListState = rememberLazyListState()
+    val reducedMotion = ua.rytm.app.ui.LocalReducedMotion.current
+
+    val neutral = SettingsGroupColors.Neutral
+    fun link(key: String, icon: ImageVector, @StringRes title: Int, subtitle: String?, @StringRes fallback: Int, onClick: () -> Unit) =
+        SettingsItem(key) { SettingsRow(icon, neutral, stringResource(title), subtitle ?: stringResource(fallback), onClick) }
 
     Scaffold(
         containerColor = Color.Transparent, // background comes from MainActivity's Surface (overdraw)
-        snackbarHost = { if (LocalSnackbarHost.current == null) SnackbarHost(ownHost, Modifier.padding(bottom = RytmDimens.BottomContentClearance)) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        stringResource(when (page) { SettingsPage.Main -> R.string.settings_title; SettingsPage.More -> R.string.settings_more; SettingsPage.Look -> R.string.settings_look_title }),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = { if (page != SettingsPage.Main) page = SettingsPage.Main else onBack() }) {
+                        Icon(RytmIcons.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                    }
+                },
+                // The status bar inset is already applied above the nav graph.
+                windowInsets = WindowInsets(0),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+        snackbarHost = { if (LocalSnackbarHost.current == null) SnackbarHost(ownHost, Modifier.navigationBarsPadding()) },
     ) { innerPadding ->
-        // Real bug found during step 39's visual-parity pass: this Column had
-        // no scroll modifier at all, so on a real device everything past
-        // "Категорії" (Бюджети/Теги/Регулярні платежі/Типи змін) was
-        // permanently unreachable — not a styling gap, a genuine dead end.
-        //
-        // LazyColumn since the design-audit stage-4 follow-up: this screen
-        // is ~40 rows across 6 groups, previously all composed eagerly via
-        // Column+verticalScroll regardless of scroll position or the
-        // search/group filter above. Wrapping each section in its own
-        // item{} lets Compose skip composing/measuring whatever's off-screen
-        // or filtered out, instead of paying for the whole screen on every
-        // recomposition (see CategoryColor.kt's stage-4 fix for the same
-        // class of problem on the Finance list). Purely mechanical — same
-        // content, same order, same conditionals, just wrapped.
-        // Search index, built once per locale instead of on every keystroke.
-        //
-        // This used to re-run six localizedSettingsStrings() calls on every
-        // recomposition — ~80 stringResource lookups — and then lowercase
-        // all of them again inside sectionVisible(), i.e. every single
-        // character typed into the search box paid for the whole set. The
-        // strings only change when the locale does. Hoisted above the
-        // LazyColumn (rather than left inline, as when this was a plain
-        // Column) because LazyListScope's item{}-building lambda isn't
-        // itself a @Composable context — only the bodies of item{} blocks
-        // are, so remember()/derivedStateOf()/stringResource() calls that
-        // sit directly between item{} calls don't compile.
-        val accountKeywords = rememberSettingsKeywords(
-            R.string.settings_account, R.string.settings_sign_out, R.string.settings_sign_out_subtitle,
-            R.string.profiles_title, R.string.settings_profiles_subtitle, R.string.settings_premium,
-            R.string.settings_backups_title, R.string.settings_backups_subtitle,
-            R.string.settings_free_plan, R.string.settings_reset_profile, R.string.settings_reset_profile_subtitle,
-            R.string.settings_delete_account, R.string.settings_delete_account_subtitle,
-        )
-        val securityKeywords = rememberSettingsKeywords(R.string.settings_security, R.string.pin_settings_title, R.string.settings_pin_subtitle)
-        val notificationsKeywords = rememberSettingsKeywords(R.string.settings_notifications, R.string.settings_push, R.string.settings_push_subtitle, R.string.settings_notification_types, R.string.settings_notification_types_subtitle)
-        val appearanceKeywords = rememberSettingsKeywords(R.string.settings_appearance, R.string.settings_language, R.string.settings_language_uk, R.string.settings_language_en, R.string.settings_theme, R.string.settings_theme_light, R.string.settings_theme_dark, R.string.settings_theme_system)
-        val aboutKeywords = rememberSettingsKeywords(R.string.settings_about, R.string.settings_web, R.string.settings_web_subtitle, R.string.settings_terms_row, R.string.settings_terms_subtitle, R.string.settings_privacy_row, R.string.settings_privacy_subtitle, R.string.settings_about_summary)
-        val financeKeywords = rememberSettingsKeywords(
-            R.string.settings_finance, R.string.wallets_title, R.string.settings_wallets_subtitle,
-            R.string.rates_title,
-            R.string.settings_rates_subtitle, R.string.categories_title, R.string.settings_categories_subtitle,
-            R.string.budgets_title, R.string.settings_budgets_subtitle, R.string.tags_title,
-            R.string.settings_tags_subtitle, R.string.goals_title, R.string.settings_goals_subtitle,
-            R.string.widgets_title, R.string.settings_widgets_subtitle, R.string.recurring_title,
-            R.string.settings_recurring_subtitle, R.string.shift_types_title, R.string.settings_shift_types_subtitle,
-        )
-        val accountEmail = authViewModel.currentUser?.email.orEmpty().lowercase()
-
-        // derivedStateOf: only re-evaluates when the query or the group
-        // actually changes, not on every unrelated recomposition of this
-        // screen (of which there are many — 14+ sheet-open flags live here).
-        val accountVisible by remember(accountKeywords, accountEmail) {
-            derivedStateOf { sectionVisible("account", accountKeywords + accountEmail) }
-        }
-        val securityVisible by remember(securityKeywords) { derivedStateOf { sectionVisible("security", securityKeywords) } }
-        val notificationsVisible by remember(notificationsKeywords) { derivedStateOf { sectionVisible("security", notificationsKeywords) } }
-        val appearanceVisible by remember(appearanceKeywords) { derivedStateOf { sectionVisible("app", appearanceKeywords) } }
-        val aboutVisible by remember(aboutKeywords) { derivedStateOf { sectionVisible("app", aboutKeywords) } }
-        val financeVisible by remember(financeKeywords) { derivedStateOf { sectionVisible("finance", financeKeywords) } }
-
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                if (reducedMotion) EnterTransition.None togetherWith ExitTransition.None
+                else {
+                    // Deeper pages come in from the right, «Назад» goes the other way.
+                    val forward = targetState != SettingsPage.Main
+                    (fadeIn(tween(220, delayMillis = 60)) + slideInHorizontally(tween(220)) { w -> if (forward) w / 10 else -w / 10 }) togetherWith
+                        (fadeOut(tween(120)) + slideOutHorizontally(tween(180)) { w -> if (forward) -w / 10 else w / 10 })
+                }
+            },
+            label = "settings-page",
+        ) { shown ->
         LazyColumn(
-            // Was Modifier.padding(bottom = BottomContentClearance) — that
-            // shrinks the LazyColumn's own box/clip bounds by 112dp instead
-            // of reserving scrollable space past the last item the way
-            // FinanceScreen's contentPadding does. The visible effect:
-            // Settings' list content sat snug against its own (smaller)
-            // box edge rather than genuinely scrolling clear of the floating
-            // nav bar, reading as "attached to" rather than "floating over"
-            // content — reported live, the one screen that didn't feel like
-            // the others. Top clearance stays a plain Modifier padding
-            // (nothing overlays the top edge the way the nav bar overlays
-            // the bottom, so there's no equivalent need to keep that area
-            // in the scrollable/clip region).
+            state = when (shown) { SettingsPage.Main -> mainListState; SettingsPage.More -> moreListState; SettingsPage.Look -> lookListState },
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding()),
+            // No floating tab bar here (hidden on Settings): only the system bar to clear.
             contentPadding = PaddingValues(
                 start = RytmDimens.ContentHorizontal,
                 end = RytmDimens.ContentHorizontal,
-                bottom = innerPadding.calculateBottomPadding() + RytmDimens.BottomContentClearance,
+                bottom = innerPadding.calculateBottomPadding() + RytmSpacing.xl,
             ),
             verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs),
         ) {
-            item(key = "settings-title") {
-                Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = RytmSpacing.lg, bottom = RytmSpacing.sm))
-            }
-
-            item(key = "settings-search") {
-            ua.rytm.app.ui.components.RytmSearchField(
-                value = settingsSearch,
-                onValueChange = { settingsSearch = it },
-                prefix = stringResource(R.string.finance_search_prefix),
-                hints = listOf(
-                    stringResource(R.string.settings_search_what_wallets),
-                    stringResource(R.string.settings_search_what_categories),
-                    stringResource(R.string.settings_search_what_notifications),
-                    stringResource(R.string.settings_search_what_pin),
-                    stringResource(R.string.settings_search_what_theme),
-                ),
-                clearDescription = stringResource(R.string.settings_clear_search),
-            )
-            }
-            item(key = "settings-group-filter") {
-            // One scrollable row like Finance's filters: a FlowRow left «Вигляд» alone on a second line.
-            val groups = listOf(
-                    "all" to stringResource(R.string.settings_group_all),
-                    "account" to stringResource(R.string.settings_account),
-                    "finance" to stringResource(R.string.settings_finance),
-                    "security" to stringResource(R.string.settings_security),
-                    "app" to stringResource(R.string.settings_appearance),
-            )
-            val fadeState = androidx.compose.foundation.lazy.rememberLazyListState()
-            androidx.compose.foundation.lazy.LazyRow(
-                state = fadeState,
-                modifier = Modifier.fillMaxWidth().padding(vertical = RytmSpacing.sm).fadingEdges(fadeState),
-                horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
-            ) {
-                items(groups) { (key, label) ->
-                    ua.rytm.app.ui.components.RytmFilterChip(
-                        selected = settingsGroup == key,
-                        onClick = { settingsGroup = key },
-                        label = { Text(label) },
-                    )
-                }
-            }
-            }
-
-            if (accountVisible) { item(key = "settings-account") {
-                if (uid != null) {
+            when (shown) {
+            SettingsPage.Main -> {
+                if (uid != null) item(key = "settings-profile") {
                     ProfileAppearanceCard(
                         uid = uid,
                         dataOwnerUid = activeProfileOwnerUid ?: uid,
@@ -394,235 +344,171 @@ fun SettingsScreen(authViewModel: AuthViewModel = viewModel()) {
                         onMessage = { pendingMessage = it },
                     )
                 }
-                SettingsSectionLabel(stringResource(R.string.settings_account))
-                SettingsGroupCard {
-                    // Same sheets as the profile panel behind the avatar: a new user
-                    // looks for them here (first-run audit 2026-11-07).
+                // A read-only (viewer) profile has nothing to manage here.
+                if (canEdit) {
+                    settingsGroup("ledger", R.string.settings_group_ledger, listOf(
+                        link("wallets", RytmIcons.AccountBalanceWallet, R.string.wallets_title, summaries.wallets, R.string.settings_wallets_subtitle) { openSheet = SettingsSheet.Wallets },
+                        link("categories", RytmIcons.Category, R.string.categories_title, summaries.categories, R.string.settings_categories_subtitle) { openSheet = SettingsSheet.Categories },
+                        link("tags", RytmIcons.Sell, R.string.tags_title, summaries.tags, R.string.settings_tags_subtitle) { openSheet = SettingsSheet.Tags },
+                        link("budgets", RytmIcons.PieChart, R.string.budgets_title, summaries.budgets, R.string.settings_budgets_subtitle) { openSheet = SettingsSheet.Budgets },
+                        link("goals", RytmIcons.Flag, R.string.goals_title, summaries.goals, R.string.settings_goals_subtitle) { openSheet = SettingsSheet.Goals },
+                        link("recurring", RytmIcons.Repeat, R.string.recurring_title, summaries.recurring, R.string.settings_recurring_subtitle) { openSheet = SettingsSheet.Recurring },
+                        link("auto-rules", RytmIcons.Tune, R.string.auto_rules_title, summaries.autoRules, R.string.settings_auto_rules_subtitle) { openSheet = SettingsSheet.AutoRules },
+                        link("rates", RytmIcons.CurrencyExchange, R.string.rates_title, summaries.rates, R.string.settings_rates_subtitle) { openSheet = SettingsSheet.Rates },
+                    ))
+                    settingsGroup("shifts", R.string.nav_shifts, listOf(
+                        link("shift-types", RytmIcons.Style, R.string.shift_types_title, summaries.shiftTypes, R.string.settings_shift_types_subtitle) { openSheet = SettingsSheet.ShiftTypes },
+                    ))
+                }
+                settingsGroup("app", R.string.settings_group_app, buildList {
                     if (uid != null) {
-                        SettingsRow(
-                            icon = RytmIcons.Groups,
-                            badgeColor = SettingsGroupColors.Account,
-                            title = stringResource(R.string.profiles_title),
-                            subtitle = stringResource(R.string.settings_profiles_subtitle),
-                            onClick = { openSheet = SettingsSheet.Profiles },
-                        )
-                        SettingsRow(
+                        add(SettingsItem("push") {
+                            SettingsToggleRow(
+                                icon = RytmIcons.Notifications,
+                                badgeColor = neutral,
+                                title = stringResource(R.string.settings_push),
+                                subtitle = stringResource(R.string.settings_push_subtitle),
+                                checked = displayedPushEnabled,
+                                enabled = true,
+                                onCheckedChange = ::onTogglePush,
+                            )
+                        })
+                        // Which alerts to send only means something once the device receives any.
+                        if (displayedPushEnabled) add(link("notification-types", RytmIcons.NotificationsActive, R.string.settings_notification_types, null, R.string.settings_notification_types_subtitle) { openSheet = SettingsSheet.NotificationTypes })
+                    }
+                    add(SettingsItem("look") {
+                        val theme = stringResource(when (themePreference) { ThemePreference.LIGHT -> R.string.settings_theme_light; ThemePreference.DARK -> R.string.settings_theme_dark; ThemePreference.SYSTEM -> R.string.settings_theme_system })
+                        val lang = stringResource(if (language == "en") R.string.settings_language_en else R.string.settings_language_uk)
+                        SettingsRow(RytmIcons.Language, neutral, stringResource(R.string.settings_look_title), stringResource(R.string.settings_look_subtitle, theme, lang), onClick = { page = SettingsPage.Look })
+                    })
+                    if (uid != null) add(SettingsItem("pin") {
+                        val pinState = stringResource(when { hasPin && biometric -> R.string.settings_sub_pin_bio; hasPin -> R.string.settings_sub_pin_on; else -> R.string.settings_sub_pin_off })
+                        SettingsRow(RytmIcons.Lock, neutral, stringResource(R.string.pin_settings_title), pinState, onClick = { openSheet = SettingsSheet.Pin })
+                    })
+                })
+                settingsGroup("account", R.string.settings_account, buildList {
+                    // Same sheet as the profile panel behind the avatar: a new user looks for it here too.
+                    if (uid != null) add(link("profiles", RytmIcons.Groups, R.string.profiles_title, null, R.string.settings_profiles_subtitle) { openSheet = SettingsSheet.Profiles })
+                    add(link("sign-out", RytmIcons.Logout, R.string.settings_sign_out, null, R.string.settings_sign_out_subtitle) { pendingSignOut = true })
+                })
+                item(key = "more-gap") { Spacer(Modifier.height(RytmSpacing.lg)) }
+                settingsGroup("more", null, listOf(
+                    link("more", RytmIcons.MoreVert, R.string.settings_more, null, R.string.settings_more_subtitle) { page = SettingsPage.More },
+                ))
+            }
+
+            SettingsPage.More -> {
+                settingsGroup("banks", R.string.settings_group_banks_files, buildList {
+                    if (canEdit) add(link("monobank", RytmIcons.AccountBalance, R.string.settings_monobank, null, R.string.settings_monobank_subtitle) {
+                        if (app.premiumRepository.isPremium.value) monobankSheetOpen = true else paywallOpen = true
+                    })
+                    // Device-level (notification access), so not tied to the profile's role.
+                    if (uid != null) add(SettingsItem("bank-suggestions") { BankSuggestionsRow() })
+                    if (canEdit) {
+                        add(link("csv-import", RytmIcons.Upload, R.string.settings_csv_import, null, R.string.settings_csv_import_subtitle) {
+                            if (!csvBusy) csvImportLauncher.launch(arrayOf("*/*"))
+                        })
+                        add(link("csv-export", RytmIcons.Download, R.string.settings_csv_export, null, R.string.settings_csv_export_subtitle) {
+                            if (!csvBusy) csvExportLauncher.launch("rytm-finansy-${java.time.LocalDate.now()}.csv")
+                        })
+                    }
+                })
+                settingsGroup("data", R.string.settings_group_data, buildList {
+                    if (uid != null) add(link("backups", RytmIcons.CloudDone, R.string.settings_backups_title, null, R.string.settings_backups_subtitle) {
+                        if (activeProfileOwnerUid != null) pendingMessage = resources.getString(R.string.backups_shared_unavailable)
+                        else openSheet = SettingsSheet.Backups
+                    })
+                    add(SettingsItem("offline-cache") {
+                        SettingsToggleRow(
                             icon = RytmIcons.CloudDone,
-                            badgeColor = SettingsGroupColors.Account,
-                            title = stringResource(R.string.settings_backups_title),
-                            subtitle = stringResource(R.string.settings_backups_subtitle),
+                            badgeColor = neutral,
+                            title = stringResource(R.string.settings_offline_cache),
+                            subtitle = stringResource(if (privacyCacheEnabled) R.string.settings_offline_cache_on else R.string.settings_offline_cache_off),
+                            checked = privacyCacheEnabled,
+                            enabled = true,
+                            onCheckedChange = settingsViewModel::setPrivacyCacheEnabled,
+                        )
+                    })
+                })
+                settingsGroup("other", R.string.settings_group_other, buildList {
+                    if (canEdit) add(link("widgets", RytmIcons.GridView, R.string.widgets_title, null, R.string.settings_widgets_subtitle) { openSheet = SettingsSheet.Widgets })
+                    if (uid != null) add(SettingsItem("premium") {
+                        SettingsRow(RytmIcons.Star, neutral, stringResource(R.string.settings_premium), premiumSubtitle(premiumStatus), onClick = { paywallOpen = true })
+                    })
+                })
+                // Destructive actions in their own group at the bottom (P5 #8).
+                if (uid != null) settingsGroup("danger", R.string.settings_danger_zone, listOf(
+                    SettingsItem("reset-profile") {
+                        SettingsRow(
+                            icon = RytmIcons.RestartAlt,
+                            badgeColor = MaterialTheme.colorScheme.error,
+                            title = stringResource(R.string.settings_reset_profile),
+                            subtitle = stringResource(R.string.settings_reset_profile_subtitle),
                             onClick = {
-                                if (activeProfileOwnerUid != null) pendingMessage = resources.getString(R.string.backups_shared_unavailable)
-                                else openSheet = SettingsSheet.Backups
+                                if (activeProfileOwnerUid != null) pendingMessage = resources.getString(R.string.settings_reset_shared_error)
+                                else pendingResetProfile = true
                             },
+                            titleColor = MaterialTheme.colorScheme.error,
                         )
-                        SettingsRow(
-                            icon = RytmIcons.Star,
-                            badgeColor = SettingsGroupColors.Account,
-                            title = stringResource(R.string.settings_premium),
-                            subtitle = premiumSubtitle(premiumStatus),
-                            onClick = { paywallOpen = true },
-                        )
-                    }
-                    SettingsRow(
-                        icon = RytmIcons.Logout,
-                        badgeColor = SettingsGroupColors.Account,
-                        title = stringResource(R.string.settings_sign_out),
-                        subtitle = stringResource(R.string.settings_sign_out_subtitle),
-                        onClick = { pendingSignOut = true },
-                    )
-                }
-            } }
-
-            if (uid != null && securityVisible) { item(key = "settings-security") {
-                SettingsSectionLabel(stringResource(R.string.settings_security))
-                SettingsGroupCard {
-                    SettingsRow(
-                        icon = RytmIcons.Lock,
-                        badgeColor = SettingsGroupColors.Security,
-                        title = stringResource(R.string.pin_settings_title),
-                        subtitle = stringResource(R.string.settings_pin_subtitle),
-                        onClick = { openSheet = SettingsSheet.Pin },
-                    )
-                }
-            } }
-
-            if (uid != null && notificationsVisible) { item(key = "settings-notifications") {
-                SettingsSectionLabel(stringResource(R.string.settings_notifications))
-                SettingsGroupCard {
-                    SettingsToggleRow(
-                        icon = RytmIcons.Notifications,
-                        badgeColor = MaterialTheme.colorScheme.primary,
-                        title = stringResource(R.string.settings_push),
-                        subtitle = stringResource(R.string.settings_push_subtitle),
-                        checked = displayedPushEnabled,
-                        enabled = true,
-                        onCheckedChange = ::onTogglePush,
-                    )
-                    // Only reachable once push is actually on — configuring
-                    // *which* alerts to send is meaningless before the device
-                    // has even registered to receive any (see
-                    // NotificationSettingsSheet's own doc comment).
-                    BankSuggestionsRow()
-                    if (displayedPushEnabled) {
-                        SettingsRow(
-                            icon = RytmIcons.NotificationsActive,
-                            badgeColor = SettingsGroupColors.Notifications,
-                            title = stringResource(R.string.settings_notification_types),
-                            subtitle = stringResource(R.string.settings_notification_types_subtitle),
-                            onClick = { openSheet = SettingsSheet.NotificationTypes },
-                        )
-                    }
-                }
-            } }
-
-            if (appearanceVisible) { item(key = "settings-appearance") {
-                SettingsSectionLabel(stringResource(R.string.settings_appearance))
-                // A 3-way horizontal segmented control with icon+text (the
-                // previous RoundedChoiceSelector here) squeezes "Системна"
-                // into an equal third of the row width, which truncates to
-                // "Систе..." at normal font scale on real devices — reported
-                // live. Google's own Settings app (and most Android system
-                // pickers) solves exactly this by giving each choice a full-
-                // width row instead of splitting the row three ways: a radio
-                // list. Every label always gets the whole card width, so it
-                // can never truncate regardless of translation length or the
-                // user's font-scale setting.
-                ThemePreferenceSelector(
-                    selected = themePreference,
-                    onSelect = settingsViewModel::setThemePreference,
-                    modifier = Modifier.padding(vertical = RytmSpacing.sm),
-                )
-                RoundedChoiceSelector(
-                    labels = listOf(stringResource(R.string.settings_language_uk), stringResource(R.string.settings_language_en)),
-                    selectedIndex = if (language == "en") 1 else 0,
-                    onSelect = { settingsViewModel.setLanguage(if (it == 0) "uk" else "en") },
-                    modifier = Modifier.padding(bottom = RytmSpacing.sm),
-                )
-                SettingsGroupCard {
-                    FinancialMonthRow(
-                        startDay = financialMonthStart,
-                        onPick = { day -> (activeProfileOwnerUid ?: uid)?.let { settingsViewModel.setFinancialMonthStart(it, activeProfileId, day) } },
-                    )
-                    SettingsToggleRow(
-                        icon = RytmIcons.AccountBalanceWallet,
-                        badgeColor = SettingsGroupColors.Appearance,
-                        title = stringResource(R.string.settings_balance_after),
-                        subtitle = stringResource(R.string.settings_balance_after_subtitle),
-                        checked = showBalanceAfter,
-                        enabled = true,
-                        onCheckedChange = settingsViewModel::setShowBalanceAfter,
-                    )
-                    SettingsToggleRow(
-                        icon = RytmIcons.CloudDone,
-                        badgeColor = SettingsGroupColors.Appearance,
-                        title = stringResource(R.string.settings_offline_cache),
-                        subtitle = stringResource(if (privacyCacheEnabled) R.string.settings_offline_cache_on else R.string.settings_offline_cache_off),
-                        checked = privacyCacheEnabled,
-                        enabled = true,
-                        onCheckedChange = settingsViewModel::setPrivacyCacheEnabled,
-                    )
-                }
-            } }
-
-
-            // One item per row (not one item for the whole 13-row card): composing
-            // the whole group in a single frame cost up to ~40ms on a Galaxy A51
-            // (Perfetto, live). SettingsCardSegment redraws the same rounded card
-            // piecewise so it looks identical.
-            if (canEdit && financeVisible) {
-                item(key = "settings-finance-label") { SettingsSectionLabel(stringResource(R.string.settings_finance)) }
-                val financeRows = listOf(
-                    SettingsLink(RytmIcons.AccountBalanceWallet, R.string.wallets_title, R.string.settings_wallets_subtitle) { openSheet = SettingsSheet.Wallets },
-                    SettingsLink(RytmIcons.Category, R.string.categories_title, R.string.settings_categories_subtitle) { openSheet = SettingsSheet.Categories },
-                    SettingsLink(RytmIcons.CurrencyExchange, R.string.rates_title, R.string.settings_rates_subtitle) { openSheet = SettingsSheet.Rates },
-                    SettingsLink(RytmIcons.PieChart, R.string.budgets_title, R.string.settings_budgets_subtitle) { openSheet = SettingsSheet.Budgets },
-                    SettingsLink(RytmIcons.Sell, R.string.tags_title, R.string.settings_tags_subtitle) { openSheet = SettingsSheet.Tags },
-                    SettingsLink(RytmIcons.Flag, R.string.goals_title, R.string.settings_goals_subtitle) { openSheet = SettingsSheet.Goals },
-                    SettingsLink(RytmIcons.GridView, R.string.widgets_title, R.string.settings_widgets_subtitle) { openSheet = SettingsSheet.Widgets },
-                    SettingsLink(RytmIcons.Repeat, R.string.recurring_title, R.string.settings_recurring_subtitle) { openSheet = SettingsSheet.Recurring },
-                    SettingsLink(RytmIcons.Tune, R.string.auto_rules_title, R.string.settings_auto_rules_subtitle) { openSheet = SettingsSheet.AutoRules },
-                    SettingsLink(RytmIcons.Style, R.string.shift_types_title, R.string.settings_shift_types_subtitle) { openSheet = SettingsSheet.ShiftTypes },
-                    SettingsLink(RytmIcons.AccountBalance, R.string.settings_monobank, R.string.settings_monobank_subtitle) { if (app.premiumRepository.isPremium.value) monobankSheetOpen = true else paywallOpen = true },
-                    SettingsLink(RytmIcons.Upload, R.string.settings_csv_import, R.string.settings_csv_import_subtitle) {
-                        if (!csvBusy) csvImportLauncher.launch(arrayOf("*/*"))
                     },
-                    SettingsLink(RytmIcons.Download, R.string.settings_csv_export, R.string.settings_csv_export_subtitle) {
-                        if (!csvBusy) csvExportLauncher.launch("rytm-finansy-${java.time.LocalDate.now()}.csv")
-                    },
-                )
-                financeRows.forEachIndexed { i, row ->
-                    val position = when (i) { 0 -> SegmentPosition.First; financeRows.lastIndex -> SegmentPosition.Last; else -> SegmentPosition.Middle }
-                    item(key = "settings-finance-${row.title}") { SettingsCardSegment(position) {
+                    SettingsItem("delete-account") {
                         SettingsRow(
-                            icon = row.icon,
-                            badgeColor = SettingsGroupColors.Neutral,
-                            title = stringResource(row.title),
-                            subtitle = stringResource(row.subtitle),
-                            onClick = row.onClick,
+                            icon = RytmIcons.WarningAmber,
+                            badgeColor = MaterialTheme.colorScheme.error,
+                            title = stringResource(R.string.settings_delete_account),
+                            subtitle = stringResource(R.string.settings_delete_account_subtitle),
+                            onClick = { pendingDeleteAccount = true },
+                            titleColor = MaterialTheme.colorScheme.error,
                         )
-                    } }
+                    },
+                ), danger = true)
+                item(key = "settings-about") { AboutSection(onOpenUrl = ::openExternalUrl) }
+                // "Which version do you have?" is the first support question.
+                item(key = "settings-version") {
+                    Text(
+                        stringResource(R.string.settings_version, ua.rytm.app.BuildConfig.VERSION_NAME, ua.rytm.app.BuildConfig.VERSION_CODE),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = RytmSpacing.sm),
+                    )
                 }
             }
 
-            // "Про застосунок" goes last, after every functional group.
-            // P5 #8: destructive actions sit in their own group at the bottom
-            // instead of between Profiles and Backups in "Акаунт".
-            if (uid != null && accountVisible) { item(key = "settings-danger") {
-                SettingsSectionLabel(stringResource(R.string.settings_danger_zone), color = MaterialTheme.colorScheme.error)
-                SettingsGroupCard {
-                    SettingsRow(
-                        icon = RytmIcons.RestartAlt,
-                        badgeColor = MaterialTheme.colorScheme.error,
-                        title = stringResource(R.string.settings_reset_profile),
-                        subtitle = stringResource(R.string.settings_reset_profile_subtitle),
-                        onClick = {
-                            if (activeProfileOwnerUid != null) {
-                                pendingMessage = resources.getString(R.string.settings_reset_shared_error)
-                            } else {
-                                pendingResetProfile = true
-                            }
-                        },
-                        titleColor = MaterialTheme.colorScheme.error,
-                    )
-                    SettingsRow(
-                        icon = RytmIcons.WarningAmber,
-                        badgeColor = MaterialTheme.colorScheme.error,
-                        title = stringResource(R.string.settings_delete_account),
-                        subtitle = stringResource(R.string.settings_delete_account_subtitle),
-                        onClick = { pendingDeleteAccount = true },
-                        titleColor = MaterialTheme.colorScheme.error,
+            SettingsPage.Look -> {
+                item(key = "look-theme-label") { SettingsSectionLabel(stringResource(R.string.settings_theme)) }
+                // Full-width radio rows: «Системна» never truncates, whatever the font scale.
+                item(key = "look-theme") { ThemePreferenceSelector(selected = themePreference, onSelect = settingsViewModel::setThemePreference) }
+                item(key = "look-language-label") { SettingsSectionLabel(stringResource(R.string.settings_language)) }
+                item(key = "look-language") {
+                    RoundedChoiceSelector(
+                        labels = listOf(stringResource(R.string.settings_language_uk), stringResource(R.string.settings_language_en)),
+                        selectedIndex = if (language == "en") 1 else 0,
+                        onSelect = { settingsViewModel.setLanguage(if (it == 0) "uk" else "en") },
                     )
                 }
-            } }
-
-            if (aboutVisible) { item(key = "settings-about") {
-                AboutSection(onOpenUrl = ::openExternalUrl)
-            } }
-            // Small version line at the very end, like most apps — "which version do you
-            // have?" is the first support question.
-            if (aboutVisible) { item(key = "settings-version") {
-                Text(
-                    stringResource(R.string.settings_version, ua.rytm.app.BuildConfig.VERSION_NAME, ua.rytm.app.BuildConfig.VERSION_CODE),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = RytmSpacing.sm),
-                )
-            } }
-            if (!accountVisible && !securityVisible && !notificationsVisible && !appearanceVisible && !aboutVisible && !financeVisible) {
-                item(key = "settings-search-empty") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
-                ) {
-                    Icon(RytmIcons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
-                    Text(stringResource(R.string.settings_search_empty), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(stringResource(R.string.settings_search_empty_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                }
+                settingsGroup("look-finance", R.string.settings_finance, listOf(
+                    SettingsItem("month-start") {
+                        FinancialMonthRow(
+                            startDay = financialMonthStart,
+                            onPick = { day -> (activeProfileOwnerUid ?: uid)?.let { settingsViewModel.setFinancialMonthStart(it, activeProfileId, day) } },
+                        )
+                    },
+                    SettingsItem("balance-after") {
+                        SettingsToggleRow(
+                            icon = RytmIcons.AccountBalanceWallet,
+                            badgeColor = neutral,
+                            title = stringResource(R.string.settings_balance_after),
+                            subtitle = stringResource(R.string.settings_balance_after_subtitle),
+                            checked = showBalanceAfter,
+                            enabled = true,
+                            onCheckedChange = settingsViewModel::setShowBalanceAfter,
+                        )
+                    },
+                ))
             }
+            }
+        }
         }
     }
 
@@ -749,4 +635,30 @@ fun SettingsScreen(authViewModel: AuthViewModel = viewModel()) {
     // (authViewModel.currentUser flips to null via the AuthStateListener,
     // which unmounts this whole screen behind the login screen) — no
     // explicit onSuccess callback needed.
+}
+
+/** The pages of Settings: the first level, «Більше» and «Вигляд і мова». */
+internal enum class SettingsPage { Main, More, Look }
+
+/** One row of a settings group; [content] draws one or more rows. */
+internal class SettingsItem(val key: String, val content: @Composable SettingsRowScope.() -> Unit)
+
+/**
+ * A labelled group, one LazyColumn item per row (composing a whole card in one
+ * frame cost up to ~40ms on the A51); [SettingsCardSegment] joins the slices
+ * into one card. An empty group draws nothing, not even its label.
+ */
+private fun LazyListScope.settingsGroup(key: String, @StringRes label: Int?, rows: List<SettingsItem>, danger: Boolean = false) {
+    if (rows.isEmpty()) return
+    if (label != null) item(key = "$key-label") {
+        SettingsSectionLabel(stringResource(label), color = if (danger) MaterialTheme.colorScheme.error else ua.rytm.app.ui.theme.RytmSemantic.link)
+    }
+    if (rows.size == 1) {
+        item(key = "$key-${rows[0].key}") { SettingsGroupCard { rows[0].content(this) } }
+        return
+    }
+    rows.forEachIndexed { i, row ->
+        val position = when (i) { 0 -> SegmentPosition.First; rows.lastIndex -> SegmentPosition.Last; else -> SegmentPosition.Middle }
+        item(key = "$key-${row.key}") { SettingsCardSegment(position) { row.content(this) } }
+    }
 }

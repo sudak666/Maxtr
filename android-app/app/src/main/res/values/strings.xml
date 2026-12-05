@@ -301,8 +301,6 @@
     <string name="profile_members_load_failed">Не вдалося завантажити учасників</string>
     <string name="profile_role_change_failed">Не вдалося змінити роль</string>
     <string name="settings_title">Налаштування</string>
-    <string name="settings_clear_search">Очистити пошук</string>
-    <string name="settings_group_all">Усі</string>
     <string name="settings_account">Акаунт</string>
     <string name="settings_finance">Фінанси</string>
     <string name="settings_security">Безпека</string>
@@ -353,8 +351,6 @@
     <string name="settings_csv_export_subtitle">Зберегти всі операції у файл CSV</string>
     <string name="settings_csv_import">Імпорт операцій</string>
     <string name="settings_csv_import_subtitle">З файлу: виписка банку (CSV чи Excel), PDF ПУМБ або збережений CSV</string>
-    <string name="settings_search_empty">Нічого не знайдено</string>
-    <string name="settings_search_empty_body">Спробуй інший пошуковий запит</string>
     <string name="settings_push_enabled">Push-сповіщення увімкнено</string>
     <string name="settings_push_disabled">Push-сповіщення вимкнено</string>
     <string name="settings_push_change_failed">Не вдалося змінити налаштування сповіщень</string>
@@ -477,7 +473,6 @@
     <string name="backups_rate_limited">Зачекай трохи перед наступною копією</string>
     <string name="backups_shared_unavailable">Копії спільного профілю робить його власник</string>
     <string name="finance_search_prefix">Шукати</string>
-    <string name="settings_search_what_wallets">гаманці</string><string name="settings_search_what_categories">категорії</string><string name="settings_search_what_notifications">сповіщення</string><string name="settings_search_what_pin">PIN-код</string><string name="settings_search_what_theme">тему</string>
     <string name="finance_day_yesterday">Вчора</string>
     <string name="shifts_brush_hint">Обери тип і торкайся днів у календарі</string>
     <string name="shifts_brush_active_hint">Режим пензлика: дотик до дня додає або прибирає цю зміну. Торкнись типу ще раз, щоб вийти</string>
@@ -950,4 +945,27 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="home_plan_more">Ще %1$d — усі бюджети</string>
     <string name="home_plan_empty">Постав ліміт на категорію — тут буде видно, скільки ще можна витратити.</string>
     <string name="date_other">Інша дата</string>
+    <string name="settings_group_ledger">Облік</string>
+    <string name="settings_group_app">Застосунок</string>
+    <string name="settings_group_banks_files">Банки та файли</string>
+    <string name="settings_group_data">Дані</string>
+    <string name="settings_group_other">Інше</string>
+    <string name="settings_more">Більше</string>
+    <string name="settings_more_subtitle">Банки, файли, резервні копії, Преміум</string>
+    <string name="settings_look_title">Вигляд і мова</string>
+    <string name="settings_look_subtitle">%1$s тема · %2$s</string>
+    <string name="settings_sub_recurring">%1$d · наступний %2$s</string>
+    <string name="settings_sub_recurring_paused">Усі на паузі</string>
+    <string name="settings_sub_rates_nbu">НБУ</string>
+    <string name="settings_sub_rates_privat">ПриватБанк</string>
+    <string name="settings_sub_rates_updated">%1$s · оновлено %2$s</string>
+    <string name="settings_sub_pin_on">Увімкнено</string>
+    <string name="settings_sub_pin_bio">Увімкнено, з біометрією</string>
+    <string name="settings_sub_pin_off">Вимкнено</string>
+    <plurals name="settings_sub_expense_categories"><item quantity="one">%1$d витрата</item><item quantity="few">%1$d витрати</item><item quantity="many">%1$d витрат</item><item quantity="other">%1$d витрати</item></plurals>
+    <plurals name="settings_sub_income_categories"><item quantity="one">%1$d дохід</item><item quantity="few">%1$d доходи</item><item quantity="many">%1$d доходів</item><item quantity="other">%1$d доходу</item></plurals>
+    <plurals name="settings_sub_tags"><item quantity="one">%1$d мітка</item><item quantity="few">%1$d мітки</item><item quantity="many">%1$d міток</item><item quantity="other">%1$d мітки</item></plurals>
+    <plurals name="settings_sub_limits"><item quantity="one">%1$d ліміт</item><item quantity="few">%1$d ліміти</item><item quantity="many">%1$d лімітів</item><item quantity="other">%1$d ліміту</item></plurals>
+    <plurals name="settings_sub_goals"><item quantity="one">%1$d ціль</item><item quantity="few">%1$d цілі</item><item quantity="many">%1$d цілей</item><item quantity="other">%1$d цілі</item></plurals>
+    <plurals name="settings_sub_rules"><item quantity="one">%1$d правило</item><item quantity="few">%1$d правила</item><item quantity="many">%1$d правил</item><item quantity="other">%1$d правила</item></plurals>
 </resources>

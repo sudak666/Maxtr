@@ -158,7 +158,7 @@ fun RytmNavHost() {
     val currentEntry by navController.currentBackStackEntryAsState()
     // Capital and the forecast are full screens with their own «Назад»: the
     // tab capsule and its "+" step aside there, as in banking apps.
-    val onDetail = isDetailRoute(currentEntry?.destination?.route)
+    val onDetail = hidesTabBar(currentEntry?.destination?.route)
     val contentOffsetPx = with(LocalDensity.current) { 4.dp.roundToPx() }
     val detailDriftPx = with(LocalDensity.current) { 30.dp.roundToPx() }
     var refreshing by remember { mutableStateOf(false) }
@@ -253,10 +253,10 @@ fun RytmNavHost() {
                 // Into and back from its detail screens: the shared X axis
                 // (outgoing drifts left and fades, incoming comes from the right).
                 exitTransition = {
-                    if (isDetailRoute(targetState.destination.route)) detailExit(reducedMotion, forward = true, detailDriftPx) else tabExit(reducedMotion)
+                    if (hidesTabBar(targetState.destination.route)) detailExit(reducedMotion, forward = true, detailDriftPx) else tabExit(reducedMotion)
                 },
                 popEnterTransition = {
-                    if (isDetailRoute(initialState.destination.route)) detailEnter(reducedMotion, forward = false, detailDriftPx)
+                    if (hidesTabBar(initialState.destination.route)) detailEnter(reducedMotion, forward = false, detailDriftPx)
                     else tabEnter(reducedMotion, contentOffsetPx)
                 },
             ) {
@@ -298,7 +298,12 @@ fun RytmNavHost() {
             }
             composable(RytmDestination.Shifts.route) { ShiftsScreen() }
             composable(RytmDestination.Debt.route) { DebtScreen() }
-            composable(RytmDestination.Settings.route) { SettingsScreen() }
+            // A page of its own above the tabs (Rytm 3.0): its own «Назад», no tab bar or "+".
+            composable(
+                RytmDestination.Settings.route,
+                enterTransition = { detailEnter(reducedMotion, forward = true, detailDriftPx) },
+                popExitTransition = { detailExit(reducedMotion, forward = false, detailDriftPx) },
+            ) { SettingsScreen(onBack = dropUnlessResumed { navController.popBackStack() }) }
         }
         }
     SnackbarHost(
@@ -346,13 +351,8 @@ fun RytmNavHost() {
     }
     }
     ua.rytm.app.ui.screens.ProfileOverlay(
-        onOpenSettings = {
-            navController.navigate(RytmDestination.Settings.route) {
-                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                launchSingleTop = true
-                restoreState = true
-            }
-        },
+        // Pushed over the current tab, so «Назад» returns to where the avatar was tapped.
+        onOpenSettings = { navController.navigate(RytmDestination.Settings.route) { launchSingleTop = true } },
         onMessage = { message -> scope.launch { snackbarHostState.showSnackbar(message) } },
     )
     }
