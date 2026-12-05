@@ -162,9 +162,8 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
     var tagDialogOpen by rememberSaveable { mutableStateOf(false) }
     if (categoryPickerOpen && vm.form.type != TxType.TRANSFER) CategoryPickerSheet(vm) { categoryPickerOpen = false }
     if (tagDialogOpen) NewTagDialog(onDismiss = { tagDialogOpen = false }, onAdd = { vm.createTagFromForm(it); tagDialogOpen = false })
-    val openedDate = remember { vm.form.date }
     val showMore = moreOpen || vm.form.editingTxId != null || vm.form.comment.isNotEmpty() ||
-        vm.form.selectedTagIds.isNotEmpty() || vm.form.splits.isNotEmpty() || vm.form.date != openedDate ||
+        vm.form.selectedTagIds.isNotEmpty() || vm.form.splits.isNotEmpty() ||
         vm.form.errorField == TxFormField.COMMENT
 
     RytmModalBottomSheet(onDismissRequest = vm.form::close, sheetState = sheetState) {
@@ -339,33 +338,19 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
             if (vm.form.type != TxType.TRANSFER) {
                 val categories = vm.categoriesByType[vm.form.type].orEmpty()
                 if (categories.isNotEmpty()) {
-                    // One control for the category, not chips plus a row that
-                    // repeated the same choice. The chosen category always
-                    // leads (with its subcategory), then the frequent ones,
-                    // then «Усі категорії» for the full picker.
+                    // Rytm 3.0: a grid of icon tiles, the most used first and
+                    // «Усі» last — one tap for the usual, no row to scroll
+                    // (owner, 2026-12-05: no long lists on the form).
+                    val frequent = vm.formFrequentCategories.takeIf { it.size >= 2 } ?: categories.take(CATEGORY_GRID_TILES)
                     val selected = vm.form.category ?: categories.first()
-                    // A new account has no history yet: without chips the default category went unnoticed.
-                    val frequent = vm.formFrequentCategories.takeIf { it.size >= 2 } ?: categories.take(6)
-                    val chips = listOf(selected) + frequent.filter { it != selected }
-                    val fadeState = androidx.compose.foundation.lazy.rememberLazyListState()
-                    LazyRow(state = fadeState, modifier = Modifier.fadingEdges(fadeState), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
-                        items(chips, key = { it }) { cat ->
-                            val sub = vm.form.subcategory.takeIf { cat == selected }
-                            ua.rytm.app.ui.components.RytmFilterChip(
-                                selected = cat == selected,
-                                onClick = { if (cat == selected) categoryPickerOpen = true else vm.form.onCategoryChange(cat) },
-                                label = { Text(localizedDomainText(cat) + (sub?.let { " › " + localizedDomainText(it) } ?: "")) },
-                                leadingIcon = if (cat == selected) ({ CategoryIconBadge(cat, vm.categoryIcons[cat], size = 22.dp) }) else null,
-                            )
-                        }
-                        item(key = "all-categories") {
-                            AssistChip(
-                                onClick = { categoryPickerOpen = true },
-                                label = { Text(stringResource(R.string.category_all)) },
-                                trailingIcon = { Icon(RytmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                            )
-                        }
-                    }
+                    CategoryGrid(
+                        items = categoryGridItems(selected, frequent),
+                        selected = selected,
+                        subcategory = vm.form.subcategory,
+                        icons = vm.categoryIcons,
+                        onPick = vm.form::onCategoryChange,
+                        onAll = { categoryPickerOpen = true },
+                    )
                 }
             }
 
@@ -374,12 +359,12 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
                 TxType.EXPENSE -> stringResource(R.string.transaction_wallet_expense)
                 TxType.TRANSFER -> stringResource(R.string.transaction_wallet_source)
             }
-            WalletDropdown(label = walletLabel, wallets = vm.wallets, selectedId = vm.form.walletId, onSelect = vm.form::onWalletChange)
+            WalletChips(label = walletLabel, wallets = vm.wallets, selectedId = vm.form.walletId, onSelect = vm.form::onWalletChange)
             val balanceAfter = vm.formBalanceAfter
             balanceAfter?.let { BalanceAfterLine(it.source, it.sourceCurrency) }
 
             if (vm.form.type == TxType.TRANSFER) {
-                WalletDropdown(label = stringResource(R.string.transaction_wallet_target), wallets = vm.wallets, selectedId = vm.form.targetWalletId, onSelect = vm.form::onTargetWalletChange)
+                WalletChips(label = stringResource(R.string.transaction_wallet_target), wallets = vm.wallets, selectedId = vm.form.targetWalletId, onSelect = vm.form::onTargetWalletChange)
                 balanceAfter?.target?.let { BalanceAfterLine(it, balanceAfter.targetCurrency ?: "UAH") }
                 vm.formTransferHint?.let { hint ->
                     Text(
@@ -403,6 +388,9 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
                 }
             }
 
+            // Always shown now: «Вчора» is one tap, not a field behind «Більше».
+            DateChips(value = vm.form.date, today = vm.today, onChange = vm.form::onDateChange)
+
             if (vm.form.type != TxType.TRANSFER) {
                 val categories = vm.categoriesByType[vm.form.type].orEmpty()
                 if (showMore && vm.form.canSplit && categories.size >= 2) SplitPartsEditor(vm, categories)
@@ -411,7 +399,6 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
             // Daily entries need amount and category only. Anything already
             // filled (editing, voice, receipt) stays visible.
             if (showMore) {
-                DatePickerField(value = vm.form.date, onValueChange = vm.form::onDateChange, label = stringResource(R.string.date_label), modifier = Modifier.fillMaxWidth(), allowEmpty = false)
                 val commentInvalid = vm.form.errorField == TxFormField.COMMENT
                 OutlinedTextField(
                     value = vm.form.comment,
@@ -616,31 +603,6 @@ private fun BalanceAfterLine(balance: Double, currency: String) {
         color = if (balance < 0) RytmSemantic.warning else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = RytmSpacing.lg),
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun WalletDropdown(label: String, wallets: List<Wallet>, selectedId: String, onSelect: (String) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val selected = wallets.firstOrNull { it.id == selectedId }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-            value = selected?.let { walletOptionLabel(it.name, it.currency) } ?: "",
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            wallets.forEach { wallet ->
-                DropdownMenuItem(
-                    text = { Text(walletOptionLabel(wallet.name, wallet.currency)) },
-                    onClick = { onSelect(wallet.id); expanded = false },
-                )
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
