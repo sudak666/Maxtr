@@ -650,6 +650,9 @@
     <string name="debt_finance_comment_owe">Повернення боргу · %1$s</string>
     <string name="debt_finance_comment_owed">Повернули борг · %1$s</string>
     <string name="debt_finance_category">Повернення боргу</string>
+    <string name="debt_not_in_wallet_owe">Витрати в гаманці немає</string>
+    <string name="debt_not_in_wallet_owed">Доходу в гаманці немає</string>
+    <string name="debt_record_in_finance">Записати</string>
     <string name="debt_remind">Нагадати</string>
     <string name="debt_remind_message">Привіт! Нагадую про борг: %1$s %2$s. Коли зможеш повернути? Дякую!</string>
     <string name="cash_forecast_hero_minus">Можливий мінус з %1$s</string>
