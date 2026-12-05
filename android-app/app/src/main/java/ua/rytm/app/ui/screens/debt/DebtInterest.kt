@@ -40,7 +40,7 @@ object DebtInterest {
      * when unknown).
      */
     fun typicalMonthlyPayment(entries: List<DebtEntry>, gapDays: Long?): Double? {
-        val amounts = entries.mapNotNull { parsePlainDebtAmount(it.amount) }.filter { it > 0 }.takeLast(DebtPaceCalc.WINDOW)
+        val amounts = entries.filter { it.isPayment }.mapNotNull { parsePlainDebtAmount(it.amount) }.filter { it > 0 }.takeLast(DebtPaceCalc.WINDOW)
         if (amounts.isEmpty()) return null
         val s = amounts.sorted()
         val median = if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2

@@ -190,17 +190,17 @@ class DebtViewModel(
     fun closeNewEntrySheet() { newEntrySheetOpen = false }
 
     /** Mirrors addDebtEntry()'s auto-fill: a plain-number amount computes balance from the running total. */
-    fun autoFillBalance(amountText: String, startText: String? = null): String {
+    fun autoFillBalance(amountText: String, startText: String? = null, kind: String = DebtEntryKind.PAYMENT): String {
         val cd = currentDebt ?: return ""
         val base = if (startText != null) ua.rytm.app.ui.screens.finance.parseMoneyInput(startText) ?: return "" else cd.currentBalance()
-        return autoDebtBalance(base, amountText)
+        return autoDebtBalance(base, amountText, raises = kind == DebtEntryKind.INTEREST)
     }
 
     /** The other direction: a balance read off a statement gives the payment. */
-    fun autoFillAmount(balanceText: String, startText: String? = null): String {
+    fun autoFillAmount(balanceText: String, startText: String? = null, kind: String = DebtEntryKind.PAYMENT): String {
         val cd = currentDebt ?: return ""
         val base = if (startText != null) ua.rytm.app.ui.screens.finance.parseMoneyInput(startText) ?: return "" else cd.currentBalance()
-        return autoDebtAmount(base, balanceText)
+        return autoDebtAmount(base, balanceText, raises = kind == DebtEntryKind.INTEREST)
     }
 
     /**
@@ -210,7 +210,25 @@ class DebtViewModel(
      */
     fun needsStartAmount(cd: Debt): Boolean = cd.startAmount <= 0 && cd.entries.isEmpty()
 
-    fun addEntry(amountText: String, balanceText: String, dateText: String, startText: String? = null) {
+    /**
+     * A new amount for the loan without money moving (a discount, a new
+     * agreement, a mistake fixed): the user types the new balance, the entry
+     * keeps the signed difference as its amount.
+     */
+    fun addAdjustment(balanceText: String, dateText: String) {
+        val cd = currentDebt ?: return
+        val balance = ua.rytm.app.ui.screens.finance.parseMoneyInput(balanceText)?.takeIf { it >= 0 } ?: run { errorMessageRes = R.string.debt_balance_required; return }
+        val change = kotlin.math.round((balance - cd.currentBalance()) * 100) / 100
+        if (change == 0.0) { errorMessageRes = R.string.debt_adjust_same; return }
+        val date = normalizeDebtEntryDate(dateText).ifBlank { todayLabel() }
+        mutate(cd.id) {
+            repository.addEntry(cd.id, DebtEntry(id = System.currentTimeMillis(), amount = formatSignedDebtNumber(change), balance = balance, date = date, kind = DebtEntryKind.ADJUST))
+        }
+        newEntrySheetOpen = false
+    }
+
+    fun addEntry(amountText: String, balanceText: String, dateText: String, startText: String? = null, kind: String = DebtEntryKind.PAYMENT) {
+        if (kind == DebtEntryKind.ADJUST) return addAdjustment(balanceText, dateText)
         val cd = currentDebt ?: return
         val start = if (startText != null) {
             ua.rytm.app.ui.screens.finance.parseMoneyInput(startText)?.takeIf { it > 0 } ?: run { errorMessageRes = R.string.debt_start_required; return }
@@ -222,12 +240,16 @@ class DebtViewModel(
         var balance = ua.rytm.app.ui.screens.finance.parseMoneyInput(balanceText)
         if (balance == null) {
             val plain = parsePlainDebtAmount(amount)
-            balance = if (plain != null) base - plain else { errorMessageRes = R.string.debt_balance_required; return }
+            balance = when {
+                plain == null -> { errorMessageRes = R.string.debt_balance_required; return }
+                kind == DebtEntryKind.INTEREST -> base + plain
+                else -> base - plain
+            }
         }
         val date = normalizeDebtEntryDate(dateText).ifBlank { todayLabel() }
         mutate(cd.id) {
             if (start != null) repository.updateDebt(cd.copy(startAmount = start))
-            repository.addEntry(cd.id, DebtEntry(id = System.currentTimeMillis(), amount = amount, balance = balance, date = date))
+            repository.addEntry(cd.id, DebtEntry(id = System.currentTimeMillis(), amount = amount, balance = balance, date = date, kind = kind))
         }
         newEntrySheetOpen = false
     }
@@ -306,7 +328,6 @@ class DebtViewModel(
     }
 }
 
-fun Debt.paid(): Double = (startAmount) - currentBalance()
 
 fun formatDebtNumber(v: Double): String {
     val r = Math.round(v * 100) / 100.0

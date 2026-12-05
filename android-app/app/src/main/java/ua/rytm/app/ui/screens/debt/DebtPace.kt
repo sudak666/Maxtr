@@ -23,7 +23,8 @@ object DebtPaceCalc {
         val downs = mutableListOf<Pair<Double, String>>()
         entries.forEach { e ->
             val d = prev - e.balance
-            if (d > 0) downs += d to e.date
+            // Interest and a changed amount move the balance too, but they are not paydowns.
+            if (d > 0 && e.isPayment) downs += d to e.date
             prev = e.balance
         }
         if (downs.isEmpty()) return null

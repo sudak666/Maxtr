@@ -106,10 +106,21 @@ import ua.rytm.app.ui.screens.debt.nextDueDate
 import ua.rytm.app.ui.screens.debt.openTotals
 import ua.rytm.app.ui.screens.debt.owedToMe
 import ua.rytm.app.ui.screens.debt.paid
+import ua.rytm.app.ui.screens.debt.totalOwed
+import ua.rytm.app.ui.screens.debt.interestTotal
+import ua.rytm.app.ui.screens.debt.paymentCount
+import ua.rytm.app.ui.screens.debt.isPayment
+import ua.rytm.app.ui.screens.debt.signedChange
+import ua.rytm.app.ui.screens.debt.DebtEntryKind
+import ua.rytm.app.ui.screens.debt.DebtInterest
+import ua.rytm.app.ui.screens.debt.formatDebtNumber
+import ua.rytm.app.ui.icons.TrendingUp
+import ua.rytm.app.ui.icons.Tune
 import ua.rytm.app.ui.screens.debt.todayLabel
 import ua.rytm.app.ui.screens.finance.formatMoney
 import ua.rytm.app.ui.screens.finance.currencySymbol
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import ua.rytm.app.ui.components.RytmSheetTitle
@@ -230,7 +241,7 @@ fun DebtScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(ua.rytm.app.ui.screens.finance.GroupedRowGap)) {
                             visibleEntries.forEachIndexed { index, entry ->
                                 androidx.compose.runtime.key(entry.id) {
-                                    DebtEntryRow(viewModel, entry, currencySymbol(cd.currency), canEdit, ua.rytm.app.ui.screens.finance.groupedRowShape(index, visibleEntries.size)) { open -> if (open) swipedEntries.add(entry.id.toString()) else swipedEntries.remove(entry.id.toString()) }
+                                    DebtEntryRow(viewModel, entry, currencySymbol(cd.currency), canEdit, cd.owedToMe, ua.rytm.app.ui.screens.finance.groupedRowShape(index, visibleEntries.size)) { open -> if (open) swipedEntries.add(entry.id.toString()) else swipedEntries.remove(entry.id.toString()) }
                                 }
                             }
                         }
@@ -471,8 +482,9 @@ private fun HeroBalance(cd: Debt) {
 // the empty track in either theme; the exact sums sit in the label above.
 @Composable
 private fun ProgressBarSection(cd: Debt, modifier: Modifier = Modifier) {
-    val target = cd.startAmount
-    if (target <= 0) return
+    // Interest and a raised amount grow what is to be paid; the bar fills towards that.
+    val target = cd.totalOwed()
+    if (cd.startAmount <= 0 || target <= 0) return
     val paid = cd.paid()
     val pct = (paid / target).coerceIn(0.0, 1.0)
     Column(modifier.fillMaxWidth()) {
@@ -502,6 +514,13 @@ private fun ProgressBarSection(cd: Debt, modifier: Modifier = Modifier) {
                     .background(ua.rytm.app.ui.theme.RytmSemantic.income),
             )
         }
+        val interest = cd.interestTotal()
+        if (interest > 0.005) Text(
+            stringResource(R.string.debt_interest_charged, maskedAmount("${formatMoney(interest)} ${currencySymbol(cd.currency)}")),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = RytmSpacing.xs),
+        )
     }
 }
 
@@ -516,7 +535,7 @@ private fun ChipStatsRow(cd: Debt, shiftsLeft: Int?) {
         if (shiftsLeft != null) item { RytmStatChip(RytmIcons.Work, maskedAmount("≈ " + java.text.NumberFormat.getIntegerInstance().format(shiftsLeft)), androidx.compose.ui.res.pluralStringResource(R.plurals.debt_shifts_left, shiftsLeft)) }
         // With a start amount the progress bar above already says «paid X of Y».
         if (cd.startAmount <= 0) item { RytmStatChip(RytmIcons.CheckCircle, maskedAmount("${formatMoney(cd.paid())}\u00A0${currencySymbol(cd.currency)}"), stringResource(if (cd.owedToMe) R.string.debt_received else R.string.debt_paid)) }
-        item { RytmStatChip(RytmIcons.Receipt, cd.entries.size.toString(), stringResource(R.string.debt_payments)) }
+        item { RytmStatChip(RytmIcons.Receipt, cd.paymentCount.toString(), stringResource(R.string.debt_payments)) }
         // The date itself under the days: with «Щомісяця» the stored date
         // (10.11) is past while the chip counts to the next one (10.12),
         // which read as a wrong count (outside review, 2026-11-27).
@@ -641,7 +660,7 @@ private fun EmptyEntriesState() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean, shape: androidx.compose.ui.graphics.Shape, onSwipeChange: (Boolean) -> Unit = {}) {
+private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean, owedToMe: Boolean, shape: androidx.compose.ui.graphics.Shape, onSwipeChange: (Boolean) -> Unit = {}) {
     DebtEntrySwipeContainer(
         canEdit = canEdit,
         shape = shape,
@@ -649,7 +668,7 @@ private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: S
         onDelete = { viewModel.requestDeleteEntry(entry.id) },
         pendingConfirmation = viewModel.pendingDeleteEntryId == entry.id,
     ) {
-        DebtEntryContent(viewModel, entry, currency, canEdit, shape)
+        DebtEntryContent(viewModel, entry, currency, owedToMe, canEdit, shape)
     }
 }
 
@@ -727,7 +746,7 @@ internal fun DebtEntrySwipeContainer(canEdit: Boolean, onDelete: () -> Unit, pen
 }
 
 @Composable
-private fun DebtEntryContent(viewModel: DebtViewModel, entry: DebtEntry, currency: String, canEdit: Boolean = true, shape: androidx.compose.ui.graphics.Shape) {
+private fun DebtEntryContent(viewModel: DebtViewModel, entry: DebtEntry, currency: String, owedToMe: Boolean, canEdit: Boolean = true, shape: androidx.compose.ui.graphics.Shape) {
     val editing = viewModel.entryEditId == entry.id
     // The whole row opens the editor, not just the pencil: the round FAB can
     // sit over the pencil of the row at its height.
@@ -750,16 +769,42 @@ private fun DebtEntryContent(viewModel: DebtViewModel, entry: DebtEntry, currenc
                     }
                     ua.rytm.app.ui.components.RytmTextButton(onClick = { viewModel.toggleEntryEdit(entry.id) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_done)) }
                 } else {
-                    // Amount over balance on the left, the date on the right (it
-                    // used to trail the balance line, leaving the right half empty).
+                    // Rytm 3.0 step 6: what the entry was (payment, interest,
+                    // new amount) and when on the left; its signed change over
+                    // the balance it left on the right.
+                    val change = entry.signedChange()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.md), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            // Masked like the balance under it: a payment's sum showed in hide mode.
-                            Text(maskedAmount(parsePlainDebtAmount(entry.amount)?.let { ua.rytm.app.ui.screens.finance.formatMoney(it) } ?: entry.amount) + " " + currency, fontWeight = FontWeight.SemiBold)
-                            Text(stringResource(R.string.debt_balance_value, maskedAmount(formatMoney(entry.balance)), currency), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(
+                            Modifier.size(36.dp).background(
+                                if (entry.isPayment) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                                androidx.compose.foundation.shape.CircleShape,
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                entryKindIcon(entry.kind),
+                                contentDescription = null,
+                                tint = if (entry.isPayment) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
-                        val date = normalizeDebtEntryDate(entry.date)
-                        if (date.isNotEmpty()) Text(date, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Column(Modifier.weight(1f)) {
+                            Text(entryKindLabel(entry.kind, owedToMe), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            val date = normalizeDebtEntryDate(entry.date)
+                            val sub = if (entry.kind == DebtEntryKind.ADJUST) listOf(date, stringResource(R.string.debt_entry_agreement)).filter { it.isNotEmpty() }.joinToString(" · ") else date
+                            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            // Masked like the balance under it: a payment's sum showed in hide mode.
+                            Text(
+                                maskedAmount(change?.let { formatSignedMoney(it) } ?: entry.amount) + " " + currency,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (change != null && change > 0) ua.rytm.app.ui.theme.RytmSemantic.warning else MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.bodyMedium.tabularNums(),
+                                maxLines = 1,
+                            )
+                            Text(stringResource(R.string.debt_balance_value, maskedAmount(formatMoney(entry.balance)), currency), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -770,6 +815,9 @@ private fun DebtEntryContent(viewModel: DebtViewModel, entry: DebtEntry, currenc
 @Composable
 private fun NewEntrySheet(viewModel: DebtViewModel, cd: Debt) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Rytm 3.0 step 6: a payment, interest charged on the balance, or a new
+    // amount agreed without money moving. Interest only for a loan with a rate.
+    var kind by rememberSaveable { mutableStateOf(DebtEntryKind.PAYMENT) }
     var amount by rememberSaveable { mutableStateOf("") }
     var balance by rememberSaveable { mutableStateOf("") }
     // Either sum can be typed; the other follows it until the user types
@@ -789,15 +837,63 @@ private fun NewEntrySheet(viewModel: DebtViewModel, cd: Debt) {
     val app = ua.rytm.app.ui.rytmApp()
     val financeComment = stringResource(if (cd.owedToMe) R.string.debt_finance_comment_owed else R.string.debt_finance_comment_owe, cd.name)
     val financeCategory = stringResource(R.string.debt_finance_category)
+    val isPayment = kind == DebtEntryKind.PAYMENT
+    val isAdjust = kind == DebtEntryKind.ADJUST
+    val monthlyInterest = DebtInterest.monthly(cd.currentBalance(), cd.rate)
+    val kinds = buildList {
+        add(DebtEntryKind.PAYMENT)
+        if (cd.rate > 0) add(DebtEntryKind.INTEREST)
+        add(DebtEntryKind.ADJUST)
+    }
     // Per-field validation, marked on the field itself: the sheet used to
     // accept anything and only report a problem after the save round-trip.
-    val amountInvalid = submitted && parsePlainDebtAmount(amount) == null
-    val balanceInvalid = submitted && balance.isNotBlank() && parsePlainDebtAmount(balance) == null
+    val amountInvalid = submitted && !isAdjust && parsePlainDebtAmount(amount) == null
+    val balanceInvalid = submitted && (if (isAdjust) parsePlainDebtAmount(balance) == null else balance.isNotBlank() && parsePlainDebtAmount(balance) == null)
     val startInvalid = submitted && askStart && (ua.rytm.app.ui.screens.finance.parseMoneyInput(start) ?: 0.0) <= 0.0
+    // What the entry does to the balance, for the button: «Записати · −500 ₴».
+    val change: Double? = when (kind) {
+        DebtEntryKind.ADJUST -> parsePlainDebtAmount(balance)?.let { kotlin.math.round((it - cd.currentBalance()) * 100) / 100 }?.takeIf { it != 0.0 }
+        DebtEntryKind.INTEREST -> parsePlainDebtAmount(amount)
+        else -> parsePlainDebtAmount(amount)?.let { -it }
+    }
 
     RytmModalBottomSheet(onDismissRequest = viewModel::closeNewEntrySheet, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
-            RytmSheetTitle(stringResource(if (cd.owedToMe) R.string.debt_new_repayment else R.string.debt_new_payment))
+            RytmSheetTitle(stringResource(when (kind) {
+                DebtEntryKind.INTEREST -> R.string.debt_new_interest
+                DebtEntryKind.ADJUST -> R.string.debt_new_adjust
+                else -> if (cd.owedToMe) R.string.debt_new_repayment else R.string.debt_new_payment
+            }))
+            // A loan with no amount yet takes a payment first; its kinds come after.
+            if (!askStart) Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
+            ) {
+                kinds.forEach { k ->
+                    ua.rytm.app.ui.components.RytmFilterChip(
+                        selected = kind == k,
+                        onClick = {
+                            if (kind != k) {
+                                kind = k
+                                submitted = false
+                                amountAuto = false
+                                if (k == DebtEntryKind.INTEREST && monthlyInterest > 0) {
+                                    // The month's interest on the current balance, ready to confirm.
+                                    amount = formatDebtNumber(monthlyInterest)
+                                    balance = viewModel.autoFillBalance(amount, null, k)
+                                    balanceAuto = balance.isNotEmpty()
+                                } else {
+                                    amount = ""
+                                    balance = ""
+                                    balanceAuto = false
+                                }
+                            }
+                        },
+                        label = { Text(entryKindLabel(k, cd.owedToMe)) },
+                        leadingIcon = { Icon(entryKindIcon(k), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    )
+                }
+            }
             if (askStart) {
                 OutlinedTextField(
                     value = start,
@@ -815,12 +911,12 @@ private fun NewEntrySheet(viewModel: DebtViewModel, cd: Debt) {
                     suffix = { Text(currencySymbol(cd.currency)) },
                 )
             }
-            OutlinedTextField(
+            if (!isAdjust) OutlinedTextField(
                 value = amount,
                 onValueChange = { new ->
                     amount = new
                     amountAuto = false
-                    if (balanceAuto || balance.isEmpty()) { balance = viewModel.autoFillBalance(new, startArg); balanceAuto = balance.isNotEmpty() }
+                    if (balanceAuto || balance.isEmpty()) { balance = viewModel.autoFillBalance(new, startArg, kind); balanceAuto = balance.isNotEmpty() }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
@@ -831,28 +927,45 @@ private fun NewEntrySheet(viewModel: DebtViewModel, cd: Debt) {
                     else -> null
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                label = { Text(stringResource(if (cd.owedToMe) R.string.debt_repayment_amount else R.string.debt_payment_amount)) },
+                label = { Text(stringResource(when {
+                    kind == DebtEntryKind.INTEREST -> R.string.debt_interest_amount
+                    cd.owedToMe -> R.string.debt_repayment_amount
+                    else -> R.string.debt_payment_amount
+                })) },
+                suffix = { Text(currencySymbol(cd.currency)) },
             )
             OutlinedTextField(
                 value = balance,
                 onValueChange = { new ->
                     balance = new
                     balanceAuto = false
-                    if (amountAuto || amount.isEmpty()) { amount = viewModel.autoFillAmount(new, startArg); amountAuto = amount.isNotEmpty() }
+                    if (!isAdjust && (amountAuto || amount.isEmpty())) { amount = viewModel.autoFillAmount(new, startArg, kind); amountAuto = amount.isNotEmpty() }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 isError = balanceInvalid,
                 supportingText = when {
                     balanceInvalid -> ({ Text(stringResource(R.string.validation_invalid_amount)) })
+                    isAdjust && change != null -> ({ Text(stringResource(R.string.debt_adjust_change, "${formatSignedMoney(change)} ${currencySymbol(cd.currency)}")) })
                     balanceAuto && balance.isNotEmpty() -> ({ Text(stringResource(R.string.debt_auto_from_payment)) })
                     else -> null
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                 label = { Text(stringResource(R.string.debt_new_balance)) },
+                suffix = { Text(currencySymbol(cd.currency)) },
             )
             DatePickerField(value = date, onValueChange = { date = it }, label = stringResource(R.string.date_label), modifier = Modifier.fillMaxWidth(), allowEmpty = false)
-            Row(
+            when (kind) {
+                DebtEntryKind.INTEREST -> Text(
+                    if (monthlyInterest > 0) stringResource(R.string.debt_interest_hint, formatDebtNumber(cd.rate), "${formatMoney(monthlyInterest)} ${currencySymbol(cd.currency)}")
+                    else stringResource(R.string.debt_interest_hint_plain),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                DebtEntryKind.ADJUST -> Text(stringResource(R.string.debt_adjust_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // Only a payment moves money through a wallet.
+            if (isPayment) Row(
                 Modifier.fillMaxWidth().toggleable(value = alsoInFinance, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = { alsoInFinance = it }),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -878,27 +991,53 @@ private fun NewEntrySheet(viewModel: DebtViewModel, cd: Debt) {
                 Button(
                     onClick = {
                         submitted = true
-                        val paid = parsePlainDebtAmount(amount)
-                        val startOk = !askStart || (ua.rytm.app.ui.screens.finance.parseMoneyInput(start) ?: 0.0) > 0.0
-                        if (paid != null && startOk) {
-                            viewModel.addEntry(amount, balance, date, startArg)
-                            // The sheet closes only when the entry was accepted.
-                            if (alsoInFinance && !viewModel.newEntrySheetOpen) {
-                                // Opens Finance's form filled in; nothing is saved until the user confirms there.
-                                app.pendingPrefill.value = ua.rytm.app.bank.TxPrefill(
-                                    isIncome = cd.owedToMe, amount = paid, currency = cd.currency,
-                                    comment = financeComment, category = financeCategory,
-                                )
-                                app.pendingLaunchAction.value = ua.rytm.app.MainActivity.ACTION_NEW_TRANSACTION
+                        if (isAdjust) {
+                            if (parsePlainDebtAmount(balance) != null) viewModel.addEntry("", balance, date, null, kind)
+                        } else {
+                            val paid = parsePlainDebtAmount(amount)
+                            val startOk = !askStart || (ua.rytm.app.ui.screens.finance.parseMoneyInput(start) ?: 0.0) > 0.0
+                            if (paid != null && startOk) {
+                                viewModel.addEntry(amount, balance, date, startArg, kind)
+                                // The sheet closes only when the entry was accepted.
+                                if (isPayment && alsoInFinance && !viewModel.newEntrySheetOpen) {
+                                    // Opens Finance's form filled in; nothing is saved until the user confirms there.
+                                    app.pendingPrefill.value = ua.rytm.app.bank.TxPrefill(
+                                        isIncome = cd.owedToMe, amount = paid, currency = cd.currency,
+                                        comment = financeComment, category = financeCategory,
+                                    )
+                                    app.pendingLaunchAction.value = ua.rytm.app.MainActivity.ACTION_NEW_TRANSACTION
+                                }
                             }
                         }
                     },
                     enabled = !viewModel.saving,
                     shape = RoundedCornerShape(RytmRadii.Row),
-                ) { Text(stringResource(R.string.action_add)) }
+                ) {
+                    Text(
+                        if (change != null) stringResource(R.string.debt_record_sum, maskedAmount("${formatSignedMoney(change)} ${currencySymbol(cd.currency)}"))
+                        else stringResource(R.string.debt_record),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
+}
+
+/** "−500" / "+1 250,50": a balance change with its sign (a real minus, not a hyphen). */
+private fun formatSignedMoney(v: Double): String = (if (v < 0) "−" else "+") + formatMoney(kotlin.math.abs(v))
+
+@Composable
+private fun entryKindLabel(kind: String, owedToMe: Boolean): String = stringResource(when (kind) {
+    DebtEntryKind.INTEREST -> R.string.debt_kind_interest
+    DebtEntryKind.ADJUST -> R.string.debt_kind_adjust
+    else -> if (owedToMe) R.string.debt_kind_repayment else R.string.debt_kind_payment
+})
+
+private fun entryKindIcon(kind: String): androidx.compose.ui.graphics.vector.ImageVector = when (kind) {
+    DebtEntryKind.INTEREST -> RytmIcons.TrendingUp
+    DebtEntryKind.ADJUST -> RytmIcons.Tune
+    else -> RytmIcons.CheckCircle
 }
 
 /**

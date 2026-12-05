@@ -970,4 +970,22 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <plurals name="settings_sub_limits"><item quantity="one">%1$d ліміт</item><item quantity="few">%1$d ліміти</item><item quantity="many">%1$d лімітів</item><item quantity="other">%1$d ліміту</item></plurals>
     <plurals name="settings_sub_goals"><item quantity="one">%1$d ціль</item><item quantity="few">%1$d цілі</item><item quantity="many">%1$d цілей</item><item quantity="other">%1$d цілі</item></plurals>
     <plurals name="settings_sub_rules"><item quantity="one">%1$d правило</item><item quantity="few">%1$d правила</item><item quantity="many">%1$d правил</item><item quantity="other">%1$d правила</item></plurals>
+    <!-- Rytm 3.0 step 6: loan entry kinds -->
+    <string name="debt_kind_payment">Платіж</string>
+    <string name="debt_kind_repayment">Повернення</string>
+    <string name="debt_kind_interest">Відсотки</string>
+    <string name="debt_kind_adjust">Нова сума</string>
+    <string name="debt_kind_label">Тип запису</string>
+    <string name="debt_new_interest">Нарахування відсотків</string>
+    <string name="debt_new_adjust">Нова сума боргу</string>
+    <string name="debt_interest_amount">Сума відсотків</string>
+    <string name="debt_interest_hint">%1$s%% річних від залишку — це ≈ %2$s за місяць. Збільшує борг.</string>
+    <string name="debt_interest_hint_plain">Збільшує борг.</string>
+    <string name="debt_adjust_hint">Зміна суми без руху грошей: знижка, домовленість, виправлення помилки.</string>
+    <string name="debt_adjust_change">Зміна: %1$s</string>
+    <string name="debt_adjust_same">Сума не змінилась</string>
+    <string name="debt_record">Записати</string>
+    <string name="debt_record_sum">Записати · %1$s</string>
+    <string name="debt_entry_agreement">домовленість</string>
+    <string name="debt_interest_charged">Нараховано відсотків: %1$s</string>
 </resources>

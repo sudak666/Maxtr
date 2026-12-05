@@ -60,5 +60,10 @@ object RytmMigrations {
                 db.execSQL("ALTER TABLE `shift_types` ADD COLUMN `yearDays` INTEGER NOT NULL DEFAULT 0")
             }
         },
+        object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `debt_entries` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'payment'")
+            }
+        },
     )
 }
