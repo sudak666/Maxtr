@@ -49,6 +49,17 @@ class BankBalanceCheckTest {
         assertEquals(4080.0, m.fixedAmount!!, 0.001)
     }
 
+    @Test fun monobankSyncFigureNeedsNoAnchorAndShowsTheGap() {
+        // Synced at `push`: everything before counts, the later 100 ₴ is not in the bank's figure yet.
+        val txs = listOf(tx(50.0, push - 3_600_000), tx(100.0, push + 600_000))
+        assertNull(BankBalanceCheck.mismatch(BankBalance("pumb", opening - 50, push, complete = true), txs, opening, push + 700_000))
+        // A missed 30 ₴ fee: shown as a difference, never folded into the opening balance.
+        val m = BankBalanceCheck.mismatch(BankBalance("pumb", opening - 80, push, complete = true), txs, opening, push + 700_000)!!
+        assertEquals(30.0, m.diff, 0.001)
+        assertNull(m.anchor)
+        assertNull(m.fixedAmount)
+    }
+
     @Test fun oldFigureIsIgnored() {
         assertNull(BankBalanceCheck.mismatch(BankBalance("pumb", 1.0, push), listOf(tx(329.0, push + 5_000)), opening, push + 15L * 86_400_000))
     }

@@ -6,8 +6,11 @@ import ua.rytm.app.ui.screens.finance.TxType
 import kotlin.math.abs
 import kotlin.math.round
 
-/** The balance a bank push reported for one wallet («Доступно: 460.13UAH»), and when. */
-data class BankBalance(val walletId: String, val amount: Double, val at: Long)
+/**
+ * The balance a bank reported for one wallet, and when: a push's «Доступно: 460.13UAH»,
+ * or ([complete]) a Monobank sync's figure, which covers everything saved before [at].
+ */
+data class BankBalance(val walletId: String, val amount: Double, val at: Long, val complete: Boolean = false)
 
 /**
  * Rytm's balance of a wallet disagrees with what the bank last reported.
@@ -17,8 +20,8 @@ data class BalanceMismatch(
     val walletId: String,
     val bank: Double,
     val rytm: Double,
-    /** The operation saved from that push. */
-    val anchor: Transaction,
+    /** The operation saved from that push; null for a Monobank sync's figure. */
+    val anchor: Transaction?,
     /** A new amount for [anchor] that makes both agree, when the gap is small enough to be a rate or fee. */
     val fixedAmount: Double?,
     val at: Long,
@@ -47,6 +50,13 @@ object BankBalanceCheck {
     fun mismatch(snapshot: BankBalance, transactions: List<Transaction>, opening: Double, now: Long): BalanceMismatch? {
         if (now - snapshot.at > MAX_AGE_MS) return null
         val w = snapshot.walletId
+        if (snapshot.complete) {
+            // A sync's figure: only what was saved after it is missing from the bank's side.
+            val later = transactions.filter { (it.walletId == w || it.targetWalletId == w) && it.createdAt > snapshot.at }
+            val atSync = round2(FinanceRepository.walletBalance(transactions, w, opening) - FinanceRepository.walletBalance(later, w))
+            if (abs(atSync - snapshot.amount) < 0.01) return null
+            return BalanceMismatch(w, snapshot.amount, atSync, null, null, snapshot.at)
+        }
         val since = transactions
             .filter { (it.walletId == w || it.targetWalletId == w) && it.createdAt >= snapshot.at - LEAD_MS }
             .sortedBy { it.createdAt }

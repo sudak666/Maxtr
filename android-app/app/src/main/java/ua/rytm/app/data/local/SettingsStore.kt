@@ -255,18 +255,22 @@ class SettingsStore(private val context: Context) {
         (prefs[bankBalancesKey] ?: emptySet()).mapNotNull { entry ->
             if (!entry.startsWith(prefix)) return@mapNotNull null
             val walletId = entry.removePrefix(prefix).substringBeforeLast('=')
-            val value = entry.substringAfterLast('=')
-            val amount = value.substringBefore('@').toDoubleOrNull() ?: return@mapNotNull null
-            val at = value.substringAfter('@').toLongOrNull() ?: return@mapNotNull null
-            ua.rytm.app.bank.BankBalance(walletId, amount, at)
+            val parts = entry.substringAfterLast('=').split('@')
+            val amount = parts[0].toDoubleOrNull() ?: return@mapNotNull null
+            val at = parts.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+            ua.rytm.app.bank.BankBalance(walletId, amount, at, complete = parts.getOrNull(2) == "s")
         }
     }
-    /** [amount] null forgets the wallet's figure (answered or dismissed). */
-    suspend fun setBankBalance(dataUid: String, profileId: String, walletId: String, amount: Double?, at: Long = System.currentTimeMillis()) {
+    /**
+     * [amount] null forgets the wallet's figure (answered or dismissed).
+     * [complete]: a Monobank sync's figure, which covers every operation saved before [at]
+     * ("…@millis@s"); a push's figure covers only up to the push's own operation.
+     */
+    suspend fun setBankBalance(dataUid: String, profileId: String, walletId: String, amount: Double?, at: Long = System.currentTimeMillis(), complete: Boolean = false) {
         val prefix = "$dataUid|$profileId|$walletId="
         context.settingsDataStore.edit { prefs ->
             val kept = (prefs[bankBalancesKey] ?: emptySet()).filterNot { it.startsWith(prefix) }.toSet()
-            prefs[bankBalancesKey] = if (amount == null) kept else kept + "$prefix$amount@$at"
+            prefs[bankBalancesKey] = if (amount == null) kept else kept + "$prefix$amount@$at${if (complete) "@s" else ""}"
         }
     }
 

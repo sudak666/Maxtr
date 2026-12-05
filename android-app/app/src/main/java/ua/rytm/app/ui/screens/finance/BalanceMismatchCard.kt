@@ -72,8 +72,8 @@ fun BalanceMismatchCard(
                     Text(
                         when {
                             fixed == null -> stringResource(R.string.bank_mismatch_other, money(abs(m.diff)))
-                            m.anchor.type == TxType.INCOME -> stringResource(R.string.bank_mismatch_rate_income, money(fixed), money(m.anchor.amount))
-                            else -> stringResource(R.string.bank_mismatch_rate_expense, money(fixed), money(m.anchor.amount))
+                            m.anchor?.type == TxType.INCOME -> stringResource(R.string.bank_mismatch_rate_income, money(fixed), money(m.anchor?.amount ?: 0.0))
+                            else -> stringResource(R.string.bank_mismatch_rate_expense, money(fixed), money(m.anchor?.amount ?: 0.0))
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

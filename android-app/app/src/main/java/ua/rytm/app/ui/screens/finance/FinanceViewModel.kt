@@ -279,7 +279,8 @@ class FinanceViewModel(
     /** The push's estimate was off by a rate or fee: give that operation the bank's real amount. */
     fun fixBalanceMismatch(m: ua.rytm.app.bank.BalanceMismatch) {
         val amount = m.fixedAmount ?: return
-        saveReconciliation(m.walletId, m.anchor.copy(amount = amount), R.string.bank_mismatch_fixed)
+        val anchor = m.anchor ?: return
+        saveReconciliation(m.walletId, anchor.copy(amount = amount), R.string.bank_mismatch_fixed)
     }
 
     /** Anything else (a missed payment, a fee): one operation of the gap, so Rytm reads what the bank does. */
