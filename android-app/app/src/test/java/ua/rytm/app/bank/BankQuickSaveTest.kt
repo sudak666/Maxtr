@@ -41,6 +41,33 @@ class BankQuickSaveTest {
         assertNull(BankQuickSaveReceiver.merchantKey(null))
     }
 
+    @Test fun merchantKeyLooksPastPaymentGateways() {
+        assertEquals("google one", BankQuickSaveReceiver.merchantKey("GOOGLE *GOOGLE*ONE 18M g.co/helppay#GB"))
+        assertEquals("google chatgpt", BankQuickSaveReceiver.merchantKey("GOOGLE *ChatGPT g.co/helppay#GB"))
+        assertEquals("google cloud", BankQuickSaveReceiver.merchantKey("GOOGLE*CLOUD WRZQ4F CC GOOGLE.COMIE"))
+        assertEquals("google youtube", BankQuickSaveReceiver.merchantKey("Google YouTube"))
+        // Nothing usable after the gateway: the gateway itself.
+        assertEquals("apple.com/bill", BankQuickSaveReceiver.merchantKey("APPLE.COM/BILL ITUNES.COM"))
+        assertEquals("google", BankQuickSaveReceiver.merchantKey("GOOGLE"))
+    }
+
+    @Test fun googleServicesNoLongerMixIntoOneMerchant() {
+        val cats = listOf("Підписки", "Розваги")
+        fun sub(cat: String, comment: String) = tx(cat, comment = comment)
+        val history = List(3) { sub("Підписки", "GOOGLE *GOOGLE*ONE 18M g.co/helppay#GB") } + sub("Розваги", "GOOGLE *Brawl Stars g.co/helppay#GB")
+        assertEquals("Підписки", BankQuickSaveReceiver.confidentCategory(history, cats, false, "GOOGLE *GOOGLE*ONE 18M g.co/helppay#GB"))
+    }
+
+    @Test fun merchantSubcategoryOnlyWhenConsistent() {
+        fun t(sub: String?, comment: String = "GOOGLE *GOOGLE*ONE 18M") =
+            Transaction(id = Math.random().toString(), type = TxType.EXPENSE, amount = 1.0, date = "2026-10-10", walletId = "w", category = "Підписки", subcategory = sub, comment = comment)
+        val subs = listOf("Google One", "YouTube")
+        assertEquals("Google One", BankQuickSaveReceiver.merchantSubcategory(listOf(t("Google One"), t("Google One"), t("YouTube", "Google YouTube")), false, "GOOGLE *GOOGLE*ONE 18M", "Підписки", subs))
+        assertNull(BankQuickSaveReceiver.merchantSubcategory(listOf(t("Google One"), t(null)), false, "GOOGLE *GOOGLE*ONE 18M", "Підписки", subs))
+        assertNull(BankQuickSaveReceiver.merchantSubcategory(listOf(t("Видалена")), false, "GOOGLE *GOOGLE*ONE 18M", "Підписки", subs))
+        assertNull(BankQuickSaveReceiver.merchantSubcategory(listOf(t("Google One")), false, "GOOGLE *GOOGLE*ONE 18M", "Розваги", subs))
+    }
+
     @Test fun quickCategoriesPreferFrequentThenTopUp() {
         val txs = listOf(tx("Кафе"), tx("Кафе"), tx("Транспорт"), tx("Старе", date = "2026-01-01"))
         val cats = listOf("Продукти", "Кафе", "Транспорт", "Старе", "Інше")

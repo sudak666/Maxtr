@@ -74,12 +74,19 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
             id = java.util.UUID.randomUUID().toString(),
             type = if (prefill.isIncome) TxType.INCOME else TxType.EXPENSE,
             amount = prefill.amount, currency = wallet.currency, date = LocalDate.now().toString(),
-            walletId = wallet.id, category = category, comment = prefill.comment?.takeIf { it.isNotBlank() },
+            walletId = wallet.id, category = category, subcategory = subcategoryFor(app, prefill.isIncome, prefill.comment, category),
+            comment = prefill.comment?.takeIf { it.isNotBlank() },
             createdBy = me?.uid, createdByName = me?.displayName?.takeIf { it.isNotBlank() } ?: me?.email?.substringBefore('@'),
         )
         app.transactionsSyncRepository.saveTransaction(path.first, path.second, tx.toEntity())
         app.financeRepository.upsertTransaction(tx)
         notifySaved(context, notifId, tx, wallet.name)
+    }
+
+    private suspend fun subcategoryFor(app: RytmApplication, isIncome: Boolean, merchant: String?, category: String): String? {
+        val type = if (isIncome) TxType.INCOME else TxType.EXPENSE
+        val subs = app.financeRepository.subcategoriesByKey.first()[ua.rytm.app.data.subKey(type.name, category)].orEmpty()
+        return merchantSubcategory(app.financeRepository.transactions.first(), isIncome, merchant, category, subs)
     }
 
     private suspend fun undo(context: Context, app: RytmApplication, intent: Intent) {
@@ -188,13 +195,39 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
         }
 
         /**
+         * The subcategory this merchant always went to inside [category]
+         * («Підписки › Google One»), if it still exists. Any mix → none.
+         */
+        internal fun merchantSubcategory(transactions: List<Transaction>, isIncome: Boolean, merchant: String?, category: String, subcategories: List<String>): String? {
+            val key = merchantKey(merchant) ?: return null
+            val type = if (isIncome) TxType.INCOME else TxType.EXPENSE
+            val past = transactions.filter { it.type == type && it.category == category && merchantKey(it.comment) == key }
+            if (past.isEmpty()) return null
+            return past.map { it.subcategory }.distinct().singleOrNull()?.takeIf { it in subcategories }
+        }
+
+        /** Payment gateways: the word after them names the real merchant. */
+        private val GATEWAYS = setOf("google", "apple", "apple.com/bill", "itunes.com/bill", "paypal", "liqpay", "wfp", "fondy", "portmone")
+
+        /**
          * The merchant's first word, e.g. "Apteka AGP 56 KIYEV UA" → "apteka",
          * so the same chain matches across branches. Saved quick-adds keep the
          * merchant as the comment. Too short or numeric → no match.
+         *
+         * Behind a gateway it is the service after it: «GOOGLE *GOOGLE*ONE» →
+         * "google one", «GOOGLE *ChatGPT» → "google chatgpt". One key for every
+         * Google Play charge mixed YouTube, games and cloud, so no merchant
+         * behind it was ever consistent enough to save on its own (A51, 2026-12-05).
          */
         internal fun merchantKey(text: String?): String? {
-            val w = text?.trim()?.split(' ')?.filter { it.isNotEmpty() }?.firstOrNull()?.lowercase() ?: return null
-            return w.takeIf { it.length >= 3 && it.any(Char::isLetter) }
+            val words = text?.trim()?.split(' ', '*')?.filter { it.isNotEmpty() }?.map { it.lowercase() } ?: return null
+            val first = words.firstOrNull() ?: return null
+            if (first in GATEWAYS) {
+                val service = words.drop(1).dropWhile { it == first }
+                    .firstOrNull { it.length >= 3 && it.any(Char::isLetter) && '.' !in it && '/' !in it }
+                if (service != null) return "$first $service"
+            }
+            return first.takeIf { it.length >= 3 && it.any(Char::isLetter) }
         }
     }
 }
