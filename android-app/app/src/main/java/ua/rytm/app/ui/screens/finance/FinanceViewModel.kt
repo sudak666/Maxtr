@@ -59,6 +59,9 @@ class FinanceViewModel(
 ) : ViewModel() {
 
     companion object {
+        /** Shift days the «Пульс» card can show either side of today: two financial months at most. */
+        private const val SHIFT_MARK_DAYS = 62L
+
         fun factory(app: RytmApplication) = viewModelFactory {
             initializer {
                 FinanceViewModel(
@@ -81,6 +84,9 @@ class FinanceViewModel(
                             lastMonthEarned = ua.rytm.app.ui.screens.shifts.EarningsForecast.forMonth(
                                 java.time.YearMonth.now().minusMonths(1), LocalDate.now(), days, types, schedule,
                             ).earned,
+                            marks = LocalDate.now().let { now ->
+                                Pulse.shiftMarks(now.minusDays(SHIFT_MARK_DAYS), now.plusDays(SHIFT_MARK_DAYS), now, days, types, schedule)
+                            },
                         )
                     },
                     app.recurringSyncRepository,
@@ -871,6 +877,16 @@ class FinanceViewModel(
         CashForecast.forProfile(wallets, transactions, recurring, today, CashForecast.horizonEnd(today), ::toUah)
     }
 
+    /** The «Пульс» card: this financial month's spendable balance, the forecast after today and the shifts under it. */
+    val pulse: Pulse by derivedStateOf {
+        val from = ua.rytm.app.data.FinancialMonth.firstDay(ua.rytm.app.data.FinancialMonth.of(today))
+        val past = CapitalHistory.series(wallets.filter { it.isSpendable }, transactions, from, today, ::toUah)
+        Pulse.build(cashForecast, past, shiftOutlook.marks, today, from)
+    }
+
+    /** Shown once there is something to draw ahead: a spending habit or a planned event. */
+    val showPulse: Boolean by derivedStateOf { wallets.isNotEmpty() && (cashForecast.habit != null || cashForecast.events.isNotEmpty()) }
+
     val isMultiCurrency: Boolean by derivedStateOf { wallets.map { it.currency }.distinct().size > 1 }
 
 
@@ -907,7 +923,12 @@ class FinanceViewModel(
 /** Payday suggestion: move these amounts from [sourceWalletId] to goal wallets. */
 data class SalaryAllocation(val sourceWalletId: String, val currency: String, val shares: List<SalaryAutopilot.GoalShare>, val comment: String?)
 
-data class ShiftOutlook(val typicalPay: Double? = null, val remainingThisMonth: Double = 0.0, val lastMonthEarned: Double = 0.0)
+data class ShiftOutlook(
+    val typicalPay: Double? = null,
+    val remainingThisMonth: Double = 0.0,
+    val lastMonthEarned: Double = 0.0,
+    val marks: Map<LocalDate, ShiftMark> = emptyMap(),
+)
 
 data class MonthOutlook(val shiftsEarnings: Double, val recurringOut: Double, val recurringIn: Double) {
     val isEmpty: Boolean get() = shiftsEarnings <= 0 && recurringOut <= 0 && recurringIn <= 0

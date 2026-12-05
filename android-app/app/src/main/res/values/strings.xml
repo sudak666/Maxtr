@@ -822,8 +822,6 @@
     <string name="cash_forecast_day_lowest">найменший залишок</string>
     <string name="cash_forecast_day_back">знову в плюсі</string>
     <string name="cash_forecast_chart_desc">Залишок по днях з %1$s по %2$s</string>
-    <string name="cash_forecast_entry">Прогноз</string>
-    <string name="cash_forecast_entry_gap">Прогноз грошей: попереду нестача</string>
     <string name="finance_pace_less">на %1$s менше, ніж за ці дні %2$s</string>
     <string name="finance_pace_more">на %1$s більше, ніж за ці дні %2$s</string>
     <string name="finance_pace_same">як за ці дні %1$s</string>
@@ -931,4 +929,20 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
         <item quantity="many">Ще %d операцій з push-сповіщень буде уточнено за випискою (курс або комісія)</item>
         <item quantity="other">Ще %d операції з push-сповіщень буде уточнено за випискою (курс або комісія)</item>
     </plurals>
+    <!-- Rytm 3.0: the «Пульс» card on Finance -->
+    <string name="pulse_title">Пульс</string>
+    <string name="pulse_payday_today">Виплата сьогодні</string>
+    <string name="pulse_payday_tomorrow">Виплата завтра</string>
+    <plurals name="pulse_payday_in">
+        <item quantity="one">До виплати %d день</item>
+        <item quantity="few">До виплати %d дні</item>
+        <item quantity="many">До виплати %d днів</item>
+        <item quantity="other">До виплати %d дня</item>
+    </plurals>
+    <string name="pulse_per_day">Можна на день</string>
+    <string name="pulse_per_day_until">до %1$s</string>
+    <string name="pulse_on_date">На %1$s</string>
+    <string name="pulse_income">Виплата</string>
+    <string name="pulse_payment">Платіж</string>
+    <string name="pulse_chart_desc">Залишок з %1$s по %2$s: зараз %3$s, на кінець %4$s</string>
 </resources>
