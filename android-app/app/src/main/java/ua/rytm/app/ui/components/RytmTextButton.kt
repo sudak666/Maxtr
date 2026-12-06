@@ -21,8 +21,9 @@ fun RytmTextButton(
     enabled: Boolean = true,
     shape: Shape = ButtonDefaults.textShape,
     colors: ButtonColors = ButtonDefaults.textButtonColors(contentColor = RytmSemantic.link),
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit,
-) = TextButton(onClick = onClick, modifier = modifier, enabled = enabled, shape = shape, colors = colors, content = content)
+) = TextButton(onClick = onClick, modifier = modifier, enabled = enabled, shape = shape, colors = colors, contentPadding = contentPadding, content = content)
 
 /**
  * OutlinedButton with the same [RytmSemantic.link] default content color as

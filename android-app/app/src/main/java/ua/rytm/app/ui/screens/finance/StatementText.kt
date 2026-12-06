@@ -18,14 +18,32 @@ object StatementText {
     )
     /** A phone or reference number: six digits or more at the end. */
     private val reference = Regex("""\s+\+?\d{6,}$""")
+    /** Google's own charges: «GOOGLE *GOOGLE*ONE» — the service follows the star. */
+    private val googleGateway = Regex("""^GOOGLE\s*\*\s*""", RegexOption.IGNORE_CASE)
+    /** A plan code at the end: «18M» (a bare number may be the user's own). */
+    private val shortCode = Regex("""\s+\d{1,4}[A-Za-z]$""")
 
     fun clean(raw: String): String {
-        var s = raw.trim().replace(gateway, "")
+        var s = raw.trim().replace(gateway, "").replace(googleGateway, "").replace('*', ' ')
+        // Links and support anchors («g.co/helppay#GB») name the gateway, not the merchant.
+        s = s.split(Regex("""\s+""")).filterNot { '/' in it || '#' in it }.joinToString(" ")
         // City and country come in either order and sometimes after a reference.
         repeat(2) {
-            s = s.replace(reference, "").replace(country, "").replace(city, "")
+            s = s.replace(reference, "").replace(country, "").replace(city, "").replace(shortCode, "")
         }
-        return s.trim().ifEmpty { raw.trim() }
+        return titleCase(s.trim()).ifEmpty { raw.trim() }
+    }
+
+    /**
+     * «GOOGLE ONE» → «Google One», «VODAFONE» → «Vodafone»: a statement in
+     * capitals shouts in a quiet second line. Mixed case and a lone short
+     * acronym («ATB», «UA») stay as written.
+     */
+    private fun titleCase(s: String): String {
+        val letters = s.filter(Char::isLetter)
+        if (letters.isEmpty() || letters.any(Char::isLowerCase)) return s
+        if (' ' !in s && letters.length <= 3) return s
+        return s.split(' ').joinToString(" ") { w -> w.lowercase().replaceFirstChar(Char::titlecase) }
     }
 
     /**

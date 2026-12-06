@@ -20,7 +20,7 @@ internal fun MacrobenchmarkScope.startRytm(device: UiDevice) {
 internal fun UiDevice.openFinanceHistory() {
     findObject(By.text("Фінанси"))?.click()
     SystemClock.sleep(600)
-    findObject(By.text("Переглянути всі"))?.click()
+    findObject(By.desc("Переглянути всі"))?.click()
     SystemClock.sleep(600)
 }
 

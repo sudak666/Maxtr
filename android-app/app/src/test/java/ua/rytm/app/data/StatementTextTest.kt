@@ -8,8 +8,8 @@ import ua.rytm.app.ui.screens.finance.StatementText
 /** Statement lines and card numbers as the history row and pickers show them (2026-11-28). */
 class StatementTextTest {
     @Test fun dropsCityCountryAndGateway() {
-        assertEquals("KOLO", StatementText.clean("KOLO KIYEV UA"))
-        assertEquals("VODAFONE", StatementText.clean("RPAY *VODAFONE KYIV"))
+        assertEquals("Kolo", StatementText.clean("KOLO KIYEV UA"))
+        assertEquals("Vodafone", StatementText.clean("RPAY *VODAFONE KYIV"))
         assertEquals("Daineko Yuliia", StatementText.clean("Daineko Yuliia DNIPRO UA"))
         assertEquals("Avrora Multimarket", StatementText.clean("Avrora Multimarket KIYEV UA"))
     }
@@ -17,6 +17,14 @@ class StatementTextTest {
     @Test fun dropsReferencesAndForeignCities() {
         assertEquals("NovaPay", StatementText.clean("NovaPay 380444962757"))
         assertEquals("Google Play Pass", StatementText.clean("Google Play Pass London GB"))
+    }
+
+    // UI audit 2026-12-05: the row showed «GOOGLE *GOOGLE*ONE 18M g.co/helppay#GB».
+    @Test fun googleChargesShowTheService() {
+        assertEquals("Google One", StatementText.clean("GOOGLE *GOOGLE*ONE 18M g.co/helppay#GB"))
+        assertEquals("YouTube", StatementText.clean("GOOGLE *YouTube g.co/helppay#GB"))
+        assertEquals("ATB", StatementText.clean("ATB KYIV UA"))
+        assertEquals("Таксі 2", StatementText.clean("Таксі 2"))
     }
 
     // «Продукти · Коло» over «KOLO» said it twice; the check crosses alphabets.
