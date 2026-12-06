@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,10 +33,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ua.rytm.app.R
 import ua.rytm.app.ui.components.RytmDetailScaffold
@@ -50,6 +53,7 @@ import ua.rytm.app.ui.theme.RytmRadii
 import ua.rytm.app.ui.theme.RytmSemantic
 import ua.rytm.app.ui.theme.RytmSpacing
 import ua.rytm.app.ui.theme.tabularNums
+import java.time.LocalDate
 import kotlin.math.abs
 
 /**
@@ -72,27 +76,37 @@ fun CashForecastScreen(forecast: CashForecast, shiftsLeft: Double, onBack: () ->
         Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
             if (short) {
                 Text(stringResource(R.string.cash_forecast_short_label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // The head is an estimate: whole hryvnias (outside review,
+                // 2026-12-06: «≈» next to kopecks is a false precision). The
+                // sum card below keeps the kopecks, so it still adds up.
                 Text(
-                    stringResource(R.string.cash_forecast_short_head, maskedAmount(formatMoney(forecast.shortfall))),
+                    stringResource(R.string.cash_forecast_short_head, maskedAmount(formatMoney(roundUah(forecast.shortfall)))),
                     style = MaterialTheme.typography.headlineLarge.tabularNums(),
                     fontWeight = FontWeight.Bold,
                     color = RytmSemantic.warning,
                 )
+                // How long the gap lasts and when it ends, when the first dip
+                // holds the deepest point; otherwise where it starts and bottoms.
+                val back = forecast.recoveredDate
                 Text(
-                    if (gapDate == lowestDate) stringResource(R.string.cash_forecast_gap, formatDayMonth(gapDate!!))
-                    else stringResource(R.string.cash_forecast_gap_deepest, formatDayMonth(gapDate!!), formatDayMonth(lowestDate!!)),
+                    when {
+                        back != null && !lowestDate!!.isAfter(back) ->
+                            stringResource(R.string.cash_forecast_dip, formatDayRange(gapDate!!, back.minusDays(1)), formatDayMonth(back))
+                        gapDate == lowestDate -> stringResource(R.string.cash_forecast_gap, formatDayMonth(gapDate!!))
+                        else -> stringResource(R.string.cash_forecast_gap_deepest, formatDayMonth(gapDate!!), formatDayMonth(lowestDate!!))
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    stringResource(R.string.cash_forecast_main, formatDayMonth(forecast.end), maskedAmount(signedMoney(forecast.endBalance))),
+                    stringResource(R.string.cash_forecast_main, formatDayMonth(forecast.end), maskedAmount(signedMoney(roundUah(forecast.endBalance)))),
                     style = MaterialTheme.typography.bodyMedium.tabularNums(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(stringResource(R.string.cash_forecast_subtitle, formatDayMonth(forecast.end)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    maskedAmount(signedMoney(forecast.endBalance) + "\u00A0₴"),
+                    maskedAmount(signedMoney(roundUah(forecast.endBalance)) + "\u00A0₴"),
                     style = MaterialTheme.typography.headlineLarge.tabularNums(),
                     fontWeight = FontWeight.Bold,
                     color = if (forecast.endBalance < 0) RytmSemantic.warning else MaterialTheme.colorScheme.onSurface,
@@ -117,7 +131,8 @@ fun CashForecastScreen(forecast: CashForecast, shiftsLeft: Double, onBack: () ->
                         stringResource(R.string.cash_forecast_habit),
                         "−" + formatMoney(forecast.unplannedSpend),
                         // Masked too: the daily rate times the days is the sum itself.
-                        stringResource(R.string.cash_forecast_habit_hint, maskedAmount(formatMoney(habit.perDay)), forecast.unplannedDays),
+                        if (forecast.todayRest > 0) stringResource(R.string.cash_forecast_habit_hint_today, maskedAmount(formatMoney(habit.perDay)), forecast.unplannedDays, maskedAmount(formatMoney(forecast.todayRest)))
+                        else stringResource(R.string.cash_forecast_habit_hint, maskedAmount(formatMoney(habit.perDay)), forecast.unplannedDays),
                         color = RytmSemantic.signed(-1.0),
                     )
                 }
@@ -194,20 +209,39 @@ private fun KeyDayRow(day: ForecastDay, forecast: CashForecast) {
     val labels = mutableListOf<String>()
     for (event in day.events) labels += localizedDomainText(event.label)
     val title = if (labels.isNotEmpty()) labels.joinToString(" · ") else stringResource(R.string.cash_forecast_habit)
-    val amount = if (day.events.isNotEmpty()) day.events.sumOf { it.amountUah } else -(forecast.habit?.perDay ?: 0.0)
+    val today = forecast.path.firstOrNull()?.date
+    val usual = if (day.date == today) forecast.todayRest else forecast.habit?.perDay ?: 0.0
+    val amount = if (day.events.isNotEmpty()) day.events.sumOf { it.amountUah } else -usual
+    val gap = marker != null && day.balance < 0
+    val locale = LocalConfiguration.current.locales[0]
+    // Outside review, 2026-12-06: these are days ahead, so the date leads the
+    // row in its own column, like a calendar, instead of a grey line under
+    // the title. A day in another month than today names its month too.
+    val otherMonth = today != null && (day.date.month != today.month || day.date.year != today.year)
+    val note = listOfNotNull(if (otherMonth) formatDayMonth(day.date) else null, marker).joinToString(" · ").ifEmpty { null }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = RytmSpacing.md)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-            val date = formatDayMonth(day.date)
+        Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                if (marker != null) "$date · $marker" else date,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (marker != null && day.balance < 0) RytmSemantic.warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                day.date.dayOfMonth.toString(),
+                style = MaterialTheme.typography.titleMedium.tabularNums(),
+                fontWeight = FontWeight.Bold,
+                color = if (gap) RytmSemantic.warning else MaterialTheme.colorScheme.onSurface,
             )
+            Text(
+                day.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT_STANDALONE, locale).take(2).replaceFirstChar { it.titlecase(locale) },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(Modifier.weight(1f).padding(start = RytmSpacing.md, end = RytmSpacing.md)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            note?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = if (gap) RytmSemantic.warning else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             val sign = if (amount < 0) "−" else "+"
-            Text(maskedAmount("$sign${formatMoney(abs(amount))}\u00A0₴"), style = MaterialTheme.typography.bodyMedium.tabularNums(), fontWeight = FontWeight.Bold, color = RytmSemantic.signed(amount))
+            Text(maskedAmount("$sign${formatMoney(abs(amount))}00A0₴"), style = MaterialTheme.typography.bodyMedium.tabularNums(), fontWeight = FontWeight.Bold, color = RytmSemantic.signed(amount))
             Text(
                 stringResource(R.string.cash_forecast_after, maskedAmount(formatMoney(day.balance))),
                 style = MaterialTheme.typography.labelSmall.tabularNums(),
@@ -215,6 +249,17 @@ private fun KeyDayRow(day: ForecastDay, forecast: CashForecast) {
             )
         }
     }
+}
+
+/** An estimate's whole hryvnias. */
+private fun roundUah(amount: Double): Double = kotlin.math.round(amount)
+
+/** "7–8 грудня", "30 листопада – 2 грудня", or one day. */
+@Composable
+private fun formatDayRange(from: LocalDate, to: LocalDate): String = when {
+    !to.isAfter(from) -> formatDayMonth(from)
+    from.month == to.month && from.year == to.year -> "${from.dayOfMonth}–${formatDayMonth(to)}"
+    else -> "${formatDayMonth(from)} – ${formatDayMonth(to)}"
 }
 
 /**
@@ -227,6 +272,9 @@ private fun ForecastChart(forecast: CashForecast) {
     val accent = MaterialTheme.colorScheme.primary
     val warning = RytmSemantic.warning
     val zeroColor = MaterialTheme.colorScheme.outline
+    val incomeColor = RytmSemantic.signed(1.0)
+    val paymentColor = RytmSemantic.signed(-1.0)
+    val ring = MaterialTheme.colorScheme.background
     val description = stringResource(R.string.cash_forecast_chart_desc, formatDayMonth(path.first().date), formatDayMonth(path.last().date))
     Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
         // The highest and (below zero) the lowest balance on the path, so the
@@ -257,6 +305,17 @@ private fun ForecastChart(forecast: CashForecast) {
             // One path drawn twice, clipped at zero: accent above, warning below.
             clipRect(bottom = zeroY) { drawPath(line, accent, style = stroke) }
             clipRect(top = zeroY) { drawPath(line, warning, style = stroke) }
+            // Where the line jumps and why: a dot on each income day and on
+            // each payment big enough to show on the scale (outside review,
+            // 2026-12-06: the line showed the shape but not its events).
+            val minJump = span * 0.05
+            path.forEachIndexed { i, d ->
+                val net = d.events.sumOf { it.amountUah }
+                if (d.events.isEmpty() || abs(net) < minJump) return@forEachIndexed
+                val c = Offset(x(i), y(values[i]))
+                drawCircle(ring, radius = 5.dp.toPx(), center = c)
+                drawCircle(if (net > 0) incomeColor else paymentColor, radius = 3.5f * density, center = c)
+            }
             forecast.lowestDate?.let { d ->
                 val i = path.indexOfFirst { it.date == d }
                 if (i >= 0) drawCircle(warning, radius = 4.dp.toPx(), center = Offset(x(i), y(values[i])))
@@ -265,6 +324,8 @@ private fun ForecastChart(forecast: CashForecast) {
         if (low < 0) Text(maskedAmount("−" + formatMoney(-low) + "\u00A0₴"), style = MaterialTheme.typography.labelSmall.tabularNums(), color = RytmSemantic.warning)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatDayMonth(path.first().date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // A middle date, so a dot can be placed in time without a full axis.
+            if (path.size >= 10) Text(formatDayMonth(path[path.size / 2].date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(formatDayMonth(path.last().date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

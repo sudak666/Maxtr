@@ -619,6 +619,7 @@
     <string name="cash_forecast_out">Регулярні платежі</string>
     <string name="cash_forecast_habit">Звичні витрати</string>
     <string name="cash_forecast_habit_hint">%1$s\u00A0₴ на день × %2$d дн.</string>
+    <string name="cash_forecast_habit_hint_today">%1$s ₴ на день × %2$d дн. + сьогодні ще %3$s ₴</string>
     <string name="cash_forecast_end">На %1$s</string>
     <string name="cash_forecast_habit_title">Звичні витрати</string>
     <string name="cash_forecast_habit_explain">Середнє за %1$d дн. без %2$d найдорожчих днів (разові покупки) і без регулярних платежів.</string>
@@ -633,8 +634,9 @@
     <string name="cash_forecast_subtitle">Залишок на %1$s</string>
     <string name="cash_forecast_enough">Вистачить до %1$s</string>
     <string name="cash_forecast_gap">Гроші закінчаться ≈ %1$s</string>
+    <string name="cash_forecast_dip">У мінусі %1$s, з %2$s знову в плюсі</string>
     <string name="cash_forecast_no_history">Замало історії для звичних витрат, тому враховано лише регулярні платежі.</string>
-    <string name="cash_forecast_events">По днях</string>
+    <string name="cash_forecast_events">Ключові дні</string>
     <string name="cash_forecast_no_events">До %1$s немає ні регулярних платежів, ні мінуса.</string>
     <string name="cash_forecast_after">залишок %1$s\u00A0₴</string>
     <string name="cash_forecast_note">Прогноз сягає кінця фінансового місяця, а коли до нього менше двох тижнів — кінця наступного. Початок місяця можна змінити в налаштуваннях.</string>

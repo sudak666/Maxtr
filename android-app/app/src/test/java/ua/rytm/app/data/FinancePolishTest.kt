@@ -31,7 +31,7 @@ class FinancePolishTest {
         assertTrue(wallets[0].isSpendable)
         assertFalse(wallets[1].isSpendable)
         assertTrue(wallets[1].inCapital)
-        val forecast = CashForecast.forProfile(wallets, emptyList(), emptyList(), LocalDate.parse("2026-11-26"), LocalDate.parse("2026-11-30")) { a, _ -> a }
+        val forecast = CashForecast.forProfile(wallets, emptyList(), emptyList(), LocalDate.parse("2026-11-26"), LocalDate.parse("2026-11-30"), { a, _ -> a })
         assertEquals(460.0, forecast.startBalance, 0.001)
     }
 
