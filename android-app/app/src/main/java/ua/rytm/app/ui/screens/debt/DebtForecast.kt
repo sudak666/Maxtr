@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -84,7 +85,13 @@ fun DebtForecastCard(debt: Debt) {
                 )
             }
             val left = if (currentBalance > 0 && avgDown > 0) max(1, ceil(currentBalance / avgDown).roundToInt()) else 0
-            val historyShare = if (left == 0) 1f else (series.size.toFloat() / (series.size + left)).coerceIn(0.35f, 0.8f)
+            // UI audit 2026-12-05: history used to take a share by payment count
+            // (21 payments against 404 left gave the next 30 years less than
+            // two thirds of the width, at a slope that looked like a few years).
+            // Now the paid part is drawn to time scale on a fixed share, and the
+            // projection is visibly cut (a break on the dashed line): two scales
+            // that say so instead of one that pretends.
+            val historyShare = if (left == 0) 1f else 0.55f
             val axis = MaterialTheme.typography.labelSmall
             val axisColor = MaterialTheme.colorScheme.onSurfaceVariant
             val symbol = currencySymbol(debt.currency)
@@ -109,6 +116,7 @@ fun DebtForecastCard(debt: Debt) {
             // even when hundreds of payments remain.
             DebtBurndownCanvas(
                 series,
+                xs = remember(entries) { historyPositions(entries) },
                 historyShare = historyShare,
                 modifier = Modifier.fillMaxWidth().height(if (left > 0) 80.dp else 84.dp).padding(top = if (left > 0) RytmSpacing.xs else RytmSpacing.md)
                     .semantics { contentDescription = burndownSummary },
@@ -226,11 +234,12 @@ private fun InterestLines(debt: Debt, balance: Double, gapDays: Long?) {
 }
 
 @Composable
-private fun DebtBurndownCanvas(series: List<Double>, historyShare: Float, modifier: Modifier) {
+private fun DebtBurndownCanvas(series: List<Double>, xs: List<Float>?, historyShare: Float, modifier: Modifier) {
     val lineColor = MaterialTheme.colorScheme.primary
     val fillColor = lineColor.copy(alpha = 0.34f)
     val transparent = lineColor.copy(alpha = 0f)
     val progress = motionProgress(series, 500)
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
     Canvas(modifier) {
         val w = size.width
@@ -240,7 +249,7 @@ private fun DebtBurndownCanvas(series: List<Double>, historyShare: Float, modifi
         val span = (maxV - minV).let { if (it == 0.0) 1.0 else it }
         val historyW = w * historyShare
 
-        fun xAt(i: Int) = (historyW * i / (series.size - 1))
+        fun xAt(i: Int) = historyW * (xs?.getOrNull(i) ?: (i.toFloat() / (series.size - 1)))
         fun yAt(v: Double): Float {
             val target = (h * (1 - (v - minV) / span)).toFloat()
             return h + (target - h) * progress
@@ -275,7 +284,39 @@ private fun DebtBurndownCanvas(series: List<Double>, historyShare: Float, modifi
                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
             )
             drawCircle(color = lineColor.copy(alpha = 0.6f), radius = 3.dp.toPx(), center = end)
+            // The break: the time scale changes after «зараз». Two short
+            // slanted strokes across the dashed line, on a gap of the card.
+            val from = points.last()
+            val mid = Offset(from.x + (end.x - from.x) * 0.3f, from.y + (end.y - from.y) * 0.3f)
+            val half = 7.dp.toPx()
+            val offset = 3.dp.toPx()
+            drawCircle(color = cardColor, radius = half, center = mid)
+            listOf(-offset, offset).forEach { dx ->
+                drawLine(
+                    color = lineColor.copy(alpha = 0.8f),
+                    start = Offset(mid.x + dx - half * 0.35f, mid.y + half * 0.8f),
+                    end = Offset(mid.x + dx + half * 0.35f, mid.y - half * 0.8f),
+                    strokeWidth = 1.5.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
         }
         drawCircle(color = lineColor, radius = 4.dp.toPx(), center = points.last())
     }
+}
+
+/**
+ * Where each point of the paid part sits, 0..1, by its date: the start one
+ * typical gap before the first payment. Null when a date is missing — the
+ * points are then spread evenly, as before.
+ */
+private fun historyPositions(entries: List<DebtEntry>): List<Float>? {
+    val dates = entries.map { parseDebtEntryDate(it.date) ?: return null }
+    if (dates.size < 2) return null
+    val gaps = dates.zipWithNext { a, b -> java.time.temporal.ChronoUnit.DAYS.between(a, b) }.filter { it > 0 }.sorted()
+    val gap = gaps.getOrNull(gaps.size / 2) ?: 30L
+    val start = dates.first().minusDays(gap)
+    val total = java.time.temporal.ChronoUnit.DAYS.between(start, dates.last()).toFloat()
+    if (total <= 0f || dates.zipWithNext().any { (a, b) -> b < a }) return null
+    return listOf(0f) + dates.map { java.time.temporal.ChronoUnit.DAYS.between(start, it) / total }
 }

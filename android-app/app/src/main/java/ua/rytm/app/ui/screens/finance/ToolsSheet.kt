@@ -627,84 +627,20 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
         // The month in progress is only a part: its segment is dashed (like the
         // forecast in «Пульс») and it stays out of the average.
         val running = vm.currentMonthRunning && months.size > 1 && !hideRunning
-        val minVal = values.minOrNull() ?: 0.0
-        val maxVal = values.maxOrNull() ?: 1.0
-        val span = (maxVal - minVal).takeIf { it > 0 } ?: 1.0
-        val lineColor = MaterialTheme.colorScheme.primary
-        val pointFill = MaterialTheme.colorScheme.surface
-        val zeroColor = MaterialTheme.colorScheme.outline
-        val progress = motionProgress(months, 500)
+        val maxVal = values.maxOrNull() ?: 0.0
         val chartLocale = LocalConfiguration.current.locales[0]
-        val lineSummary = stringResource(R.string.analytics_six_months) + ": " + months.mapIndexed { i, m ->
+        val summary = stringResource(R.string.analytics_six_months) + ": " + months.mapIndexed { i, m ->
             m.yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, chartLocale) + " " + formatMoney(values[i])
         }.joinToString(", ")
-        Canvas(
-            Modifier.fillMaxWidth().height(140.dp)
-                .semantics { contentDescription = lineSummary },
-        ) {
-            val points = values.mapIndexed { i, value ->
-                val x = if (values.size == 1) size.width / 2 else size.width * i / (values.size - 1)
-                val targetY = size.height - ((value - minVal) / span).toFloat() * (size.height - 12.dp.toPx()) - 6.dp.toPx()
-                val y = size.height - (size.height - targetY) * progress
-                Offset(x, y)
-            }
-            // Zero line when the months cross it: the fill alone made a
-            // month with a deficit look like a small positive one.
-            if (minVal < 0 && maxVal > 0) {
-                val zeroY = size.height - ((0 - minVal) / span).toFloat() * (size.height - 12.dp.toPx()) - 6.dp.toPx()
-                drawLine(
-                    zeroColor,
-                    Offset(0f, zeroY),
-                    Offset(size.width, zeroY),
-                    strokeWidth = 1.dp.toPx(),
-                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
-                )
-            }
-            if (points.isNotEmpty()) {
-                val line = Path().apply { moveTo(points.first().x, points.first().y) }
-                val area = Path().apply { moveTo(points.first().x, points.first().y) }
-                val tail = Path()
-                points.drop(1).forEachIndexed { index, point ->
-                    val previous = points[index]
-                    val controlX = (previous.x + point.x) / 2f
-                    val last = running && index == points.size - 2
-                    if (last) {
-                        tail.moveTo(previous.x, previous.y)
-                        tail.cubicTo(controlX, previous.y, controlX, point.y, point.x, point.y)
-                    } else {
-                        line.cubicTo(controlX, previous.y, controlX, point.y, point.x, point.y)
-                    }
-                    area.cubicTo(controlX, previous.y, controlX, point.y, point.x, point.y)
-                }
-                area.lineTo(points.last().x, size.height)
-                area.lineTo(points.first().x, size.height)
-                area.close()
-                drawPath(area, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.24f), lineColor.copy(alpha = 0.02f))))
-                drawPath(line, lineColor.copy(alpha = 0.14f), style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(line, lineColor, style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                if (running) {
-                    drawPath(
-                        tail,
-                        lineColor,
-                        style = Stroke(
-                            width = 3.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx())),
-                        ),
-                    )
-                }
-                points.forEachIndexed { i, point ->
-                    drawCircle(pointFill, radius = 6.dp.toPx(), center = point)
-                    // The running month's point is hollow: not a final figure yet.
-                    if (running && i == points.lastIndex) drawCircle(lineColor, radius = 4.dp.toPx(), center = point, style = Stroke(width = 2.dp.toPx()))
-                    else drawCircle(lineColor, radius = 4.dp.toPx(), center = point)
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val locale = LocalConfiguration.current.locales[0]
-            months.forEach { m -> Text(m.yearMonth.month.getDisplayName(TextStyle.SHORT, locale), style = MaterialTheme.typography.labelSmall) }
-        }
+        // UI audit 2026-12-05: bars, like the Shifts chart, instead of a
+        // glowing line; the running month is a dashed, hollow bar.
+        ua.rytm.app.ui.components.MonthBarsChart(
+            months = months.map { it.yearMonth },
+            values = values,
+            runningLast = running,
+            summary = summary,
+            valueText = { v -> maskedAmount((if (metric == "balance" && v > 0) "+" else if (v < 0) "−" else "") + formatMoney(kotlin.math.abs(v)) + " ₴") },
+        )
         // Two cells with a gap: in one SpaceBetween row two long sums ran
         // into each other («53 473,14 ₴Найбільше:») and off the screen.
         // Only the sums are masked, not the labels.

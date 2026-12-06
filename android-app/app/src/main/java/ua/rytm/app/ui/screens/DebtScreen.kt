@@ -529,21 +529,23 @@ private fun ProgressBarSection(cd: Debt, modifier: Modifier = Modifier) {
 @Composable
 private fun ChipStatsRow(cd: Debt, shiftsLeft: Int?) {
     val due = dueChipInfo(cd)
-    RytmStatChipRow {
+    // Every figure in sight, not a scrolling row cut mid-chip (UI audit 2026-12-05).
+    val tiles = buildList {
         // What the rest costs in work: only an app with both a shift calendar
         // and loans can say it (typical shift pay, loan currency to UAH).
-        if (shiftsLeft != null) item { RytmStatChip(RytmIcons.Work, maskedAmount("≈ " + java.text.NumberFormat.getIntegerInstance().format(shiftsLeft)), androidx.compose.ui.res.pluralStringResource(R.plurals.debt_shifts_left, shiftsLeft)) }
+        if (shiftsLeft != null) add(ua.rytm.app.ui.components.RytmStatTile(maskedAmount("≈ " + java.text.NumberFormat.getIntegerInstance().format(shiftsLeft)), androidx.compose.ui.res.pluralStringResource(R.plurals.debt_shifts_left, shiftsLeft)))
         // With a start amount the progress bar above already says «paid X of Y».
-        if (cd.startAmount <= 0) item { RytmStatChip(RytmIcons.CheckCircle, maskedAmount("${formatMoney(cd.paid())}\u00A0${currencySymbol(cd.currency)}"), stringResource(if (cd.owedToMe) R.string.debt_received else R.string.debt_paid)) }
-        item { RytmStatChip(RytmIcons.Receipt, cd.paymentCount.toString(), stringResource(R.string.debt_payments)) }
+        if (cd.startAmount <= 0) add(ua.rytm.app.ui.components.RytmStatTile(maskedAmount("${formatMoney(cd.paid())} ${currencySymbol(cd.currency)}"), stringResource(if (cd.owedToMe) R.string.debt_received else R.string.debt_paid)))
+        add(ua.rytm.app.ui.components.RytmStatTile(cd.paymentCount.toString(), stringResource(R.string.debt_payments)))
         // The date itself under the days: with «Щомісяця» the stored date
         // (10.11) is past while the chip counts to the next one (10.12),
         // which read as a wrong count (outside review, 2026-11-27).
-        if (due != null) item {
+        if (due != null) {
             val next = runCatching { java.time.LocalDate.parse(cd.nextDueDate()) }.getOrNull()
-            RytmStatChip(RytmIcons.Event, due, next?.let { stringResource(R.string.debt_due_on, ua.rytm.app.ui.components.formatDayMonth(it)) } ?: stringResource(R.string.debt_due_date))
+            add(ua.rytm.app.ui.components.RytmStatTile(due, next?.let { stringResource(R.string.debt_due_on, ua.rytm.app.ui.components.formatDayMonth(it)) } ?: stringResource(R.string.debt_due_date)))
         }
     }
+    ua.rytm.app.ui.components.RytmStatTiles(tiles)
 }
 
 @Composable
