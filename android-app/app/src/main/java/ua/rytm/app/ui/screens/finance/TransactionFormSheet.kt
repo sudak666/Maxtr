@@ -1,5 +1,10 @@
 package ua.rytm.app.ui.screens.finance
 import ua.rytm.app.ui.theme.RytmSpacing
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import ua.rytm.app.ui.components.rememberRytmHaptics
 import ua.rytm.app.ui.components.RytmModalBottomSheet
 import kotlinx.coroutines.CancellationException
@@ -113,7 +118,7 @@ import ua.rytm.app.ui.icons.SwapHoriz
 // mirror js/finance.js's setFinanceType()/readTransactionForm() and
 // js/tx-validation.js exactly. Tags are now real (Tag entity + FilterChip
 // multi-select, see FinanceViewModel.formSelectedTagIds/toggleFormTag()).
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -161,6 +166,7 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     var categoryPickerOpen by rememberSaveable { mutableStateOf(false) }
     var amountFocused by remember { mutableStateOf(false) }
+    val calculatorOn by ua.rytm.app.ui.rytmApp().settingsStore.amountCalculator.collectAsStateWithLifecycle(initialValue = true)
     var tagDialogOpen by rememberSaveable { mutableStateOf(false) }
     if (categoryPickerOpen && vm.form.type != TxType.TRANSFER) CategoryPickerSheet(vm) { categoryPickerOpen = false }
     if (tagDialogOpen) NewTagDialog(onDismiss = { tagDialogOpen = false }, onAdd = { vm.createTagFromForm(it); tagDialogOpen = false })
@@ -219,9 +225,20 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
                     amountField = androidx.compose.ui.text.input.TextFieldValue(vm.form.amountText, androidx.compose.ui.text.TextRange(vm.form.amountText.length))
                 }
                 val amountLabel = stringResource(R.string.transaction_amount_currency, currencySymbol(vm.formWalletCurrency))
-                Text(amountLabel, style = MaterialTheme.typography.labelMedium, color = if (amountInvalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
-                    val amountStyle = MaterialTheme.typography.displayMedium.tabularNums().copy(color = MaterialTheme.colorScheme.onSurface)
+                // UI audit 2026-12-05 (mono/Revolut bar): the sum is the
+                // sheet's one big number, centered, the currency after it in
+                // a muted tone — no «Сума (₴)» label and no underline above
+                // a 30sp field the size of the title.
+                val currencySuffix = " " + currencySymbol(vm.formWalletCurrency)
+                val suffixColor = MaterialTheme.colorScheme.onSurfaceVariant
+                val suffixTransformation = remember(currencySuffix, suffixColor) { AmountSuffixTransformation(currencySuffix, suffixColor) }
+                run {
+                    val amountStyle = MaterialTheme.typography.displayLarge.tabularNums().copy(
+                        fontSize = 44.sp,
+                        lineHeight = 52.sp,
+                        textAlign = TextAlign.Center,
+                        color = if (amountInvalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
                     val calcResult = amountCalcResult(vm.form.amountText, vm.formWalletCurrency)
                     androidx.compose.foundation.text.BasicTextField(
                         value = amountField,
@@ -231,45 +248,36 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
                             else androidx.compose.ui.text.input.TextFieldValue(vm.form.amountText, androidx.compose.ui.text.TextRange(vm.form.amountText.length))
                         },
                         textStyle = amountStyle,
+                        visualTransformation = suffixTransformation,
                         singleLine = true,
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                         keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(vertical = RytmSpacing.sm)
                             .focusRequester(amountFocus)
                             .onFocusChanged { amountFocused = it.isFocused }
                             .semantics { contentDescription = amountLabel },
                         decorationBox = { inner ->
-                            Column {
-                                // The currency is in the label above («Сума (₴)»).
-                                Box {
-                                    if (amountField.text.isEmpty()) Text("0${decimalSeparator}00", style = amountStyle, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                                    inner()
+                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                // Empty: the cursor stands before the hint, not in its middle.
+                                val empty = amountField.text.isEmpty()
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                    Box(if (empty) Modifier.width(2.dp) else Modifier.weight(1f)) { inner() }
+                                    if (empty) {
+                                        Text(
+                                            "0${decimalSeparator}00$currencySuffix",
+                                            style = amountStyle,
+                                            color = (if (amountInvalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.5f),
+                                        )
+                                    }
                                 }
                                 // The result of «2 × 70» stays on the field: a line under it hid behind the keyboard.
                                 calcResult?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = RytmSemantic.link) }
-                                Spacer(Modifier.height(RytmSpacing.xs))
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(if (amountFocused || amountInvalid) 2.dp else 1.dp)
-                                        .background(
-                                            when {
-                                                amountInvalid -> MaterialTheme.colorScheme.error
-                                                amountFocused -> MaterialTheme.colorScheme.primary
-                                                else -> MaterialTheme.colorScheme.outlineVariant
-                                            },
-                                        ),
-                                )
                             }
                         },
                     )
-                    if (vm.form.type != TxType.TRANSFER) {
-                        AmountSideButton(RytmIcons.DocumentScanner, stringResource(R.string.receipt_scan), enabled = !ocrBusy) { scanSourceOpen = true }
-                        // A new transaction only: one line or voice re-fills the whole form.
-                        if (vm.form.editingTxId == null) AmountSideButton(RytmIcons.Mic, stringResource(R.string.quick_entry_button)) { vm.quickEntryOpen = true }
-                    }
                 }
                 val supporting: String? = vm.form.errorRes.takeIf { amountInvalid }?.let { stringResource(it) }
                     ?: vm.form.amountText.takeIf { AmountExpression.isExpression(it) && AmountExpression.evaluate(it) == null }?.let { stringResource(R.string.amount_calc_invalid) }
@@ -282,13 +290,22 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
                         )
                     }
                 supporting?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = if (amountInvalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), color = if (amountInvalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (ocrBusy) Row(horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) { CircularProgressIndicator(Modifier.size(20.dp)); Text(stringResource(R.string.receipt_scanning)) }
-                ocrMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                LazyRow(Modifier.padding(top = RytmSpacing.xs), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
-                    items(listOf(50.0, 100.0, 200.0, 500.0)) { amount ->
-                        AssistChip(onClick = { vm.form.setAmount(amount) }, label = { Text(amount.toLong().toString()) })
+                ocrMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                // Quick sums, then receipt and voice at the row's end: beside
+                // the centered sum they pushed it off center.
+                Row(Modifier.padding(top = RytmSpacing.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+                    LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+                        items(listOf(50.0, 100.0, 200.0, 500.0)) { amount ->
+                            AssistChip(onClick = { vm.form.setAmount(amount) }, label = { Text(amount.toLong().toString()) })
+                        }
+                    }
+                    if (vm.form.type != TxType.TRANSFER) {
+                        AmountSideButton(RytmIcons.DocumentScanner, stringResource(R.string.receipt_scan), enabled = !ocrBusy) { scanSourceOpen = true }
+                        // A new transaction only: one line or voice re-fills the whole form.
+                        if (vm.form.editingTxId == null) AmountSideButton(RytmIcons.Mic, stringResource(R.string.quick_entry_button)) { vm.quickEntryOpen = true }
                     }
                 }
             }
@@ -455,7 +472,10 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
         // sight behind the keyboard, on the form opened most often.
         Column(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             // Pinned with the button: in the scroll they sat under the keyboard.
-            if (amountFocused) OperatorRow(onOperator = vm.form::appendOperator)
+            // Only over the keyboard itself (A51 audit 2026-12-05: with the
+            // keyboard hidden it stayed, louder than the categories and over
+            // «Коментар, мітки»), and only if the calculator is on.
+            if (amountFocused && calculatorOn && WindowInsets.isImeVisible) OperatorRow(onOperator = vm.form::appendOperator)
             // The edit form's scroll could end exactly at the date chips, so
             // its comment and tags read as absent (A51 check 2026-12-05).
             else if (showMore && formScroll.canScrollForward) {
@@ -655,10 +675,16 @@ private fun OperatorRow(onOperator: (Char) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
         ops.forEach { (op, label) ->
             val description = stringResource(label)
+            // Neutral keys, like the keyboard's own: petrol tiles out-shouted
+            // the category grid and the save button.
             androidx.compose.material3.FilledTonalButton(
                 onClick = { onOperator(op) },
                 modifier = Modifier.weight(1f).heightIn(min = RytmDimens.TouchTarget).semantics { this.contentDescription = description },
                 shape = RoundedCornerShape(RytmRadii.Control),
+                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
             ) { Text(op.toString(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.clearAndSetSemantics { }) }
         }
@@ -718,4 +744,25 @@ private fun AmountSideButton(icon: ImageVector, description: String, enabled: Bo
             contentColor = MaterialTheme.colorScheme.primary,
         ),
     ) { Icon(icon, contentDescription = description) }
+}
+
+/** Draws «&nbsp;₴» after a typed sum in a muted tone; the cursor never enters it. */
+private class AmountSuffixTransformation(
+    private val suffix: String,
+    private val color: androidx.compose.ui.graphics.Color,
+) : androidx.compose.ui.text.input.VisualTransformation {
+    override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText {
+        if (text.isEmpty()) return androidx.compose.ui.text.input.TransformedText(text, androidx.compose.ui.text.input.OffsetMapping.Identity)
+        val out = androidx.compose.ui.text.buildAnnotatedString {
+            append(text)
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = color))
+            append(suffix)
+            pop()
+        }
+        val length = text.length
+        return androidx.compose.ui.text.input.TransformedText(out, object : androidx.compose.ui.text.input.OffsetMapping {
+            override fun originalToTransformed(offset: Int) = offset
+            override fun transformedToOriginal(offset: Int) = minOf(offset, length)
+        })
+    }
 }

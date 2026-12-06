@@ -65,6 +65,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { app.widgetSettingsSyncRepository.saveFinancialMonthStart(uid, profileId, day) }
     }
     fun setShowBalanceAfter(show: Boolean) { viewModelScope.launch { app.settingsStore.setShowBalanceAfter(show) } }
+    fun setAmountCalculator(on: Boolean) { viewModelScope.launch { app.settingsStore.setAmountCalculator(on) } }
     fun setPrivacyCacheEnabled(enabled: Boolean) { viewModelScope.launch { app.settingsStore.setPrivacyCacheEnabled(enabled) } }
 
     var csvBusy by mutableStateOf(false)
