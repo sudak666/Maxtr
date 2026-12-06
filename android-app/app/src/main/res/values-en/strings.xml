@@ -609,6 +609,7 @@
     <string name="cash_forecast_out">Recurring payments</string>
     <string name="cash_forecast_habit">Usual spending</string>
     <string name="cash_forecast_habit_hint">%1$s\u00A0₴ a day × %2$d days</string>
+    <string name="cash_forecast_habit_hint_today">%1$s ₴ a day × %2$d days + %3$s ₴ more today</string>
     <string name="cash_forecast_end">On %1$s</string>
     <string name="cash_forecast_habit_title">Usual spending</string>
     <string name="cash_forecast_habit_explain">Average over %1$d days, without the %2$d priciest days (one-off buys) and recurring payments.</string>
@@ -623,8 +624,9 @@
     <string name="cash_forecast_subtitle">Left on %1$s</string>
     <string name="cash_forecast_enough">Enough until %1$s</string>
     <string name="cash_forecast_gap">Money runs out ≈ %1$s</string>
+    <string name="cash_forecast_dip">Below zero %1$s, back above it from %2$s</string>
     <string name="cash_forecast_no_history">Too little history for usual spending, so only recurring payments count.</string>
-    <string name="cash_forecast_events">Day by day</string>
+    <string name="cash_forecast_events">Key days</string>
     <string name="cash_forecast_no_events">No recurring payments and no shortfall until %1$s.</string>
     <string name="cash_forecast_after">%1$s\u00A0₴ left</string>
     <string name="cash_forecast_note">The forecast runs to the end of the financial month, or to the end of the next one when fewer than two weeks are left. You can change the month start in Settings.</string>

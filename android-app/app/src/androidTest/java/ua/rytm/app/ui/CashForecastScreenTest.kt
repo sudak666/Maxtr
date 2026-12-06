@@ -71,7 +71,8 @@ class CashForecastScreenTest {
             LocalDate.parse("2026-11-27"),
             LocalDate.parse("2026-11-30"),
             ua.rytm.app.ui.screens.finance.SpendingHabit(796.31, 60, 6),
-        ) { a, _ -> a }
+            toUah = { a, _ -> a },
+        )
         compose.setContent {
             RytmTheme(darkTheme = true) {
                 CashForecastScreen(forecast, shiftsLeft = 0.0, onBack = {})

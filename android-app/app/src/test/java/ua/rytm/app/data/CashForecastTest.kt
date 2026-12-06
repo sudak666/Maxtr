@@ -93,6 +93,35 @@ class CashForecastTest {
         assertEquals(900.0, f.events[0].balanceAfter, 0.01)
     }
 
+    // Outside review 2026-12-06: «Пульс» splits the balance over today too, so
+    // the forecast charges what is still to come today, not nothing.
+    @Test fun todayRestIsTheDayLeftCappedByWhatWasSpent() {
+        assertEquals(318.6, CashForecast.todayRest(637.19, 0.0, 0.5), 0.01)
+        assertEquals(37.19, CashForecast.todayRest(637.19, 600.0, 0.9), 0.01)
+        assertEquals(0.0, CashForecast.todayRest(637.19, 2_000.0, 1.0), 0.01)
+        assertEquals(31.86, CashForecast.todayRest(637.19, 0.0, 0.05), 0.01)
+        assertEquals(1.0, CashForecast.dayLeft(java.time.LocalTime.MIDNIGHT), 0.0)
+        assertEquals(0.5, CashForecast.dayLeft(java.time.LocalTime.NOON), 0.0)
+    }
+
+    @Test fun todayRestIsChargedAndTheSheetStillAddsUp() {
+        val f = CashForecast.compute(1_000.0, emptyList(), { "UAH" }, today, end, SpendingHabit(100.0, 60, 6), uah, todayRest = 40.0)
+        assertEquals(960.0, f.path.first().balance, 0.01)
+        assertEquals(20 * 100.0 + 40.0, f.unplannedSpend, 0.01)
+        assertEquals(f.startBalance + f.plannedIn - f.plannedOut - f.unplannedSpend, f.endBalance, 0.001)
+    }
+
+    // What went out today counts against today's rest; a rent paid by hand does not.
+    @Test fun forProfileChargesTheRestOfTodayOnly() {
+        val wallet = ua.rytm.app.ui.screens.finance.Wallet(id = "w", name = "Картка", colorHex = 0xFF3AA7BF)
+        val history = (1..20).map { spent("t$it", today.minusDays(it.toLong()).toString(), 100.0) } +
+            spent("now", today.toString(), 30.0)
+        val f = CashForecast.forProfile(listOf(wallet), history, emptyList(), today, end, uah, dayLeft = 0.5)
+        assertEquals(50.0, f.todayRest, 0.01)
+        val late = CashForecast.forProfile(listOf(wallet), history, emptyList(), today, end, uah, dayLeft = 0.1)
+        assertEquals(10.0, late.todayRest, 0.01)
+    }
+
     @Test fun skipsInactivePastAndBeyondEnd() {
         val f = forecast(1_000.0, listOf(rent(1.0, "2026-11-12", active = false), rent(1.0, "2026-12-01")), null)
         assertEquals(0, f.events.size)

@@ -39,9 +39,16 @@ data class CashForecast(
     val habit: SpendingHabit?,
     val plannedIn: Double,
     val plannedOut: Double,
-    /** [SpendingHabit.perDay] times [unplannedDays], the days left after today. */
+    /** [SpendingHabit.perDay] times [unplannedDays], the days left after today, plus [todayRest]. */
     val unplannedSpend: Double,
     val unplannedDays: Int,
+    /**
+     * The usual spending still expected today: the part of the day left, less
+     * what already went out today. The «Пульс» allowance counts today as a day
+     * to spend; before this the forecast skipped it, so the two screens split
+     * the same money over different days (outside review, 2026-12-06).
+     */
+    val todayRest: Double = 0.0,
     val events: List<CashEvent>,
     val endBalance: Double,
     val shortfallDate: LocalDate?,
@@ -117,14 +124,32 @@ data class CashForecast(
             today: LocalDate,
             end: LocalDate,
             toUah: (Double, String) -> Double,
+            dayLeft: Double = dayLeft(java.time.LocalTime.now()),
         ): CashForecast {
             val spendableWallets = wallets.filter { it.isSpendable }
             val spendable = spendableWallets.map { it.id }.toSet()
             val balance = spendableWallets.sumOf { w -> toUah(ua.rytm.app.data.FinanceRepository.walletBalance(transactions, w.id, w.openingBalance), w.currency) }
             val expenses = transactions.forStats(wallets).filter { it.type == TxType.EXPENSE && it.walletId in spendable }
             val planned = recurring.filter { it.walletId in spendable }
-            return compute(balance, planned, { id -> wallets.firstOrNull { it.id == id }?.currency }, today, end, habit(expenses, today, toUah, planned), toUah)
+            val habit = habit(expenses, today, toUah, planned)
+            val spentToday = habitSpending(expenses, planned).filter { it.date.take(10) == today.toString() }.sumOf { toUah(it.amount, it.currency) }
+            return compute(
+                balance, planned, { id -> wallets.firstOrNull { it.id == id }?.currency }, today, end, habit, toUah,
+                todayRest = todayRest(habit?.perDay ?: 0.0, spentToday, dayLeft),
+            )
         }
+
+        /** The share of the day still ahead at [now]: 1 at midnight, near 0 late at night. */
+        fun dayLeft(now: java.time.LocalTime): Double = 1.0 - now.toSecondOfDay() / 86_400.0
+
+        /**
+         * The usual spending still to come today: the day's average for the
+         * part of the day left, but never more than the average less what was
+         * already spent. At 23:00 with nothing spent that is a few hryvnias,
+         * not a whole day that would put the balance below zero tonight.
+         */
+        fun todayRest(perDay: Double, spentToday: Double, dayLeft: Double): Double =
+            kotlin.math.round(minOf(perDay * dayLeft.coerceIn(0.0, 1.0), (perDay - spentToday).coerceAtLeast(0.0)) * 100) / 100
 
         fun compute(
             balanceUah: Double,
@@ -134,6 +159,7 @@ data class CashForecast(
             end: LocalDate,
             habit: SpendingHabit?,
             toUah: (Double, String) -> Double,
+            todayRest: Double = 0.0,
         ): CashForecast {
             val planned = recurring.filter { it.active && it.amount > 0 && it.type != TxType.TRANSFER }.flatMap { r ->
                 val signed = toUah(r.amount, currency(r.walletId) ?: "UAH").let { if (r.type == TxType.EXPENSE) -it else it }
@@ -158,8 +184,8 @@ data class CashForecast(
             var shortfallDate: LocalDate? = null
             var day = today
             while (!day.isAfter(end)) {
-                // Today's spending is already in the balance, or still unknown.
-                if (day != today) balance -= daily
+                // What went out today is in the balance already; only the rest of the day is to come.
+                balance -= if (day == today) todayRest else daily
                 val dayEvents = planned[day].orEmpty().map { (date, label, amount) ->
                     balance += amount
                     CashEvent(date, label, amount, balance)
@@ -177,8 +203,9 @@ data class CashForecast(
                 habit = habit,
                 plannedIn = events.filter { it.amountUah > 0 }.sumOf { it.amountUah },
                 plannedOut = -events.filter { it.amountUah < 0 }.sumOf { it.amountUah },
-                unplannedSpend = daily * days,
+                unplannedSpend = daily * days + todayRest,
                 unplannedDays = days,
+                todayRest = todayRest,
                 events = events,
                 endBalance = balance,
                 shortfallDate = shortfallDate,
@@ -206,6 +233,12 @@ data class CashForecast(
          * expenses that repeat one of [planned] are left out, since they are
          * already planned events.
          */
+        /** Expenses that make the habit: not a recurring occurrence, not a repeat of a planned payment. */
+        private fun habitSpending(expenses: List<Transaction>, planned: List<Recurring>): List<Transaction> {
+            val active = planned.filter { it.active && it.amount > 0 }
+            return expenses.filter { !it.id.startsWith("rec_") && !repeatsPlanned(it, active) }
+        }
+
         fun habit(expenses: List<Transaction>, today: LocalDate, toUah: (Double, String) -> Double, planned: List<Recurring> = emptyList()): SpendingHabit? {
             val active = planned.filter { it.active && it.amount > 0 }
             val parsed = expenses.mapNotNull { t -> runCatching { LocalDate.parse(t.date.take(10)) }.getOrNull()?.let { it to t } }
