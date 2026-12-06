@@ -186,8 +186,7 @@ fun AnalyticsScreen(financeViewModel: FinanceViewModel, onOpenFinance: () -> Uni
 private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) -> Unit) {
     val periodLabels = mapOf(AnalyticsPeriod.MONTH to stringResource(R.string.period_month), AnalyticsPeriod.PREV to stringResource(R.string.period_previous), AnalyticsPeriod.M3 to stringResource(R.string.period_three_months), AnalyticsPeriod.ALL to stringResource(R.string.period_all))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.analytics_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-
+        // «Аналітика витрат і доходів» under «Аналітика» said it twice (UI audit 2026-12-05).
         val periodRowState = androidx.compose.foundation.lazy.rememberLazyListState()
         LazyRow(state = periodRowState, modifier = Modifier.fadingEdges(periodRowState), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             items(AnalyticsPeriod.entries.toList()) { p ->
@@ -195,7 +194,9 @@ private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) ->
             }
         }
 
-        AnalyticsSummary(vm.totalIncome, vm.totalExpense, vm.difference, vm.savingsRate, inProgress = vm.period == AnalyticsPeriod.MONTH)
+        // The donut's centre is the period's expense; the summary repeats it
+        // only when there is no donut (UI audit 2026-12-05: 4 420,07 twice on one screen).
+        AnalyticsSummary(vm.totalIncome, vm.totalExpense, vm.difference, vm.savingsRate, inProgress = vm.period == AnalyticsPeriod.MONTH, showExpense = vm.expenseByCategory.isEmpty())
 
         val expenseChange = vm.expenseChangePercent
         val categoryGrowth = vm.topExpenseGrowth
@@ -258,7 +259,7 @@ private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) ->
  * already repeats the expense total.
  */
 @Composable
-private fun AnalyticsSummary(income: Double, expense: Double, difference: Double, savingsRate: Int, inProgress: Boolean) {
+private fun AnalyticsSummary(income: Double, expense: Double, difference: Double, savingsRate: Int, inProgress: Boolean, showExpense: Boolean = true) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -276,7 +277,7 @@ private fun AnalyticsSummary(income: Double, expense: Double, difference: Double
         }
         @Composable fun uah(v: Double) = maskedAmount(stringResource(R.string.finance_amount_uah, formatMoney(kotlin.math.abs(v))))
         Line(stringResource(R.string.analytics_income_label), "+" + uah(income), ua.rytm.app.ui.theme.RytmSemantic.income)
-        Line(stringResource(R.string.analytics_expense_label), "−" + uah(expense), MaterialTheme.colorScheme.onSurface)
+        if (showExpense) Line(stringResource(R.string.analytics_expense_label), "−" + uah(expense), MaterialTheme.colorScheme.onSurface)
         // «Заощаджено −993 ₴» is a contradiction: a month that spent more
         // than it earned is named for what it is, without a negative rate.
         // A month still running is not «перевитрата» yet: on the 5th, before
@@ -601,7 +602,7 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
     var metric by remember { mutableStateOf("balance") }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
     Column(Modifier.fillMaxWidth().padding(RytmSpacing.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.analytics_six_months), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        ua.rytm.app.ui.components.RytmCardTitle(stringResource(R.string.analytics_six_months))
         // «Різниця» of a month before its payday is a plunge, not a trend
         // (A51 check 2026-12-05: December at −3 191 ₴ dwarfed every finished
         // month), so that view leaves the running month out and says so.

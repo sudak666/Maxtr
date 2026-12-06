@@ -74,16 +74,7 @@ fun DebtForecastCard(debt: Debt) {
     // shape/label treatment as Shifts' IncomeChartSection (step 39).
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(RytmRadii.Chart)) {
         Column(Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(RytmIcons.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.height(15.dp))
-                Text(
-                    stringResource(R.string.debt_forecast_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 7.dp),
-                )
-            }
+            ua.rytm.app.ui.components.RytmCardTitle(stringResource(R.string.debt_forecast_title))
             val left = if (currentBalance > 0 && avgDown > 0) max(1, ceil(currentBalance / avgDown).roundToInt()) else 0
             // UI audit 2026-12-05: history used to take a share by payment count
             // (21 payments against 404 left gave the next 30 years less than

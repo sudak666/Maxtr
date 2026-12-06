@@ -338,7 +338,11 @@ private fun WalletRow(
                             .then(if (expanded) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { colorExpanded = true }.semantics { contentDescription = colorDescription } else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Box(Modifier.size(28.dp).background(Color(wallet.colorHex), CircleShape))
+                        // The wallet's kind in its colour, as on the home screen and in
+                        // the form; a bare dot was a third way to show a wallet (UI audit 2026-12-05).
+                        Box(Modifier.size(32.dp).background(Color(wallet.colorHex).copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(walletKindIcon(wallet.kind), contentDescription = null, tint = Color(wallet.colorHex), modifier = Modifier.size(18.dp))
+                        }
                     }
                         DropdownMenu(expanded = colorExpanded, onDismissRequest = { colorExpanded = false }) {
                             PALETTE.chunked(4).forEach { colors ->
@@ -353,7 +357,8 @@ private fun WalletRow(
                         }
                 }
                 Text(ua.rytm.app.ui.localizedDomainText(if (expanded) nameText else wallet.name), style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(wallet.currency, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // «₴», like every amount; the code stays in the currency field when open.
+                Text(currencySymbol(wallet.currency), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Icon(if (expanded) RytmIcons.ExpandLess else RytmIcons.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (expanded) {

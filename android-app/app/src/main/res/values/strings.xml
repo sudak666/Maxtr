@@ -802,6 +802,7 @@
     <string name="wallet_order_open">Змінити порядок</string>
     <string name="shifts_today_action">Зміна на сьогодні</string>
     <string name="shifts_hero_stats">%1$s год · %2$s · %3$s</string>
+    <string name="shifts_hero_stats_no_off">%1$s год · %2$s</string>
     <plurals name="shifts_count_plural">
         <item quantity="one">%d зміна</item>
         <item quantity="few">%d зміни</item>
@@ -821,8 +822,8 @@
     <string name="cash_forecast_day_lowest">найменший залишок</string>
     <string name="cash_forecast_day_back">знову в плюсі</string>
     <string name="cash_forecast_chart_desc">Залишок по днях з %1$s по %2$s</string>
-    <string name="finance_pace_less">на %1$s менше, ніж за ці дні %2$s</string>
-    <string name="finance_pace_more">на %1$s більше, ніж за ці дні %2$s</string>
+    <string name="finance_pace_less">−%1$s проти цих днів %2$s</string>
+    <string name="finance_pace_more">+%1$s проти цих днів %2$s</string>
     <string name="finance_pace_same">як за ці дні %1$s</string>
     <string name="finance_search_open">Шукати операції</string>
     <string name="finance_search_close">Закрити пошук</string>
@@ -939,7 +940,8 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
         <item quantity="other">До виплати %d дня</item>
     </plurals>
     <string name="pulse_per_day">Можна на день до&#160;%1$s</string>
-    <string name="pulse_per_day_safe">Щоб не піти в мінус&#160;— на день до&#160;%1$s</string>
+    <string name="pulse_per_day_safe">Без мінусу&#160;— на день до&#160;%1$s</string>
+    <string name="pulse_week_title">Наступні 7 днів</string>
     <string name="pulse_on_date">На %1$s</string>
     <string name="pulse_income">Виплата</string>
     <string name="pulse_payment">Платіж</string>

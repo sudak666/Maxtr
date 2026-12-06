@@ -73,7 +73,10 @@ internal fun PulseCard(pulse: Pulse, onClick: () -> Unit) {
         ) {
             PulseHeader(pulse)
             PulseChart(pulse)
-            PulseWeek(pulse)
+            Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+                PulseWeek(pulse)
+                PulseWeekLegend(pulse)
+            }
             PulseFooter(pulse)
         }
     }
@@ -232,6 +235,10 @@ private fun PulseWeek(pulse: Pulse) {
     val locale = LocalConfiguration.current.locales[0]
     val incomeLabel = stringResource(R.string.pulse_income)
     val paymentLabel = stringResource(R.string.pulse_payment)
+    // UI audit 2026-12-05: under the month's line the seven days read as its
+    // axis. Their own caption says they are a closer look, and the dots get a
+    // legend when the week has any.
+    Text(stringResource(R.string.pulse_week_title), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.fillMaxWidth()) {
         pulse.week.forEachIndexed { i, day ->
             val weekday = day.date.dayOfWeek.getDisplayName(TextStyle.SHORT_STANDALONE, locale).take(2).replaceFirstChar { it.titlecase(locale) }
@@ -288,6 +295,21 @@ private fun PulseWeek(pulse: Pulse) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PulseWeekLegend(pulse: Pulse) {
+    val income = pulse.week.any { it.income }
+    val payment = pulse.week.any { it.payment }
+    if (!income && !payment) return
+    Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+        @Composable fun item(color: Color, label: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).background(color, CircleShape))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = RytmSpacing.xs))
+        }
+        if (income) item(RytmSemantic.income, stringResource(R.string.pulse_income))
+        if (payment) item(RytmSemantic.expense, stringResource(R.string.pulse_payment))
     }
 }
 

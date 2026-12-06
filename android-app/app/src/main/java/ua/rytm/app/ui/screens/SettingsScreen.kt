@@ -119,6 +119,7 @@ import ua.rytm.app.ui.icons.AccountBalanceWallet
 import ua.rytm.app.ui.icons.Category
 import ua.rytm.app.ui.icons.CloudDone
 import ua.rytm.app.ui.icons.CurrencyExchange
+import ua.rytm.app.ui.icons.Coins
 import ua.rytm.app.ui.icons.DeleteForever
 import ua.rytm.app.ui.icons.Download
 import ua.rytm.app.ui.icons.Flag
@@ -359,7 +360,7 @@ fun SettingsScreen(onBack: () -> Unit, authViewModel: AuthViewModel = viewModel(
                         link("goals", RytmIcons.Flag, R.string.goals_title, summaries.goals, R.string.settings_goals_subtitle) { openSheet = SettingsSheet.Goals },
                         link("recurring", RytmIcons.Repeat, R.string.recurring_title, summaries.recurring, R.string.settings_recurring_subtitle) { openSheet = SettingsSheet.Recurring },
                         link("auto-rules", RytmIcons.Tune, R.string.auto_rules_title, summaries.autoRules, R.string.settings_auto_rules_subtitle) { openSheet = SettingsSheet.AutoRules },
-                        link("rates", RytmIcons.CurrencyExchange, R.string.rates_title, summaries.rates, R.string.settings_rates_subtitle) { openSheet = SettingsSheet.Rates },
+                        link("rates", RytmIcons.Coins, R.string.rates_title, summaries.rates, R.string.settings_rates_subtitle) { openSheet = SettingsSheet.Rates },
                     ))
                 }
                 settingsGroup("shifts", R.string.nav_shifts, buildList {
@@ -679,7 +680,7 @@ internal class SettingsItem(val key: String, val content: @Composable SettingsRo
 private fun LazyListScope.settingsGroup(key: String, @StringRes label: Int?, rows: List<SettingsItem>, danger: Boolean = false) {
     if (rows.isEmpty()) return
     if (label != null) item(key = "$key-label") {
-        SettingsSectionLabel(stringResource(label), color = if (danger) MaterialTheme.colorScheme.error else ua.rytm.app.ui.theme.RytmSemantic.link)
+        SettingsSectionLabel(stringResource(label), color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (rows.size == 1) {
         item(key = "$key-${rows[0].key}") { SettingsGroupCard { rows[0].content(this) } }

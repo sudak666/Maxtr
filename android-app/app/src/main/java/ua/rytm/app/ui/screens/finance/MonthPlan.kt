@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import ua.rytm.app.R
 import ua.rytm.app.data.SUB_BUDGET_SEPARATOR
 import ua.rytm.app.ui.icons.CurrencyExchange
+import ua.rytm.app.ui.icons.Coins
 import ua.rytm.app.ui.icons.Flag
 import ua.rytm.app.ui.icons.PieChart
 import ua.rytm.app.ui.icons.RytmIcons
@@ -80,7 +81,7 @@ internal fun MonthPlanSection(
         Text(
             stringResource(R.string.home_plan_title),
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = RytmSpacing.xs),
         )
         if (lines.isNotEmpty()) {
@@ -109,7 +110,7 @@ internal fun MonthPlanSection(
                 PlanChip(stringResource(R.string.budgets_title), RytmIcons.PieChart, onBudgets)
                 PlanChip(stringResource(R.string.goals_title), RytmIcons.Flag, onGoals)
             }
-            PlanChip(stringResource(R.string.tools_title), RytmIcons.CurrencyExchange, onTools)
+            PlanChip(stringResource(R.string.tools_title), RytmIcons.Coins, onTools)
         }
     }
 }

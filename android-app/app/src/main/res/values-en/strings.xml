@@ -792,6 +792,7 @@
     <string name="wallet_order_open">Change order</string>
     <string name="shifts_today_action">Today\'s shift</string>
     <string name="shifts_hero_stats">%1$s h · %2$s · %3$s</string>
+    <string name="shifts_hero_stats_no_off">%1$s h · %2$s</string>
     <plurals name="shifts_count_plural">
         <item quantity="one">%d shift</item>
         <item quantity="other">%d shifts</item>
@@ -807,8 +808,8 @@
     <string name="cash_forecast_day_lowest">lowest point</string>
     <string name="cash_forecast_day_back">back above zero</string>
     <string name="cash_forecast_chart_desc">Balance by day from %1$s to %2$s</string>
-    <string name="finance_pace_less">%1$s less than the same days of %2$s</string>
-    <string name="finance_pace_more">%1$s more than the same days of %2$s</string>
+    <string name="finance_pace_less">−%1$s vs the same days of %2$s</string>
+    <string name="finance_pace_more">+%1$s vs the same days of %2$s</string>
     <string name="finance_pace_same">Same as the same days of %1$s</string>
     <string name="finance_search_open">Search operations</string>
     <string name="finance_search_close">Close search</string>
@@ -915,7 +916,8 @@ iPhone: open %2$s and tap Subscribe.</string>
         <item quantity="other">%d days to payday</item>
     </plurals>
     <string name="pulse_per_day">Per day until %1$s</string>
-    <string name="pulse_per_day_safe">To stay above zero, per day until %1$s</string>
+    <string name="pulse_per_day_safe">Above zero: per day until %1$s</string>
+    <string name="pulse_week_title">Next 7 days</string>
     <string name="pulse_on_date">On %1$s</string>
     <string name="pulse_income">Payday</string>
     <string name="pulse_payment">Payment</string>
