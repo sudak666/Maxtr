@@ -322,7 +322,6 @@ internal fun ForecastCard(current: MonthForecast, next: MonthForecast, goal: Dou
 @Composable
 internal fun IncomeChartSection(months: List<ShiftsViewModel.MonthEarning>) {
     val locale = LocalConfiguration.current.locales[0]
-    val progress = motionProgress(months, 500)
     Card(shape = RoundedCornerShape(RytmRadii.AuthCard)) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 14.dp)) {
@@ -335,68 +334,21 @@ internal fun IncomeChartSection(months: List<ShiftsViewModel.MonthEarning>) {
                     modifier = Modifier.padding(start = 7.dp),
                 )
             }
-            val maxVal = (months.maxOfOrNull { it.earned } ?: 0.0).coerceAtLeast(1.0)
-            val curYm = YearMonth.now()
-            val purple = MaterialTheme.colorScheme.primary
-            // Heights alone gave no sums (outside review, 2026-11-27): the
-            // chosen month's sum sits above the bars, the current one first;
-            // a tap on another bar shows its own.
-            var selected by remember(months) { mutableStateOf(months.indexOfFirst { it.yearMonth == curYm }.takeIf { it >= 0 } ?: months.lastIndex) }
-            months.getOrNull(selected)?.let { m ->
-                Text(
-                    m.yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) } + " · " +
-                        maskedAmount(stringResource(R.string.money_uah, formatMoney(m.earned))),
-                    style = MaterialTheme.typography.titleSmall.tabularNums(),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = RytmSpacing.sm).clearAndSetSemantics {},
-                )
-            }
-            // The chart was invisible to TalkBack: a bare Row of colored
-            // Boxes with no semantics at all. One spoken summary carries the
-            // same information the sighted reading does.
             val monthAmounts = months.map { m ->
                 m.yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, locale) + " " +
                     stringResource(R.string.money_uah, formatMoney(m.earned))
             }
-            val chartSummary = stringResource(R.string.shifts_income_chart) + ": " + monthAmounts.joinToString(", ")
-            Row(
-                Modifier.fillMaxWidth().height(80.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = chartSummary }
-                    .pointerInput(months) {
-                        detectTapGestures { o -> if (months.isNotEmpty()) selected = (o.x / size.width * months.size).toInt().coerceIn(0, months.lastIndex) }
-                    },
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                months.forEachIndexed { i, m ->
-                    val isCur = i == selected
-                    val heightFraction = ((m.earned / maxVal).coerceIn(0.0, 1.0).toFloat().coerceAtLeast(0.02f) * progress)
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(heightFraction)
-                                .background(if (isCur) purple else purple.copy(alpha = 0.35f), RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)),
-                        )
-                    }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 3.dp).clearAndSetSemantics {},
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                months.forEachIndexed { i, m ->
-                    val isCur = i == selected
-                    ua.rytm.app.ui.components.FitText(
-                        m.yearMonth.month.getDisplayName(TextStyle.SHORT, locale).trimEnd('.'),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelSmall.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-                        fontWeight = if (isCur) FontWeight.Black else FontWeight.Bold,
-                        color = if (isCur) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        minSize = androidx.compose.ui.unit.TextUnit(8f, androidx.compose.ui.unit.TextUnitType.Sp),
-                    )
-                }
-            }
+            val moneyFormat = stringResource(R.string.money_uah, "%s")
+            // Shared with Analytics (UI audit 2026-12-05); the month in
+            // progress is a dashed bar, its sum still growing.
+            ua.rytm.app.ui.components.MonthBarsChart(
+                months = months.map { it.yearMonth },
+                values = months.map { it.earned },
+                runningLast = months.lastOrNull()?.yearMonth == YearMonth.now(),
+                summary = stringResource(R.string.shifts_income_chart) + ": " + monthAmounts.joinToString(", "),
+                valueText = { v -> maskedAmount(moneyFormat.replace("%s", formatMoney(v))) },
+                chartHeight = 80.dp,
+            )
         }
     }
 }

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -130,6 +132,51 @@ private val FillOrScrollArrangement = object : Arrangement.Horizontal {
             with(Arrangement.spacedBy(spacing)) { arrange(totalSize, sizes, layoutDirection, outPositions) }
         } else {
             with(Arrangement.SpaceBetween) { arrange(totalSize, sizes, layoutDirection, outPositions) }
+        }
+    }
+}
+
+/** One cell of [RytmStatTiles]. */
+data class RytmStatTile(val value: String, val label: String)
+
+/**
+ * Up to three figures side by side, four as two rows of two: every one in
+ * sight. UI audit 2026-12-05: on Loans the scrolling chip row cut its third
+ * chip in half («4 д… до…»), which read as a layout bug rather than «scroll
+ * for more». No icon badge, so a 360dp screen at font scale 1.3 still fits;
+ * the value shrinks to fit and the label may take two lines.
+ */
+@Composable
+fun RytmStatTiles(tiles: List<RytmStatTile>, modifier: Modifier = Modifier) {
+    if (tiles.isEmpty()) return
+    val rows = if (tiles.size > 3) tiles.chunked(2) else listOf(tiles)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+                row.forEach { tile ->
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(RytmRadii.Card))
+                            .padding(horizontal = RytmSpacing.md, vertical = RytmSpacing.sm)
+                            .semantics(mergeDescendants = true) { contentDescription = "${tile.label}: ${tile.value}" },
+                    ) {
+                        FitText(
+                            tile.value,
+                            style = MaterialTheme.typography.titleSmall.tabularNums(),
+                            fontWeight = FontWeight.Black,
+                        )
+                        Text(
+                            tile.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
