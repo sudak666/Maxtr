@@ -83,6 +83,13 @@ class ShiftTypesManagerViewModel(
         persist { repository.updateShiftType(uid, profileId, type.copy(name = clean, short = clean.take(4))) }
     }
 
+    /** Up to two characters for the calendar token; blank = the name's first letter. */
+    fun updateCode(type: ShiftType, code: String) {
+        val clean = code.filterNot(Char::isWhitespace).take(2).uppercase()
+        if (clean == type.code) return
+        persist { repository.updateShiftType(uid, profileId, type.copy(code = clean)) }
+    }
+
     fun updateAmount(type: ShiftType, amount: Double) {
         persist { repository.updateShiftType(uid, profileId, type.copy(amount = amount)) }
     }

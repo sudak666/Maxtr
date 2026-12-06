@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.res.stringResource
 import ua.rytm.app.R
 import ua.rytm.app.ui.localizedDomainText
@@ -130,6 +131,7 @@ fun ShiftTypesManagerContent(viewModel: ShiftTypesManagerViewModel, showTitle: B
                 expanded = viewModel.expandedId == type.id,
                 onToggleEdit = { viewModel.toggleEdit(type.id) },
                 onNameChange = { viewModel.updateName(type, it) },
+                onCodeChange = { viewModel.updateCode(type, it) },
                 onAmountChange = { viewModel.updateAmount(type, it) },
                 onHoursChange = { viewModel.updateHours(type, it) },
                 onIsOffChange = { viewModel.updateIsOff(type, it) },
@@ -198,6 +200,7 @@ private fun ShiftTypeRow(
     expanded: Boolean,
     onToggleEdit: () -> Unit,
     onNameChange: (String) -> Unit,
+    onCodeChange: (String) -> Unit,
     onAmountChange: (Double) -> Unit,
     onHoursChange: (Double) -> Unit,
     onIsOffChange: (Boolean) -> Unit,
@@ -231,18 +234,36 @@ private fun ShiftTypeRow(
             var hoursText by remember(type.id) { mutableStateOf(ua.rytm.app.ui.screens.finance.moneyInputText(type.hours)) }
             var hoursTextEdited by remember(type.id) { mutableStateOf(false) }
 
-            OutlinedTextField(
-                value = nameText,
-                onValueChange = { nameText = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                isError = nameText.isBlank(),
-                supportingText = if (nameText.isBlank()) ({ Text(stringResource(R.string.validation_name_required)) }) else null,
-                label = { Text(stringResource(R.string.field_name)) },
-            )
+            // The calendar token. Blank falls back to the name's first letter,
+            // so «Денна зміна» and «Денна (підвищена)» both read «Д» until one
+            // gets its own code (UI audit 2026-12-06).
+            var codeText by remember(type.id) { mutableStateOf(type.code) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+                OutlinedTextField(
+                    value = nameText,
+                    onValueChange = { nameText = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    isError = nameText.isBlank(),
+                    supportingText = if (nameText.isBlank()) ({ Text(stringResource(R.string.validation_name_required)) }) else null,
+                    label = { Text(stringResource(R.string.field_name)) },
+                )
+                OutlinedTextField(
+                    value = codeText,
+                    onValueChange = { codeText = it.filterNot(Char::isWhitespace).take(2) },
+                    modifier = Modifier.width(88.dp),
+                    singleLine = true,
+                    placeholder = { Text(nameText.trim().take(1).uppercase()) },
+                    label = { Text(stringResource(R.string.shift_code)) },
+                )
+            }
             androidx.compose.runtime.LaunchedEffect(nameText) {
                 kotlinx.coroutines.delay(400)
                 if (nameText != type.name) onNameChange(nameText)
+            }
+            androidx.compose.runtime.LaunchedEffect(codeText) {
+                kotlinx.coroutines.delay(400)
+                if (codeText != type.code) onCodeChange(codeText)
             }
 
             // Same Switch as the create form; a day off has no pay or hours to edit.
