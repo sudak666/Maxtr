@@ -20,11 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.delay
 import ua.rytm.app.ui.LocalReducedMotion
@@ -36,7 +34,9 @@ import ua.rytm.app.ui.theme.RytmRadii
 /**
  * The one search bar used everywhere (Finance history, Settings): filled pill,
  * no outline, "<prefix> <hint>" placeholder whose hint word slides through
- * [hints] while the field is empty and unfocused (static under reduced motion).
+ * [hints] while the field is empty (static under reduced motion). It keeps
+ * turning while focused: Finance opens its search already focused, and a hint
+ * that stopped on focus was never seen there (owner, 2026-12-06, as in ПУМБ).
  */
 @Composable
 fun RytmSearchField(
@@ -49,8 +49,7 @@ fun RytmSearchField(
 ) {
     val reducedMotion = LocalReducedMotion.current
     var hintIndex by remember { mutableIntStateOf(0) }
-    var focused by remember { mutableStateOf(false) }
-    val animateHint = value.isEmpty() && !focused && !reducedMotion && hints.size > 1
+    val animateHint = value.isEmpty() && !reducedMotion && hints.size > 1
     LaunchedEffect(animateHint) {
         while (animateHint) {
             delay(2600)
@@ -60,7 +59,7 @@ fun RytmSearchField(
     TextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(RytmRadii.Pill),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
