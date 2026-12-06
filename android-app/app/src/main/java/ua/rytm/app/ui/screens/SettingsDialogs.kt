@@ -41,9 +41,8 @@ import ua.rytm.app.ui.icons.CheckCircle
 import ua.rytm.app.ui.icons.CloudDone
 import ua.rytm.app.ui.icons.GridView
 import ua.rytm.app.ui.icons.RytmIcons
-import ua.rytm.app.ui.icons.Star
-import ua.rytm.app.ui.icons.TrendingUp
 import ua.rytm.app.ui.icons.UploadFile
+import ua.rytm.app.ui.icons.Star
 import ua.rytm.app.ui.rytmApp
 import ua.rytm.app.ui.screens.finance.AutoRulesManagerSheet
 import ua.rytm.app.ui.screens.finance.BudgetsManagerSheet
@@ -57,7 +56,6 @@ import ua.rytm.app.ui.screens.finance.WidgetsManagerSheet
 import ua.rytm.app.ui.screens.pin.PinSettingsSheet
 import ua.rytm.app.ui.screens.pin.PinViewModel
 import ua.rytm.app.ui.screens.shifts.ShiftTypesManagerSheet
-import ua.rytm.app.ui.theme.GreenDark
 import ua.rytm.app.ui.theme.OrangeDark
 import ua.rytm.app.ui.theme.Pink
 import ua.rytm.app.ui.theme.RytmRadii
@@ -267,10 +265,10 @@ fun PremiumDialogContent(
                 Text(stringResource(if (owned) R.string.premium_active else R.string.premium_body))
                 // «Річний план · поновиться 27 грудня»: what a subscriber looks for first.
                 statusLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) }
-                PremiumPerkRow(RytmIcons.CheckCircle, GreenDark, stringResource(R.string.premium_sync_title), stringResource(R.string.premium_sync_body))
-                PremiumPerkRow(RytmIcons.TrendingUp, GreenDark, stringResource(R.string.premium_import_title), stringResource(R.string.premium_import_body))
-                PremiumPerkRow(RytmIcons.CloudDone, GreenDark, stringResource(R.string.premium_auto_title), stringResource(R.string.premium_auto_body))
-                PremiumPerkRow(RytmIcons.GridView, GreenDark, stringResource(R.string.premium_pdf_title), stringResource(R.string.premium_pdf_body))
+                PremiumPerkRow(RytmIcons.CheckCircle, MaterialTheme.colorScheme.primary, stringResource(R.string.premium_sync_title), stringResource(R.string.premium_sync_body))
+                PremiumPerkRow(RytmIcons.UploadFile, MaterialTheme.colorScheme.primary, stringResource(R.string.premium_import_title), stringResource(R.string.premium_import_body))
+                PremiumPerkRow(RytmIcons.CloudDone, MaterialTheme.colorScheme.primary, stringResource(R.string.premium_auto_title), stringResource(R.string.premium_auto_body))
+                PremiumPerkRow(RytmIcons.GridView, MaterialTheme.colorScheme.primary, stringResource(R.string.premium_pdf_title), stringResource(R.string.premium_pdf_body))
                 // Loading, failed and "not sold here" used to be one message: «недоступно» while still loading.
                 if (!owned && plans.isEmpty()) when (offersState) {
                     ua.rytm.app.data.OffersState.LOADING -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {

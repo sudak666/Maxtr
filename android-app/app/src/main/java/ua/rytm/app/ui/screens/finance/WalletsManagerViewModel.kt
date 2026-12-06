@@ -40,6 +40,8 @@ class WalletsManagerViewModel(
     }
 
     var wallets by mutableStateOf<List<Wallet>>(emptyList())
+    /** Each wallet's balance now, shown on its row (UI audit 2026-12-06). */
+    var balances by mutableStateOf<Map<String, Double>>(emptyMap())
         private set
 
     @get:StringRes
@@ -57,6 +59,9 @@ class WalletsManagerViewModel(
 
     init {
         repository.wallets.onEach { wallets = it }.launchIn(viewModelScope)
+        kotlinx.coroutines.flow.combine(repository.transactions, repository.wallets) { txs, ws ->
+            ws.associate { w -> w.id to FinanceRepository.walletBalance(txs, w.id, w.openingBalance) }
+        }.onEach { balances = it }.launchIn(viewModelScope)
     }
 
     private val addThrottle = TapThrottle()

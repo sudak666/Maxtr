@@ -1006,4 +1006,6 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="profile_tile_backup_none">Копій ще немає</string>
     <string name="analytics_six_months_running_hidden">%1$s ще триває: різниця з\'явиться, коли місяць закінчиться</string>
     <string name="shifts_scheduled_a11y">за графіком: %1$s</string>
+    <string name="auto_rules_keyword_required">Без ключового слова правило не зберігається</string>
+    <string name="rates_saved_not_here">Збережені курси профілю · тут ще не оновлювалися</string>
 </resources>

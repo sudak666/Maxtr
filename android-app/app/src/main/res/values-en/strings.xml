@@ -982,4 +982,6 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="profile_tile_backup_none">No backups yet</string>
     <string name="analytics_six_months_running_hidden">%1$s is still running: its difference shows once the month ends</string>
     <string name="shifts_scheduled_a11y">scheduled: %1$s</string>
+    <string name="auto_rules_keyword_required">A rule without a keyword is not saved</string>
+    <string name="rates_saved_not_here">Saved profile rates · not refreshed on this device yet</string>
 </resources>
