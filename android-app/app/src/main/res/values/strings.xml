@@ -86,7 +86,7 @@
     <string name="recurring_delete_body">Видалити цей регулярний платіж?</string>
     <string name="frequency_daily">Щодня</string><string name="frequency_weekly">Щотижня</string><string name="frequency_monthly">Щомісяця</string><string name="frequency_label">Частота</string>
     <string name="recurring_next_date">Наступного разу</string><string name="recurring_active">Активна</string>
-    <string name="tools_title">Валюти</string><string name="period_month">Цей місяць</string><string name="period_previous">Минулий місяць</string><string name="period_three_months">3 місяці</string><string name="period_all">Весь час</string>
+    <string name="tools_title">Валюти</string><string name="period_month">Цей місяць</string><string name="period_three_months">3 місяці</string><string name="period_all">Весь час</string>
     <string name="analytics_title">Аналітика витрат і доходів</string><string name="analytics_income_label">Дохід</string><string name="analytics_expense_label">Витрати</string><string name="analytics_average_uah">Середнє за місяць: %1$s\u00A0₴</string><string name="analytics_maximum_uah">Найбільше: %1$s\u00A0₴</string>
     <string name="analytics_difference">Різниця</string><string name="analytics_overspent">Перевитрата</string><string name="analytics_savings_rate">Заощаджено</string>
     <string name="analytics_top_growth">Найбільше зросли витрати «%1$s»: +%2$s\u00A0₴ (+%3$s)</string>
@@ -1011,4 +1011,16 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="shift_code">Код</string>
     <string name="wallet_icon">Іконка</string>
     <string name="bank_quick_recurring_confirmed">Регулярний платіж підтверджено · %1$s</string>
+    <string name="period_month_short">Місяць</string>
+    <string name="period_year">Рік</string>
+    <string name="action_previous_year">Попередній рік</string>
+    <string name="action_next_year">Наступний рік</string>
+    <string name="analytics_year_trend">Динаміка за %1$d рік</string>
+    <string name="analytics_year_ago">Рік тому, %1$s: дохід %2$s, витрати %3$s</string>
+    <string name="spending_less_year">Витрати на %1$s менші, ніж у %2$d році</string>
+    <string name="spending_more_year">Витрати на %1$s більші, ніж у %2$d році</string>
+    <string name="spending_same_year">Витрати на рівні %1$d року</string>
+    <string name="spending_less_year_days">Витрати на %1$s менші, ніж за той самий відрізок %2$d року</string>
+    <string name="spending_more_year_days">Витрати на %1$s більші, ніж за той самий відрізок %2$d року</string>
+    <string name="spending_same_year_days">Витрати на рівні того самого відрізка %1$d року</string>
 </resources>

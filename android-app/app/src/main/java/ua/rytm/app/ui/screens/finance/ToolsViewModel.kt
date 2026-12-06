@@ -18,7 +18,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import androidx.compose.runtime.Immutable
 
-enum class AnalyticsPeriod { MONTH, PREV, M3, ALL }
+/** «Місяць» and «Рік» step back through history with ‹ › (ToolsViewModel.offset). */
+enum class AnalyticsPeriod { MONTH, M3, YEAR, ALL }
 
 @Immutable
 data class MonthTotal(val yearMonth: YearMonth, val income: Double, val expense: Double)
@@ -52,7 +53,37 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
         repository.currencyRates.onEach { currencyRates = it }.launchIn(viewModelScope)
     }
 
-    fun onPeriodChange(value: AnalyticsPeriod) { period = value }
+    /** Steps back from the current month («Місяць») or year («Рік»); 0 = now. */
+    var offset by mutableStateOf(0)
+        private set
+
+    fun onPeriodChange(value: AnalyticsPeriod) {
+        if (value != period) { period = value; offset = 0 }
+    }
+
+    fun stepBack() { if (canStepBack) offset++ }
+    fun stepForward() { if (offset > 0) offset-- }
+
+    /** The month of the oldest operation: history does not go back past it. */
+    private val earliestMonth: YearMonth? by derivedStateOf {
+        statsTransactions.minOfOrNull { it.date.take(10) }?.let { runCatching { FinancialMonth.of(LocalDate.parse(it)) }.getOrNull() }
+    }
+
+    val selectedMonth: YearMonth get() = FinancialMonth.of(LocalDate.now()).minusMonths(offset.toLong())
+    val selectedYear: Int get() = FinancialMonth.of(LocalDate.now()).year - offset
+
+    val canStepBack: Boolean
+        get() {
+            val earliest = earliestMonth ?: return false
+            return when (period) {
+                AnalyticsPeriod.MONTH -> selectedMonth > earliest
+                AnalyticsPeriod.YEAR -> selectedYear > earliest.year
+                else -> false
+            }
+        }
+
+    /** The chosen month or year has not ended: its totals are a part, not a result. */
+    val periodRunning: Boolean get() = offset == 0 && (period == AnalyticsPeriod.MONTH || period == AnalyticsPeriod.YEAR)
 
     // Mirrors analyticsPredicates(): a "yyyy-MM" date prefix (or `>=` window
     // for 3m/all) selecting which transactions count for the current period.
@@ -61,35 +92,25 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
     // Both lists are cached until the inputs or the day change.
     private val statsTransactions: List<Transaction> by derivedStateOf { transactions.forStats(wallets) }
 
-    private class PeriodCache(val source: List<Transaction>, val period: AnalyticsPeriod, val startDay: Int, val today: LocalDate, val result: List<Transaction>)
+    private class PeriodCache(val source: List<Transaction>, val period: AnalyticsPeriod, val offset: Int, val startDay: Int, val today: LocalDate, val result: List<Transaction>)
     private var periodCache: PeriodCache? = null
 
     private fun periodTransactions(): List<Transaction> {
         val source = statsTransactions
         val p = period
+        val o = offset
         val start = FinancialMonth.startDay
         val today = LocalDate.now()
-        periodCache?.let { if (it.source === source && it.period == p && it.startDay == start && it.today == today) return it.result }
-        return computePeriodTransactions(source, p, today).also { periodCache = PeriodCache(source, p, start, today, it) }
-    }
-
-    private fun computePeriodTransactions(transactions: List<Transaction>, period: AnalyticsPeriod, today: LocalDate): List<Transaction> {
-        val now = FinancialMonth.of(today)
-        return when (period) {
-            AnalyticsPeriod.MONTH -> transactions.filter { FinancialMonth.contains(now, it.date) }
-            AnalyticsPeriod.PREV -> transactions.filter { FinancialMonth.contains(now.minusMonths(1), it.date) }
-            AnalyticsPeriod.M3 -> {
-                val from = FinancialMonth.firstDay(now.minusMonths(2)).toString()
-                transactions.filter { it.date >= from }
-            }
-            AnalyticsPeriod.ALL -> transactions
-        }
+        periodCache?.let { if (it.source === source && it.period == p && it.offset == o && it.startDay == start && it.today == today) return it.result }
+        val window = AnalyticsWindows.range(p, today, o)
+        val result = if (window == null) source else source.filter { window.contains(it.date) }
+        return result.also { periodCache = PeriodCache(source, p, o, start, today, it) }
     }
 
     // The two sides of the «на X% менші» comparison (AnalyticsWindows): a
     // running period counts up to today and meets the same stretch before it.
     private fun comparedTransactions(previous: Boolean): List<Transaction>? {
-        val (current, before) = AnalyticsWindows.comparison(period, LocalDate.now()) ?: return null
+        val (current, before) = AnalyticsWindows.comparison(period, LocalDate.now(), offset) ?: return null
         val window = if (previous) before else current
         return statsTransactions.filter { window.contains(it.date) }
     }
@@ -137,16 +158,32 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
         )
     }
 
-    /** The chosen period as an inclusive ISO date range for the history filter; nulls = all time. */
-    fun periodRange(): Pair<String?, String?> {
-        val now = FinancialMonth.of(LocalDate.now())
-        return when (period) {
-            AnalyticsPeriod.MONTH -> FinancialMonth.firstDay(now).toString() to FinancialMonth.lastDay(now).toString()
-            AnalyticsPeriod.PREV -> FinancialMonth.firstDay(now.minusMonths(1)).toString() to FinancialMonth.lastDay(now.minusMonths(1)).toString()
-            AnalyticsPeriod.M3 -> FinancialMonth.firstDay(now.minusMonths(2)).toString() to FinancialMonth.lastDay(now).toString()
-            AnalyticsPeriod.ALL -> null to null
+    /**
+     * The chosen month against the same month a year earlier: what came in
+     * and went out then, and how this month's spending compares. Null when
+     * that month has no operations.
+     */
+    data class YearAgo(val month: YearMonth, val income: Double, val expense: Double, val expenseChangePercent: Int?, val partial: Boolean)
+
+    val yearAgo: YearAgo?
+        get() {
+            val (current, ago) = AnalyticsWindows.yearAgo(period, LocalDate.now(), offset) ?: return null
+            val then = statsTransactions.filter { ago.contains(it.date) }
+            if (then.isEmpty()) return null
+            val expenseThen = then.filter { it.type == TxType.EXPENSE }.sumOf { it.inBase() }
+            val expenseNow = statsTransactions.filter { it.type == TxType.EXPENSE && current.contains(it.date) }.sumOf { it.inBase() }
+            return YearAgo(
+                month = selectedMonth.minusYears(1),
+                income = then.filter { it.type == TxType.INCOME }.sumOf { it.inBase() },
+                expense = expenseThen,
+                expenseChangePercent = if (expenseThen > 0) kotlin.math.round((expenseNow - expenseThen) / expenseThen * 100).toInt() else null,
+                partial = offset == 0,
+            )
         }
-    }
+
+    /** The chosen period as an inclusive ISO date range for the history filter; nulls = all time. */
+    fun periodRange(): Pair<String?, String?> =
+        AnalyticsWindows.range(period, LocalDate.now(), offset)?.let { it.from.toString() to it.to.toString() } ?: (null to null)
 
     // category -> amount, sorted descending — mirrors byCatAmount()/renderCatList().
     val expenseByCategory: List<Pair<String, Double>>
@@ -159,32 +196,36 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
             .groupBy { it.category }.mapValues { (_, txs) -> txs.sumOf { it.inBase() } }
             .toList().sortedByDescending { it.second }
 
-    // Last 6 calendar months (oldest first) — mirrors the PWA's 6-month chart.
-    // Cached like periodTransactions(): the chart re-filtered the whole history
-    // six times per read (~10% of an Analytics tab switch on the A51).
-    private class SixMonthCache(val source: List<Transaction>, val rates: Map<String, Double>, val startDay: Int, val today: LocalDate, val result: List<MonthTotal>)
-    private var sixMonthCache: SixMonthCache? = null
+    // The trend chart's months (oldest first): six up to the chosen month, or
+    // the chosen year's months (AnalyticsWindows.trendMonths). Cached like
+    // periodTransactions(): the chart re-filtered the whole history once per
+    // month on every read (~10% of an Analytics tab switch on the A51).
+    private class TrendCache(val source: List<Transaction>, val rates: Map<String, Double>, val startDay: Int, val today: LocalDate, val months: List<YearMonth>, val result: List<MonthTotal>)
+    private var trendCache: TrendCache? = null
 
-    /** The current financial month is still running: its point is drawn apart and left out of the average. */
-    val currentMonthRunning: Boolean get() = LocalDate.now() < FinancialMonth.lastDay(FinancialMonth.of(LocalDate.now()))
+    /** The chart's last month is the current one and still running: its point is drawn apart and left out of the average. */
+    val currentMonthRunning: Boolean
+        get() {
+            val now = FinancialMonth.of(LocalDate.now())
+            return trendTotals.lastOrNull()?.yearMonth == now && LocalDate.now() < FinancialMonth.lastDay(now)
+        }
 
-    val sixMonthTotals: List<MonthTotal>
+    val trendTotals: List<MonthTotal>
         get() {
             val transactions = statsTransactions
             val rates = currencyRates
             val start = FinancialMonth.startDay
             val today = LocalDate.now()
-            sixMonthCache?.let { if (it.source === transactions && it.rates === rates && it.startDay == start && it.today == today) return it.result }
-            val now = FinancialMonth.of(today)
-            return (5 downTo 0).map { offset ->
-                val ym = now.minusMonths(offset.toLong())
+            val months = AnalyticsWindows.trendMonths(period, today, offset)
+            trendCache?.let { if (it.source === transactions && it.rates === rates && it.startDay == start && it.today == today && it.months == months) return it.result }
+            return months.map { ym ->
                 val monthTxs = transactions.filter { FinancialMonth.contains(ym, it.date) }
                 MonthTotal(
                     yearMonth = ym,
                     income = monthTxs.filter { it.type == TxType.INCOME }.sumOf { it.inBase() },
                     expense = monthTxs.filter { it.type == TxType.EXPENSE }.sumOf { it.inBase() },
                 )
-            }.also { sixMonthCache = SixMonthCache(transactions, rates, start, today, it) }
+            }.also { trendCache = TrendCache(transactions, rates, start, today, months, it) }
         }
 
     // ---- Currency converter ----
