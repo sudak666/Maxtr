@@ -131,7 +131,7 @@ fun HistoryFiltersSheet(vm: FinanceViewModel, onDismiss: () -> Unit) {
                         selected = walletId == w.id,
                         onClick = { walletId = w.id },
                         // The wallet's kind in its colour, as on the Finance chips (a bare dot read as a status).
-                        leadingIcon = { Icon(walletKindIcon(w.kind), contentDescription = null, tint = Color(w.colorHex), modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+                        leadingIcon = { Icon(walletIcon(w), contentDescription = null, tint = Color(w.colorHex), modifier = Modifier.size(FilterChipDefaults.IconSize)) },
                         label = { Text(localizedDomainText(w.name)) },
                     )
                     Section(stringResource(R.string.filters_wallet)) {

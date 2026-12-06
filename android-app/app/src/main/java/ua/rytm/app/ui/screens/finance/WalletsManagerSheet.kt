@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.border
 import ua.rytm.app.R
 import ua.rytm.app.ui.theme.RytmDimens
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -315,9 +317,7 @@ private fun WalletRow(
     // Auto-save has no button, so confirm it visibly once the rename lands.
     var justSaved by remember(wallet.id) { mutableStateOf(false) }
     var currencyExpanded by rememberSaveable { mutableStateOf(false) }
-    var colorExpanded by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable(wallet.id) { mutableStateOf(false) }
-    val colorDescription = stringResource(R.string.wallet_color)
 
     // Fields, currency menus and red bins on every row read as one big form:
     // the list only reads, editing opens on the row that was tapped.
@@ -332,32 +332,10 @@ private fun WalletRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RytmSpacing.md),
             ) {
-                // In an open card the dot itself is the colour picker.
-                Box {
-                    Box(
-                        Modifier
-                            .size(RytmDimens.TouchTarget)
-                            .clip(CircleShape)
-                            .then(if (expanded) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button) { colorExpanded = true }.semantics { contentDescription = colorDescription } else Modifier),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        // The wallet's kind in its colour, as on the home screen and in
-                        // the form; a bare dot was a third way to show a wallet (UI audit 2026-12-05).
-                        Box(Modifier.size(32.dp).background(Color(wallet.colorHex).copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(walletKindIcon(wallet.kind), contentDescription = null, tint = Color(wallet.colorHex), modifier = Modifier.size(18.dp))
-                        }
-                    }
-                        DropdownMenu(expanded = colorExpanded, onDismissRequest = { colorExpanded = false }) {
-                            PALETTE.chunked(4).forEach { colors ->
-                                Row {
-                                    colors.forEach { color ->
-                                        IconButton(onClick = { onColorChange(color); colorExpanded = false }, modifier = Modifier.semantics { contentDescription = colorDescription }) {
-                                            Box(Modifier.size(28.dp).background(Color(color), CircleShape))
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                // The wallet's icon in its colour, as on the home screen and in the
+                // form; both are picked in the open card below.
+                Box(Modifier.size(32.dp).background(Color(wallet.colorHex).copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(walletIcon(wallet), contentDescription = null, tint = Color(wallet.colorHex), modifier = Modifier.size(18.dp))
                 }
                 Text(ua.rytm.app.ui.localizedDomainText(if (expanded) nameText else wallet.name), style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 // The balance where a bare «₴» stood on every row (UI audit 2026-12-06);
@@ -391,6 +369,7 @@ private fun WalletRow(
                         justSaved = false
                     }
                 }
+                WalletLookPicker(wallet, onIconChange = { onUpdate(wallet.copy(icon = it)) }, onColorChange = onColorChange)
                 WalletCurrencyField(wallet.currency, currencyExpanded, { currencyExpanded = it }, onCurrencyChange)
                 WalletAccountingFields(wallet, onUpdate)
                 // Apart from the fields, so it can't be hit while editing them.
@@ -432,5 +411,56 @@ private fun WalletSwitch(@androidx.annotation.StringRes title: Int, @androidx.an
             Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         androidx.compose.material3.Switch(checked = checked, onCheckedChange = null, colors = ua.rytm.app.ui.theme.rytmSwitchColors())
+    }
+}
+
+/**
+ * Icon and colour of one wallet, in the open card (owner, 2026-12-06: three
+ * cash wallets shared one icon; the colour hid behind a tap on the dot).
+ * The first icon is the kind's own and stores «card», the PWA's default.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun WalletLookPicker(wallet: Wallet, onIconChange: (String) -> Unit, onColorChange: (Long) -> Unit) {
+    val tint = Color(wallet.colorHex)
+    val kindIcon = walletKindIcon(wallet.kind)
+    val options = listOf("card" to kindIcon) + WALLET_ICON_KEYS.mapNotNull { key -> walletIconFor(key)?.takeIf { it != kindIcon }?.let { key to it } }
+    val current = wallet.icon.takeIf { key -> key.isNotBlank() && walletIconFor(key) != null && walletIconFor(key) != kindIcon } ?: "card"
+    val optionLabels = options.indices.map { stringResource(R.string.category_icon_option, it + 1, options.size) }
+    Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+        Text(stringResource(R.string.wallet_icon), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(RytmSpacing.xs), verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
+            options.forEachIndexed { index, (key, icon) ->
+                val selected = key == current
+                Box(
+                    Modifier
+                        .size(RytmDimens.TouchTarget)
+                        .clip(CircleShape)
+                        .background(if (selected) tint.copy(alpha = 0.22f) else Color.Transparent, CircleShape)
+                        .then(if (selected) Modifier.border(2.dp, tint, CircleShape) else Modifier)
+                        .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { if (!selected) onIconChange(key) }
+                        .semantics { contentDescription = optionLabels[index]; this.selected = selected },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = if (selected) tint else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+        Text(stringResource(R.string.wallet_color), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(RytmSpacing.xs), verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
+            PALETTE.forEach { color ->
+                val selected = color == wallet.colorHex
+                Box(
+                    Modifier
+                        .size(RytmDimens.TouchTarget)
+                        .clip(CircleShape)
+                        .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { if (!selected) onColorChange(color) }
+                        .semantics { this.selected = selected },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(28.dp).background(Color(color), CircleShape).then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier))
+                }
+            }
+        }
     }
 }
