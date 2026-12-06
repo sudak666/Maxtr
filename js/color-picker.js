@@ -5,7 +5,7 @@
 // AST-based free-variable analysis (eslint-scope), not manual tracing.
 import { AppState } from './state.js';
 import { nextRecurringDate } from './shift-money.js';
-import { isValidRecurringAmount } from './tx-validation.js';
+import { findRecordedCharge, isValidRecurringAmount } from './tx-validation.js';
 import { renderFinance } from './analytics-csv.js';
 import { switchTab } from './app-init.js';
 import { processAutoFillShifts, renderCalendar, renderFinanceChart, renderIncomeChart } from './calendar.js';
@@ -696,7 +696,8 @@ export async function fbLoadNow(){
     if(loadedFields && debtMigrate) Object.keys(loadedFields.debt).forEach(k=>{ if(k.startsWith('debts.')) delete loadedFields.debt[k]; });
     const backfilled=backfillCategories();
     saveConfigLocal();
-    const recurAdded=fS.metadata?.fromCache ? 0 : await processRecurring();
+    const recurRun=fS.metadata?.fromCache ? {created:0, changed:0} : await processRecurring();
+    const recurAdded=recurRun.created;
     const autoFillAdded=processAutoFillShifts();
     syncedFields=loadedFields
       ? loadedFields
@@ -722,7 +723,7 @@ export async function fbLoadNow(){
         }, {merge:false});
       }catch(be){ console.error('backup failed', be); }
     }
-    if(seeded||backfilled||recurAdded||autoFillAdded||migratedNow||debtMigrate) await fbSaveNow();
+    if(seeded||backfilled||recurRun.changed||autoFillAdded||migratedNow||debtMigrate) await fbSaveNow();
   }catch(e){
     console.error(e);
     fbSetStatus('error',tr('sync_offline'));
@@ -768,12 +769,16 @@ export function saveRecurringLocal(){
 
 async function processRecurring(){
   const schedule=AppState.recurring;
-  if(!schedule.length || AppState.activeProfileRole==='viewer') return 0;
+  if(!schedule.length || AppState.activeProfileRole==='viewer') return {created:0, changed:0};
   const todayStr=localDateStr();
   let added=0;
   /** @type {any[]} */
   const newTx=[];
   const present=new Set(AppState.transactions.map(t=>String(t.id)));
+  // A charge the phone already saved from the bank push stands for its
+  // occurrence (findRecordedCharge, Android's RecurringBankMatch): skipped.
+  const taken=new Set();
+  let skipped=0;
   const dates=new Map();
   schedule.forEach(r=>{
     if(r.active===false || !r.nextDate || !isValidRecurringAmount(r.amount)) return;
@@ -781,6 +786,14 @@ async function processRecurring(){
     let nextDate=previous;
     let guard=0;
     while(nextDate<=todayStr && guard<24){
+      const already=present.has(`rec_${r.id}_${nextDate}`)?null:findRecordedCharge(AppState.transactions, taken, r, nextDate);
+      if(already){
+        taken.add(String(already.id));
+        nextDate=nextRecurringDate(nextDate, r.frequency||'monthly', r.day);
+        guard++;
+        skipped++;
+        continue;
+      }
       // Deterministic id (same format as Android's recurringOccurrenceId()):
       // two clients materializing one occurrence write the same doc, not a duplicate.
       const t={
@@ -799,10 +812,10 @@ async function processRecurring(){
     }
     if(guard) dates.set(r,{previous,nextDate,count:guard});
   });
-  if(!dates.size) return 0;
+  if(!dates.size) return {created:0, changed:0};
   // Leave local dates and history intact if Firestore cannot confirm the writes.
   const saved=await createMissingTransactions(newTx);
-  if(AppState.recurring!==schedule) return 0;
+  if(AppState.recurring!==schedule) return {created:0, changed:0};
   const currentIds=new Set(AppState.transactions.map(t=>String(t.id)));
   for(const transaction of saved){
     if(!currentIds.has(String(transaction.id))) AppState.transactions.push(transaction);
@@ -818,7 +831,9 @@ async function processRecurring(){
     const tk=lsKey('tx'); if(tk) setCacheItem(tk,JSON.stringify(AppState.transactions));
   }
   if(added) saveRecurringLocal();
-  return added;
+  // Skipped dates still moved the schedule (it must be saved), but the
+  // «added N» toast counts only operations really created.
+  return {created:Math.max(0, added-skipped), changed:added};
 }
 
 /** @returns {void} */

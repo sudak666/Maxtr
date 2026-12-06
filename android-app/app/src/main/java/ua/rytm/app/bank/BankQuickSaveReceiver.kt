@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeout
 import ua.rytm.app.R
 import ua.rytm.app.RytmApplication
 import ua.rytm.app.data.toEntity
+import ua.rytm.app.data.toMatchEntry
 import ua.rytm.app.push.NOTIFICATION_CHANNEL_ID
 import ua.rytm.app.ui.builtInTextResource
 import ua.rytm.app.ui.screens.finance.FinanceInsights
@@ -69,11 +70,27 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
         val path = profilePath(app) ?: return openForm(context, intent)
         val wallet = WalletMatcher.pick(app.financeRepository.wallets.first(), prefill.account, prefill.bank, prefill.currency)
             ?: return openForm(context, intent)
+        val type = if (prefill.isIncome) TxType.INCOME else TxType.EXPENSE
+        val today = LocalDate.now().toString()
+        // A recurring payment already recorded this charge (a subscription):
+        // the push confirms it with the real amount and date instead of adding
+        // a second entry (RecurringBankMatch, owner 2026-12-06).
+        val all = app.financeRepository.transactions.first()
+        val occurrence = ua.rytm.app.data.RecurringBankMatch.occurrenceFor(
+            all.map { it.toMatchEntry() }, type.name, wallet.id, prefill.amount, today, category, prefill.comment,
+        )?.let { hit -> all.firstOrNull { it.id == hit.id } }
+        if (occurrence != null) {
+            val confirmed = occurrence.copy(amount = prefill.amount, date = today)
+            app.transactionsSyncRepository.saveTransaction(path.first, path.second, confirmed.toEntity())
+            app.financeRepository.upsertTransaction(confirmed)
+            notifySaved(context, notifId, confirmed, wallet.name, previous = occurrence)
+            return
+        }
         val me = FirebaseAuth.getInstance().currentUser
         val tx = Transaction(
             id = java.util.UUID.randomUUID().toString(),
-            type = if (prefill.isIncome) TxType.INCOME else TxType.EXPENSE,
-            amount = prefill.amount, currency = wallet.currency, date = LocalDate.now().toString(),
+            type = type,
+            amount = prefill.amount, currency = wallet.currency, date = today,
             walletId = wallet.id, category = category, subcategory = subcategoryFor(app, prefill.isIncome, prefill.comment, category),
             comment = prefill.comment?.takeIf { it.isNotBlank() },
             createdBy = me?.uid, createdByName = me?.displayName?.takeIf { it.isNotBlank() } ?: me?.email?.substringBefore('@'),
@@ -93,8 +110,18 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
         val notifId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
         val txId = intent.getStringExtra(EXTRA_TX_ID) ?: return
         val path = profilePath(app) ?: return
-        app.transactionsSyncRepository.deleteTransaction(path.first, path.second, txId)
-        app.financeRepository.deleteTransaction(txId)
+        val prevDate = intent.getStringExtra(EXTRA_PREV_DATE)
+        if (prevDate != null) {
+            // Undo of a confirmed recurring payment: put its planned amount and
+            // date back, never delete the occurrence.
+            val current = app.financeRepository.transactions.first().firstOrNull { it.id == txId } ?: return
+            val restored = current.copy(amount = intent.getDoubleExtra(EXTRA_PREV_AMOUNT, current.amount), date = prevDate)
+            app.transactionsSyncRepository.saveTransaction(path.first, path.second, restored.toEntity())
+            app.financeRepository.upsertTransaction(restored)
+        } else {
+            app.transactionsSyncRepository.deleteTransaction(path.first, path.second, txId)
+            app.financeRepository.deleteTransaction(txId)
+        }
         NotificationManagerCompat.from(context).cancel(TAG, notifId)
     }
 
@@ -119,18 +146,25 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
         try { NotificationManagerCompat.from(context).notify(TAG, notifId, n) } catch (_: SecurityException) { }
     }
 
-    private fun notifySaved(context: Context, notifId: Int, tx: Transaction, walletName: String) {
+    private fun notifySaved(context: Context, notifId: Int, tx: Transaction, walletName: String, previous: Transaction? = null) {
         val undo = Intent(context, BankQuickSaveReceiver::class.java).apply {
             action = ACTION_UNDO
             putExtra(EXTRA_NOTIFICATION_ID, notifId)
             putExtra(EXTRA_TX_ID, tx.id)
+            previous?.let {
+                putExtra(EXTRA_PREV_AMOUNT, it.amount)
+                putExtra(EXTRA_PREV_DATE, it.date)
+            }
         }
         val undoPending = PendingIntent.getBroadcast(context, notifId * 4 + 3, undo, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val label = builtInTextResource(tx.category)?.let(context::getString) ?: tx.category
         val n = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_rytm)
             .setColor(ContextCompat.getColor(context, R.color.ic_launcher_background))
-            .setContentTitle(context.getString(R.string.bank_quick_saved, "${formatMoney(tx.amount)}\u00A0${currencySymbol(tx.currency)}", label))
+            .setContentTitle(
+                if (previous != null) context.getString(R.string.bank_quick_recurring_confirmed, "${formatMoney(tx.amount)}\u00A0${currencySymbol(tx.currency)}")
+                else context.getString(R.string.bank_quick_saved, "${formatMoney(tx.amount)}\u00A0${currencySymbol(tx.currency)}", label),
+            )
             .setContentText(listOfNotNull(tx.comment, walletName).joinToString(" · "))
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -149,6 +183,8 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
         const val EXTRA_CATEGORY = "ua.rytm.app.bank.CATEGORY"
         const val EXTRA_NOTIFICATION_ID = "ua.rytm.app.bank.NOTIFICATION_ID"
         const val EXTRA_TX_ID = "ua.rytm.app.bank.TX_ID"
+        const val EXTRA_PREV_AMOUNT = "ua.rytm.app.bank.PREV_AMOUNT"
+        const val EXTRA_PREV_DATE = "ua.rytm.app.bank.PREV_DATE"
         private const val UNDO_WINDOW_MS = 10 * 60 * 1000L
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

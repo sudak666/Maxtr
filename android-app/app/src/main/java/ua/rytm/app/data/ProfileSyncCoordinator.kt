@@ -133,11 +133,9 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
             // Materialized payments must reach Firestore together with the advanced
             // nextDate — local-only, the next sync restored the old date from the
             // cloud and the same payment was created again (5× seen live).
-            val created = app.financeRepository.processRecurring()
-            if (created.isNotEmpty()) {
-                app.transactionsSyncRepository.saveTransactions(uid, profileId, created)
-                app.recurringSyncRepository.saveRecurringSnapshot(uid, profileId)
-            }
+            val run = app.financeRepository.runRecurring()
+            if (run.created.isNotEmpty()) app.transactionsSyncRepository.saveTransactions(uid, profileId, run.created)
+            if (run.created.isNotEmpty() || run.advanced) app.recurringSyncRepository.saveRecurringSnapshot(uid, profileId)
         }
         // Same "run the day-by-day catch-up once per cold sync" treatment as
         // processRecurring() above — the PWA re-checks on every visibility

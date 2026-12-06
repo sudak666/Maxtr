@@ -986,4 +986,5 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="rates_saved_not_here">Saved profile rates · not refreshed on this device yet</string>
     <string name="shift_code">Code</string>
     <string name="wallet_icon">Icon</string>
+    <string name="bank_quick_recurring_confirmed">Recurring payment confirmed · %1$s</string>
 </resources>
