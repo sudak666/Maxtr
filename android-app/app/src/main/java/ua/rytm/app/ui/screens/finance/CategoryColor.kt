@@ -89,7 +89,9 @@ import ua.rytm.app.ui.icons.Work
 // notification-tray icon (which did need pixel parity with a specific
 // vendored path), so the closest stock Material icon per PWA icon name is a
 // legitimate lower-effort equivalent, not a corner cut.
-private val categoryPalette = listOf(PurpleDark, GreenDark, BlueDark, OrangeDark, RedDark, Pink, Cyan)
+// No red (UI audit 2026-12-05): the biggest category drawn in the expense
+// tone read as an alarm. Indigo takes its place, so other categories keep theirs.
+private val categoryPalette = listOf(PurpleDark, GreenDark, BlueDark, OrangeDark, androidx.compose.ui.graphics.Color(0xFF6366F1), Pink, Cyan)
 
 fun categoryColor(category: String): Color =
     categoryPalette[(category.hashCode().let { if (it < 0) -it else it }) % categoryPalette.size]

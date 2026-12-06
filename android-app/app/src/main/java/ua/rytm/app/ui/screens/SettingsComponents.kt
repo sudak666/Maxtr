@@ -198,12 +198,13 @@ internal fun csvImportErrorText(error: CsvImportError): String {
 }
 
 @Composable
-internal fun SettingsSectionLabel(text: String, color: androidx.compose.ui.graphics.Color = ua.rytm.app.ui.theme.RytmSemantic.link) {
+internal fun SettingsSectionLabel(text: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    // UI audit 2026-12-05: a label over a group of rows is muted, like the
+    // history's day headers; petrol is for what can be tapped.
     Text(
         text,
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelLarge,
         color = color,
-        fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = RytmSpacing.xl, bottom = 6.dp),
     )
 }

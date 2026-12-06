@@ -190,7 +190,8 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
             )
             // Always offered: it used to appear only while editing, so a
             // half-filled new transaction had no visible way back.
-            ua.rytm.app.ui.components.RytmTextButton(onClick = vm.form::close) { Text(stringResource(R.string.action_cancel)) }
+            // Quiet: in petrol it read as the sheet's main action (UI audit 2026-12-05).
+            ua.rytm.app.ui.components.RytmTextButton(onClick = vm.form::close, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) { Text(stringResource(R.string.action_cancel)) }
         }
         val formScroll = rememberScrollState()
         Column(

@@ -372,6 +372,16 @@ private val _currencyExchange by lazy { icon("CurrencyExchange",
 /** Lucide `arrow-right-left`. */
 val RytmIcons.CurrencyExchange: ImageVector get() = _currencyExchange
 
+// Lucide «coins»: rates and currencies. CurrencyExchange's two arrows read as
+// the transfer glyph ⇄ (UI audit 2026-12-05).
+private val _coins by lazy { icon("Coins",
+        "M13.744 17.736a6 6 0 1 1-7.48-7.48",
+        "M15 6h1v4",
+        "m6.134 14.768.866-.5 2 3.464",
+        "M22 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0",
+) }
+val RytmIcons.Coins: ImageVector get() = _coins
+
 private val _darkMode by lazy { icon("DarkMode",
         "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401",
 ) }

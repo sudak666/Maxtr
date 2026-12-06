@@ -160,12 +160,17 @@ internal fun HeroMetric(earned: Double, ahead: Double, goal: Double, canEdit: Bo
             }
             // Hours, shifts and days off used to be three separate chips below
             // the calendar; one line here keeps them next to the money.
+            // «0 вихідних» said nothing (UI audit 2026-12-05): left out at zero.
             Text(
-                stringResource(
+                if (stats.offCount > 0) stringResource(
                     R.string.shifts_hero_stats,
                     stats.hours.toInt().toString(),
                     pluralStringResource(R.plurals.shifts_count_plural, stats.shiftsCount, stats.shiftsCount),
                     pluralStringResource(R.plurals.shifts_off_plural, stats.offCount, stats.offCount),
+                ) else stringResource(
+                    R.string.shifts_hero_stats_no_off,
+                    stats.hours.toInt().toString(),
+                    pluralStringResource(R.plurals.shifts_count_plural, stats.shiftsCount, stats.shiftsCount),
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -258,16 +263,7 @@ internal fun ForecastCard(current: MonthForecast, next: MonthForecast, goal: Dou
         .replaceFirstChar { it.titlecase(locale) }
     Card(shape = RoundedCornerShape(RytmRadii.AuthCard)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(RytmIcons.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                Text(
-                    stringResource(R.string.forecast_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 7.dp),
-                )
-            }
+            ua.rytm.app.ui.components.RytmCardTitle(stringResource(R.string.forecast_title))
             if (current.total <= 0.0 && next.total <= 0.0) {
                 Text(stringResource(R.string.forecast_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
@@ -324,16 +320,7 @@ internal fun IncomeChartSection(months: List<ShiftsViewModel.MonthEarning>) {
     val locale = LocalConfiguration.current.locales[0]
     Card(shape = RoundedCornerShape(RytmRadii.AuthCard)) {
         Column(Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 14.dp)) {
-                Icon(RytmIcons.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                Text(
-                    stringResource(R.string.shifts_income_chart),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 7.dp),
-                )
-            }
+            ua.rytm.app.ui.components.RytmCardTitle(stringResource(R.string.shifts_income_chart), Modifier.padding(bottom = RytmSpacing.md))
             val monthAmounts = months.map { m ->
                 m.yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, locale) + " " +
                     stringResource(R.string.money_uah, formatMoney(m.earned))
@@ -602,17 +589,20 @@ internal fun LegendRow(types: List<ShiftType>, brushTypeId: String?, onSelect: (
                 Modifier
                     .heightIn(min = 40.dp)
                     .clip(shape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    // An action, not a choice: outlined in the link tone. Filled
+                    // petrol it read as the selected chip of the row while the
+                    // real choice (a shift type) did not (UI audit 2026-12-05).
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
                     .clickable(role = Role.Button, onClick = onQuickFill)
                     .padding(horizontal = RytmSpacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(RytmIcons.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
+                Icon(RytmIcons.Bolt, contentDescription = null, tint = ua.rytm.app.ui.theme.RytmSemantic.link, modifier = Modifier.size(18.dp))
                 Text(
                     stringResource(R.string.shifts_quick_fill_short),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = ua.rytm.app.ui.theme.RytmSemantic.link,
                     modifier = Modifier.padding(start = 6.dp),
                 )
             }
