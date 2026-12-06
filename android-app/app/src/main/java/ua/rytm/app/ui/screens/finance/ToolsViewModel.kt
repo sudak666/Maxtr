@@ -216,7 +216,13 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
             val rates = currencyRates
             val start = FinancialMonth.startDay
             val today = LocalDate.now()
-            val months = AnalyticsWindows.trendMonths(period, today, offset)
+            // Months before the oldest operation are not zeros: they would pull
+            // the average down (A51 check 2026-12-06: «Рік» 2026 began with six
+            // empty months, the average read 377 ₴ instead of 831 ₴).
+            val earliest = earliestMonth
+            val months = AnalyticsWindows.trendMonths(period, today, offset).let { all ->
+                if (earliest == null) all else all.filter { it >= earliest }.ifEmpty { all.takeLast(1) }
+            }
             trendCache?.let { if (it.source === transactions && it.rates === rates && it.startDay == start && it.today == today && it.months == months) return it.result }
             return months.map { ym ->
                 val monthTxs = transactions.filter { FinancialMonth.contains(ym, it.date) }
