@@ -250,7 +250,7 @@ private fun ShiftTypeRow(
                 )
                 OutlinedTextField(
                     value = codeText,
-                    onValueChange = { codeText = it.filterNot(Char::isWhitespace).take(2) },
+                    onValueChange = { codeText = it.filterNot(Char::isWhitespace).take(2).uppercase() },
                     modifier = Modifier.width(88.dp),
                     singleLine = true,
                     placeholder = { Text(nameText.trim().take(1).uppercase()) },
