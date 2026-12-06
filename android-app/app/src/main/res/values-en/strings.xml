@@ -80,7 +80,7 @@
     <string name="recurring_delete_body">Delete this recurring payment?</string>
     <string name="frequency_daily">Daily</string><string name="frequency_weekly">Weekly</string><string name="frequency_monthly">Monthly</string><string name="frequency_label">Frequency</string>
     <string name="recurring_next_date">Next date</string><string name="recurring_active">Active</string>
-    <string name="tools_title">Currencies</string><string name="period_month">This month</string><string name="period_previous">Previous month</string><string name="period_three_months">3 months</string><string name="period_all">All time</string>
+    <string name="tools_title">Currencies</string><string name="period_month">This month</string><string name="period_three_months">3 months</string><string name="period_all">All time</string>
     <string name="analytics_title">Expense and income analytics</string><string name="analytics_income_label">Income</string><string name="analytics_expense_label">Expenses</string><string name="analytics_average_uah">Monthly average: %1$s\u00A0₴</string><string name="analytics_maximum_uah">Highest: %1$s\u00A0₴</string>
     <string name="analytics_difference">Difference</string><string name="analytics_overspent">Overspent</string><string name="analytics_savings_rate">Savings rate</string>
     <string name="analytics_top_growth">Largest spending increase — “%1$s”: +%2$s\u00A0₴ (+%3$s)</string>
@@ -987,4 +987,16 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="shift_code">Code</string>
     <string name="wallet_icon">Icon</string>
     <string name="bank_quick_recurring_confirmed">Recurring payment confirmed · %1$s</string>
+    <string name="period_month_short">Month</string>
+    <string name="period_year">Year</string>
+    <string name="action_previous_year">Previous year</string>
+    <string name="action_next_year">Next year</string>
+    <string name="analytics_year_trend">%1$d by month</string>
+    <string name="analytics_year_ago">A year ago, %1$s: income %2$s, spending %3$s</string>
+    <string name="spending_less_year">Spending is %1$s lower than in %2$d</string>
+    <string name="spending_more_year">Spending is %1$s higher than in %2$d</string>
+    <string name="spending_same_year">Spending in line with %1$d</string>
+    <string name="spending_less_year_days">Spending is %1$s lower than the same stretch of %2$d</string>
+    <string name="spending_more_year_days">Spending is %1$s higher than the same stretch of %2$d</string>
+    <string name="spending_same_year_days">Spending in line with the same stretch of %1$d</string>
 </resources>

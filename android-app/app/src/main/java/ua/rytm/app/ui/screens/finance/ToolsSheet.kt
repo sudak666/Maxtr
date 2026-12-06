@@ -67,6 +67,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import ua.rytm.app.ui.icons.ChevronLeft
+import ua.rytm.app.ui.icons.ChevronRight
 import androidx.compose.ui.semantics.semantics
 import ua.rytm.app.ui.theme.tabularNums
 import androidx.compose.ui.unit.dp
@@ -184,7 +187,7 @@ fun AnalyticsScreen(financeViewModel: FinanceViewModel, onOpenFinance: () -> Uni
 
 @Composable
 private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) -> Unit) {
-    val periodLabels = mapOf(AnalyticsPeriod.MONTH to stringResource(R.string.period_month), AnalyticsPeriod.PREV to stringResource(R.string.period_previous), AnalyticsPeriod.M3 to stringResource(R.string.period_three_months), AnalyticsPeriod.ALL to stringResource(R.string.period_all))
+    val periodLabels = mapOf(AnalyticsPeriod.MONTH to stringResource(R.string.period_month_short), AnalyticsPeriod.M3 to stringResource(R.string.period_three_months), AnalyticsPeriod.YEAR to stringResource(R.string.period_year), AnalyticsPeriod.ALL to stringResource(R.string.period_all))
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // «Аналітика витрат і доходів» under «Аналітика» said it twice (UI audit 2026-12-05).
         val periodRowState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -193,14 +196,16 @@ private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) ->
                 ua.rytm.app.ui.components.RytmFilterChip(selected = vm.period == p, onClick = { vm.onPeriodChange(p) }, label = { Text(periodLabels.getValue(p)) })
             }
         }
+        if (vm.period == AnalyticsPeriod.MONTH || vm.period == AnalyticsPeriod.YEAR) PeriodStepper(vm)
 
         // The donut's centre is the period's expense; the summary repeats it
         // only when there is no donut (UI audit 2026-12-05: 4 420,07 twice on one screen).
-        AnalyticsSummary(vm.totalIncome, vm.totalExpense, vm.difference, vm.savingsRate, inProgress = vm.period == AnalyticsPeriod.MONTH, showExpense = vm.expenseByCategory.isEmpty())
+        AnalyticsSummary(vm.totalIncome, vm.totalExpense, vm.difference, vm.savingsRate, inProgress = vm.periodRunning, showExpense = vm.expenseByCategory.isEmpty())
 
         val expenseChange = vm.expenseChangePercent
         val categoryGrowth = vm.topExpenseGrowth
-        if (expenseChange != null || categoryGrowth != null) {
+        val yearAgo = vm.yearAgo
+        if (expenseChange != null || categoryGrowth != null || yearAgo != null) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh), shape = androidx.compose.foundation.shape.RoundedCornerShape(RytmRadii.Row)) {
                 // One insight per line, each led by its own trend glyph: two
                 // whole sentences in green and red read as one block (outside
@@ -208,7 +213,7 @@ private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) ->
                 Column(Modifier.fillMaxWidth().padding(RytmSpacing.md), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                     expenseChange?.let {
                         // Same ±5% band as the PWA: a 3% swing is noise, not a trend.
-                        val text = spendingChangeText(it, vm.period)
+                        val text = spendingChangeText(it, vm)
                         when {
                             it <= -SAME_PACE_BAND -> InsightLine(ua.rytm.app.ui.icons.RytmIcons.TrendingDown, ua.rytm.app.ui.theme.RytmSemantic.income, text)
                             it >= SAME_PACE_BAND -> InsightLine(ua.rytm.app.ui.icons.RytmIcons.TrendingUp, ua.rytm.app.ui.theme.RytmSemantic.expense, text)
@@ -220,6 +225,29 @@ private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) ->
                             ua.rytm.app.ui.icons.RytmIcons.TrendingUp,
                             ua.rytm.app.ui.theme.RytmSemantic.expense,
                             stringResource(R.string.analytics_top_growth, localizedDomainText(growth.category), maskedAmount(formatMoney(growth.increase)), formatPercent(growth.percent)),
+                        )
+                    }
+                    // The same month a year earlier (owner, 2026-12-06: «скільки
+                    // я заробив рік тому»): what it brought in and spent, and
+                    // how this month's spending compares.
+                    yearAgo?.let { ago ->
+                        ago.expenseChangePercent?.let { pct ->
+                            val text = spendingVsMonthText(pct, ago.month, partial = ago.partial, withYear = true)
+                            when {
+                                pct <= -SAME_PACE_BAND -> InsightLine(ua.rytm.app.ui.icons.RytmIcons.TrendingDown, ua.rytm.app.ui.theme.RytmSemantic.income, text)
+                                pct >= SAME_PACE_BAND -> InsightLine(ua.rytm.app.ui.icons.RytmIcons.TrendingUp, ua.rytm.app.ui.theme.RytmSemantic.expense, text)
+                                else -> InsightLine(null, MaterialTheme.colorScheme.onSurfaceVariant, text)
+                            }
+                        }
+                        Text(
+                            stringResource(
+                                R.string.analytics_year_ago,
+                                monthForLabel(ago.month) + " " + ago.month.year,
+                                maskedAmount(formatMoney(ago.income) + "\u00A0₴"),
+                                maskedAmount(formatMoney(ago.expense) + "\u00A0₴"),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -487,7 +515,7 @@ private fun CategoryStatsSheet(vm: ToolsViewModel, type: TxType, category: Strin
                 else -> {
                     val pct = Math.round((d.compared - prev) / prev * 100).toInt()
                     // A running month or three months meet the same days before them (AnalyticsWindows).
-                    val sameDays = vm.period == AnalyticsPeriod.MONTH || vm.period == AnalyticsPeriod.M3
+                    val sameDays = vm.periodRunning || vm.period == AnalyticsPeriod.M3
                     stringResource(if (sameDays) R.string.category_stats_vs_same_days else R.string.category_stats_vs_previous, formatPercent((if (pct > 0) "+" else if (pct < 0) "−" else "") + kotlin.math.abs(pct)), maskedAmount(formatMoney(prev) + "\u00A0₴"))
                 }
             }
@@ -602,12 +630,14 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
     var metric by remember { mutableStateOf("balance") }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
     Column(Modifier.fillMaxWidth().padding(RytmSpacing.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ua.rytm.app.ui.components.RytmCardTitle(stringResource(R.string.analytics_six_months))
+        val title = if (vm.period == AnalyticsPeriod.YEAR) stringResource(R.string.analytics_year_trend, vm.selectedYear) else stringResource(R.string.analytics_six_months)
+        ua.rytm.app.ui.components.RytmCardTitle(title)
         // «Різниця» of a month before its payday is a plunge, not a trend
         // (A51 check 2026-12-05: December at −3 191 ₴ dwarfed every finished
         // month), so that view leaves the running month out and says so.
-        val hideRunning = vm.currentMonthRunning && vm.sixMonthTotals.size > 1 && metric == "balance"
-        val months = if (hideRunning) vm.sixMonthTotals.dropLast(1) else vm.sixMonthTotals
+        val totals = vm.trendTotals
+        val hideRunning = vm.currentMonthRunning && totals.size > 1 && metric == "balance"
+        val months = if (hideRunning) totals.dropLast(1) else totals
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("balance" to R.string.analytics_difference, "income" to R.string.analytics_income_label, "expense" to R.string.analytics_expense_label).forEach { (key, labelRes) ->
                 ua.rytm.app.ui.components.RytmFilterChip(
@@ -630,7 +660,7 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
         val running = vm.currentMonthRunning && months.size > 1 && !hideRunning
         val maxVal = values.maxOrNull() ?: 0.0
         val chartLocale = LocalConfiguration.current.locales[0]
-        val summary = stringResource(R.string.analytics_six_months) + ": " + months.mapIndexed { i, m ->
+        val summary = title + ": " + months.mapIndexed { i, m ->
             m.yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, chartLocale) + " " + formatMoney(values[i])
         }.joinToString(", ")
         // UI audit 2026-12-05: bars, like the Shifts chart, instead of a
@@ -652,7 +682,7 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
         }
         if (running || hideRunning) {
             val locale = LocalConfiguration.current.locales[0]
-            val monthName = vm.sixMonthTotals.last().yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) }
+            val monthName = totals.last().yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) }
             Text(
                 if (hideRunning) stringResource(R.string.analytics_six_months_running_hidden, monthName)
                 else stringResource(R.string.analytics_six_months_running, monthName, ua.rytm.app.ui.components.formatDayMonth(java.time.LocalDate.now())),
@@ -672,10 +702,11 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
  * місяцем раніше» on another, and neither said it compared the same days.
  */
 @Composable
-internal fun spendingVsMonthText(pct: Int, previous: java.time.YearMonth, partial: Boolean): String {
+internal fun spendingVsMonthText(pct: Int, previous: java.time.YearMonth, partial: Boolean, withYear: Boolean = false): String {
     val amount = formatPercent(kotlin.math.abs(pct))
+    val year = if (withYear) " " + previous.year else ""
     return if (partial) {
-        val month = monthGenitive(previous)
+        val month = monthGenitive(previous) + year
         when {
             pct <= -SAME_PACE_BAND -> stringResource(R.string.spending_less_days, amount, month)
             pct >= SAME_PACE_BAND -> stringResource(R.string.spending_more_days, amount, month)
@@ -683,20 +714,31 @@ internal fun spendingVsMonthText(pct: Int, previous: java.time.YearMonth, partia
         }
     } else {
         when {
-            pct <= -SAME_PACE_BAND -> stringResource(R.string.spending_less_month, amount, monthForLabel(previous))
-            pct >= SAME_PACE_BAND -> stringResource(R.string.spending_more_month, amount, monthForLabel(previous))
-            else -> stringResource(R.string.spending_same_month, monthGenitive(previous))
+            pct <= -SAME_PACE_BAND -> stringResource(R.string.spending_less_month, amount, monthForLabel(previous) + year)
+            pct >= SAME_PACE_BAND -> stringResource(R.string.spending_more_month, amount, monthForLabel(previous) + year)
+            else -> stringResource(R.string.spending_same_month, monthGenitive(previous) + year)
         }
     }
 }
 
 /** [spendingVsMonthText] for the chosen Analytics period. */
 @Composable
-private fun spendingChangeText(pct: Int, period: AnalyticsPeriod): String {
-    val now = ua.rytm.app.data.FinancialMonth.of(java.time.LocalDate.now())
-    return when (period) {
-        AnalyticsPeriod.MONTH -> spendingVsMonthText(pct, now.minusMonths(1), partial = true)
-        AnalyticsPeriod.PREV -> spendingVsMonthText(pct, now.minusMonths(2), partial = false)
+private fun spendingChangeText(pct: Int, vm: ToolsViewModel): String {
+    val amount = formatPercent(kotlin.math.abs(pct))
+    return when (vm.period) {
+        AnalyticsPeriod.MONTH -> {
+            val previous = vm.selectedMonth.minusMonths(1)
+            val thisYear = ua.rytm.app.data.FinancialMonth.of(java.time.LocalDate.now()).year
+            spendingVsMonthText(pct, previous, partial = vm.periodRunning, withYear = previous.year != thisYear)
+        }
+        AnalyticsPeriod.YEAR -> {
+            val year = vm.selectedYear - 1
+            when {
+                pct <= -SAME_PACE_BAND -> stringResource(if (vm.periodRunning) R.string.spending_less_year_days else R.string.spending_less_year, amount, year)
+                pct >= SAME_PACE_BAND -> stringResource(if (vm.periodRunning) R.string.spending_more_year_days else R.string.spending_more_year, amount, year)
+                else -> stringResource(if (vm.periodRunning) R.string.spending_same_year_days else R.string.spending_same_year, year)
+            }
+        }
         AnalyticsPeriod.M3, AnalyticsPeriod.ALL -> {
             val amount = formatPercent(kotlin.math.abs(pct))
             when {
@@ -704,6 +746,40 @@ private fun spendingChangeText(pct: Int, period: AnalyticsPeriod): String {
                 pct >= SAME_PACE_BAND -> stringResource(R.string.spending_more_3m, amount)
                 else -> stringResource(R.string.spending_same_3m)
             }
+        }
+    }
+}
+
+/**
+ * ‹ Грудень 2026 › under the period chips: steps back through history, as far
+ * as the oldest operation, and forward to now.
+ */
+@Composable
+private fun PeriodStepper(vm: ToolsViewModel) {
+    val locale = LocalConfiguration.current.locales[0]
+    val year = vm.period == AnalyticsPeriod.YEAR
+    val label = if (year) vm.selectedYear.toString() else vm.selectedMonth.let { m ->
+        m.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) } + " " + m.year
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.IconButton(onClick = vm::stepBack, enabled = vm.canStepBack) {
+            androidx.compose.material3.Icon(
+                RytmIcons.ChevronLeft,
+                contentDescription = stringResource(if (year) R.string.action_previous_year else R.string.action_previous_month),
+            )
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.weight(1f).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        )
+        androidx.compose.material3.IconButton(onClick = vm::stepForward, enabled = vm.offset > 0) {
+            androidx.compose.material3.Icon(
+                RytmIcons.ChevronRight,
+                contentDescription = stringResource(if (year) R.string.action_next_year else R.string.action_next_month),
+            )
         }
     }
 }
