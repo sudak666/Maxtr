@@ -622,7 +622,8 @@
     <string name="cash_forecast_habit_hint_today">%1$s ₴ на день × %2$d дн. + сьогодні ще %3$s ₴</string>
     <string name="cash_forecast_end">На %1$s</string>
     <string name="cash_forecast_habit_title">Звичні витрати</string>
-    <string name="cash_forecast_habit_explain">Середнє за %1$d дн. без %2$d найдорожчих днів (разові покупки) і без регулярних платежів.</string>
+    <string name="cash_forecast_habit_explain">Середнє за %1$d дн., без регулярних платежів.</string>
+    <string name="cash_forecast_habit_capped">Найдорожчий день (%1$s ₴) рахується як наступний за ним (%2$s ₴), щоб одна велика покупка не роздула прогноз.</string>
     <string name="cash_forecast_habit_top">Найбільше: %1$s</string>
     <string name="cash_forecast_shifts_title">Зміни</string>
     <string name="cash_forecast_shifts_paid">За зміни ще ≈ %1$s\u00A0₴. Вони прийдуть із зарплатою, тож уже враховані.</string>

@@ -70,7 +70,7 @@ class CashForecastScreenTest {
             { "UAH" },
             LocalDate.parse("2026-11-27"),
             LocalDate.parse("2026-11-30"),
-            ua.rytm.app.ui.screens.finance.SpendingHabit(796.31, 60, 6),
+            ua.rytm.app.ui.screens.finance.SpendingHabit(796.31, 60),
             toUah = { a, _ -> a },
         )
         compose.setContent {

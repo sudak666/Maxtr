@@ -612,7 +612,8 @@
     <string name="cash_forecast_habit_hint_today">%1$s ₴ a day × %2$d days + %3$s ₴ more today</string>
     <string name="cash_forecast_end">On %1$s</string>
     <string name="cash_forecast_habit_title">Usual spending</string>
-    <string name="cash_forecast_habit_explain">Average over %1$d days, without the %2$d priciest days (one-off buys) and recurring payments.</string>
+    <string name="cash_forecast_habit_explain">Average over %1$d days, without recurring payments.</string>
+    <string name="cash_forecast_habit_capped">The priciest day (%1$s ₴) counts as the next one (%2$s ₴), so one big purchase does not inflate the forecast.</string>
     <string name="cash_forecast_habit_top">Most: %1$s</string>
     <string name="cash_forecast_shifts_title">Shifts</string>
     <string name="cash_forecast_shifts_paid">Shifts bring ≈ %1$s\u00A0₴ more. It arrives with your salary, so it is already counted.</string>

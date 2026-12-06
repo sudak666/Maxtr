@@ -169,7 +169,10 @@ fun CashForecastScreen(forecast: CashForecast, shiftsLeft: Double, onBack: () ->
                     if (habit == null) {
                         Explain(stringResource(R.string.cash_forecast_no_history))
                     } else {
-                        Explain(stringResource(R.string.cash_forecast_habit_explain, habit.windowDays, habit.droppedDays))
+                        Explain(stringResource(R.string.cash_forecast_habit_explain, habit.windowDays))
+                        if (habit.cappedFrom > habit.cappedTo) Explain(
+                            stringResource(R.string.cash_forecast_habit_capped, maskedAmount(formatMoney(habit.cappedFrom)), maskedAmount(formatMoney(habit.cappedTo))),
+                        )
                         if (habit.topCategories.isNotEmpty()) {
                             val parts = mutableListOf<String>()
                             for ((category, sum) in habit.topCategories) parts += localizedDomainText(category) + " " + maskedAmount(formatMoney(sum) + "\u00A0₴")
