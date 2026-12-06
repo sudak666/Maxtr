@@ -227,9 +227,7 @@ internal fun HeroBalanceCard(
                 // is down. The labels name the month: the balance above is all
                 // time, the two sums are this month only.
                 val previousMonth = ua.rytm.app.data.FinancialMonth.of(vm.today).minusMonths(1)
-                val paceNote: Pair<String, Color>? = vm.monthPaceUah?.let { (now, before) ->
-                    paceVsLastMonth(now, before)?.let { pct -> paceNoteText(pct, previousMonth) }
-                }
+                val pacePct: Int? = vm.monthPaceUah?.let { (now, before) -> paceVsLastMonth(now, before) }
                 val monthLabel = monthForLabel(ua.rytm.app.data.FinancialMonth.of(vm.today))
                 val incomeLabel = stringResource(R.string.finance_month_income, monthLabel)
                 val expenseLabel = stringResource(R.string.finance_month_expense, monthLabel)
@@ -237,12 +235,33 @@ internal fun HeroBalanceCard(
                 if (largeText || longSums) {
                     Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                         HeroInlineStat(incomeLabel, vm.monthIncomeUah, positive = true)
-                        HeroInlineStat(expenseLabel, vm.monthExpenseUah, positive = false, note = paceNote)
+                        HeroInlineStat(expenseLabel, vm.monthExpenseUah, positive = false)
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.lg)) {
                         HeroInlineStat(incomeLabel, vm.monthIncomeUah, positive = true, modifier = Modifier.weight(1f))
-                        HeroInlineStat(expenseLabel, vm.monthExpenseUah, positive = false, modifier = Modifier.weight(1f), note = paceNote)
+                        HeroInlineStat(expenseLabel, vm.monthExpenseUah, positive = false, modifier = Modifier.weight(1f))
+                    }
+                }
+                // Its own line under both sums (owner's review, 2026-12-06):
+                // under «Витрати» alone it wrapped to two lines and pushed the
+                // row out of line. Same words as Analytics, the colour on the glyph.
+                pacePct?.let { pct ->
+                    val (icon, tint) = when {
+                        pct <= -SAME_PACE_BAND -> RytmIcons.TrendingDown to RytmSemantic.income
+                        pct >= SAME_PACE_BAND -> RytmIcons.TrendingUp to RytmSemantic.expense
+                        else -> null to MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Row(Modifier.padding(top = RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                        if (icon != null) {
+                            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(RytmSpacing.xs))
+                        }
+                        Text(
+                            spendingVsMonthText(pct, previousMonth, partial = true),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 if (vm.isMultiCurrency) {
@@ -323,7 +342,7 @@ internal fun HeroBalanceCard(
 }
 
 @Composable
-private fun HeroInlineStat(label: String, value: Double, positive: Boolean, modifier: Modifier = Modifier, note: Pair<String, Color>? = null) {
+private fun HeroInlineStat(label: String, value: Double, positive: Boolean, modifier: Modifier = Modifier) {
     val valueColor = if (positive) RytmSemantic.income else MaterialTheme.colorScheme.onSurface
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -333,7 +352,6 @@ private fun HeroInlineStat(label: String, value: Double, positive: Boolean, modi
             fontWeight = FontWeight.Bold,
             color = valueColor,
         )
-        note?.let { (text, color) -> Text(text, style = MaterialTheme.typography.labelSmall.tabularNums(), color = color) }
     }
 }
 
@@ -344,21 +362,6 @@ private val HERO_SCREEN_PADDING = 16.dp
 internal fun paceVsLastMonth(now: Double, before: Double): Int? {
     if (before < 1.0) return null
     return Math.round((now - before) / before * 100).toInt()
-}
-
-/**
- * «на 27 % менше, ніж за ці дні жовтня»: the same words as Analytics and the
- * month summary, green when spending is down, the expense colour when up, and
- * plain within ±5 % (the band Analytics calls «на рівні»).
- */
-@Composable
-private fun paceNoteText(pct: Int, previous: java.time.YearMonth): Pair<String, Color> {
-    val month = monthGenitive(previous)
-    return when {
-        pct <= -SAME_PACE_BAND -> stringResource(R.string.finance_pace_less, formatPercent(-pct), month) to RytmSemantic.income
-        pct >= SAME_PACE_BAND -> stringResource(R.string.finance_pace_more, formatPercent(pct), month) to RytmSemantic.expense
-        else -> stringResource(R.string.finance_pace_same, month) to MaterialTheme.colorScheme.onSurfaceVariant
-    }
 }
 
 /** A change under this many percent reads as «на рівні» everywhere (the PWA's band too). */
@@ -837,11 +840,17 @@ internal fun TransactionRow(
                         append(categoryLabel)
                         tx.subcategory?.let { append(" · $it") }
                     }
-                    Text(catLine, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // A known merchant names the row («Коло» over «Продукти · ПУМБ»):
+                    // a day of «Продукти» rows with only logos apart did not scan
+                    // (owner's review, 2026-12-06). The category moves to the second line.
+                    val merchantTitle = brand?.name?.takeIf { tx.type == TxType.EXPENSE }
+                    val title = merchantTitle ?: catLine
+                    Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // The date lives in the day header above.
                     // The wallet is left out when the title already names it
                     // («Комісії · Поповнення ПУМБ» over «ПУМБ») or the list shows one wallet.
                     val secondLine = listOfNotNull(
+                        catLine.takeIf { merchantTitle != null },
                         walletLabel?.takeIf { tx.type != TxType.TRANSFER && showWallet && !catLine.contains(it, ignoreCase = true) },
                         // The statement line without gateway, city and country, and
                         // left out when the row already says it in any alphabet: the

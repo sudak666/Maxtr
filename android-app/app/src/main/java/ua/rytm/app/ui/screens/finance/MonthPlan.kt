@@ -118,7 +118,8 @@ internal fun MonthPlanSection(
 @Composable
 private fun BudgetLineRow(line: BudgetLine) {
     val elapsed = remember { budgetMonthElapsed(java.time.LocalDate.now()) }
-    val color = when (budgetPace(line.spent, line.limit, elapsed)) {
+    val pace = budgetPace(line.spent, line.limit, elapsed)
+    val color = when (pace) {
         BudgetPace.OVER -> MaterialTheme.colorScheme.error
         BudgetPace.AHEAD -> RytmSemantic.warning
         BudgetPace.ON_TRACK -> MaterialTheme.colorScheme.primary
@@ -149,12 +150,34 @@ private fun BudgetLineRow(line: BudgetLine) {
             trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
             drawStopIndicator = {},
         )
-        Text(
-            (if (rest >= 0) stringResource(R.string.budgets_left, maskedAmount(formatMoney(rest)))
-            else stringResource(R.string.budgets_over, maskedAmount(formatMoney(-rest)))).replaceFirstChar { c -> c.uppercase() },
-            style = MaterialTheme.typography.labelSmall,
-            color = if (rest < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                (if (rest >= 0) stringResource(R.string.budgets_left, maskedAmount(formatMoney(rest)))
+                else stringResource(R.string.budgets_over, maskedAmount(formatMoney(-rest)))).replaceFirstChar { c -> c.uppercase() },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (rest < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                formatPercent(kotlin.math.round(line.spent / line.limit * 100).toInt()),
+                style = MaterialTheme.typography.labelSmall.tabularNums(),
+                fontWeight = FontWeight.SemiBold,
+                color = if (pace == BudgetPace.ON_TRACK) MaterialTheme.colorScheme.onSurfaceVariant else color,
+                maxLines = 1,
+            )
+        }
+        // The amber bar said «too fast» only by colour (owner's review,
+        // 2026-12-06: 62 % on the 6th). The same rule, in words.
+        if (pace == BudgetPace.AHEAD && line.spent < line.limit * 0.9) {
+            Text(
+                stringResource(
+                    R.string.budget_pace_ahead,
+                    formatPercent(kotlin.math.round(elapsed * 100).toInt()),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = RytmSemantic.warning,
+            )
+        }
     }
 }
 

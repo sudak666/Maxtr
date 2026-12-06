@@ -808,9 +808,9 @@
     <string name="cash_forecast_day_lowest">lowest point</string>
     <string name="cash_forecast_day_back">back above zero</string>
     <string name="cash_forecast_chart_desc">Balance by day from %1$s to %2$s</string>
-    <string name="finance_pace_less">−%1$s vs the same days of %2$s</string>
-    <string name="finance_pace_more">+%1$s vs the same days of %2$s</string>
-    <string name="finance_pace_same">Same as the same days of %1$s</string>
+
+
+
     <string name="finance_search_open">Search operations</string>
     <string name="finance_search_close">Close search</string>
     <string name="transaction_balance_after_short">bal. %1$s</string>
@@ -999,4 +999,5 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="spending_less_year_days">Spending is %1$s lower than the same stretch of %2$d</string>
     <string name="spending_more_year_days">Spending is %1$s higher than the same stretch of %2$d</string>
     <string name="spending_same_year_days">Spending in line with the same stretch of %1$d</string>
+    <string name="budget_pace_ahead">Faster than the month: only %1$s of it gone</string>
 </resources>
