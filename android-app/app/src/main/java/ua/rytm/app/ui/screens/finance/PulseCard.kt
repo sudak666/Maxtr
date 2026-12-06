@@ -72,12 +72,17 @@ internal fun PulseCard(pulse: Pulse, onClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(RytmSpacing.md),
         ) {
             PulseHeader(pulse)
-            PulseChart(pulse)
+            // What can go out per day leads (owner's review, 2026-12-06: the
+            // most useful figure sat last, smaller than the month-end forecast).
+            PulsePerDay(pulse)
+            Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+                PulseChart(pulse)
+                PulseEnd(pulse)
+            }
             Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                 PulseWeek(pulse)
                 PulseWeekLegend(pulse)
             }
-            PulseFooter(pulse)
         }
     }
 }
@@ -254,13 +259,23 @@ private fun PulseWeek(pulse: Pulse) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs),
             ) {
-                Text(
-                    weekday,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (i == 0) FontWeight.Bold else null,
-                    color = if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                // Weekday and date: «Нд» alone did not say which week (owner's review, 2026-12-06).
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        weekday,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (i == 0) FontWeight.Bold else null,
+                        color = if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Text(
+                        day.date.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.labelSmall.tabularNums(),
+                        fontWeight = if (i == 0) FontWeight.Bold else null,
+                        color = if (i == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
                 val shift = day.shift
                 val tokenColor = shift?.let { Color(it.colorHex) }
                 val faint = shift != null && (shift.kind == ShiftMarkKind.SCHEDULE || shift.kind == ShiftMarkKind.LEAVE)
@@ -314,39 +329,42 @@ private fun PulseWeekLegend(pulse: Pulse) {
 }
 
 @Composable
-private fun PulseFooter(pulse: Pulse) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                // The date never splits («до 9» / «грудня»): at font 1.3 the
-                // second line ended at «до 9» and «грудня» was cut (A51 2026-12-05).
-                stringResource(if (pulse.shortBeforeIncome) R.string.pulse_per_day_safe else R.string.pulse_per_day, formatDayMonth(pulse.perDayUntil).replace(' ', ' ')),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-            )
-            Text(
-                maskedAmount(formatMoney(pulse.perDay) + " ₴"),
-                style = MaterialTheme.typography.titleLarge.tabularNums(),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-        }
-        Spacer(Modifier.size(RytmSpacing.md))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                stringResource(R.string.pulse_on_date, formatDayMonth(pulse.end)),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Text(
-                maskedAmount(formatMoney(pulse.endBalance) + " ₴"),
-                style = MaterialTheme.typography.titleMedium.tabularNums(),
-                fontWeight = FontWeight.SemiBold,
-                color = if (pulse.endBalance < 0) RytmSemantic.warning else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-        }
+private fun PulsePerDay(pulse: Pulse) {
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Text(
+            // The date never splits («до 9» / «грудня»): at font 1.3 the
+            // second line ended at «до 9» and «грудня» was cut (A51 2026-12-05).
+            stringResource(if (pulse.shortBeforeIncome) R.string.pulse_per_day_safe else R.string.pulse_per_day, formatDayMonth(pulse.perDayUntil).replace(' ', ' ')),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 3,
+        )
+        Text(
+            maskedAmount(formatMoney(pulse.perDay) + " ₴"),
+            style = MaterialTheme.typography.headlineSmall.tabularNums(),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+/** The month-end balance, as one line right under the chart it ends. */
+@Composable
+private fun PulseEnd(pulse: Pulse) {
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.pulse_on_date, formatDayMonth(pulse.end)),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            maskedAmount(formatMoney(pulse.endBalance) + " ₴"),
+            style = MaterialTheme.typography.titleSmall.tabularNums(),
+            fontWeight = FontWeight.SemiBold,
+            color = if (pulse.endBalance < 0) RytmSemantic.warning else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
     }
 }
