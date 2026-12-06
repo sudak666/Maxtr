@@ -101,6 +101,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -419,9 +421,27 @@ internal fun WalletChip(wallet: Wallet, balance: Double, selected: Boolean = fal
  * at the balance; a search or filter says how much it found instead.
  */
 @Composable
-internal fun HistoryHeader(searchOpen: Boolean, showTools: Boolean, activeFilterCount: Int, onToggleSearch: () -> Unit, onOpenFilters: () -> Unit) {
+internal fun HistoryHeader(
+    searchOpen: Boolean,
+    showTools: Boolean,
+    activeFilterCount: Int,
+    onToggleSearch: () -> Unit,
+    onOpenFilters: () -> Unit,
+    /** «Усі ›» beside the title while the list is cut short; null = everything is shown. */
+    onViewAll: (() -> Unit)? = null,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.finance_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.finance_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        // UI audit 2026-12-05: the way to the whole list sits in the section's
+        // header (mono, Revolut), not as an outlined button under the last day.
+        if (onViewAll != null) {
+            // TalkBack (and the baseline-profile journey) hear the full «Переглянути всі».
+            val viewAllLabel = stringResource(R.string.action_view_all)
+            ua.rytm.app.ui.components.RytmTextButton(onClick = onViewAll, modifier = Modifier.clearAndSetSemantics { contentDescription = viewAllLabel; role = Role.Button }, contentPadding = PaddingValues(start = RytmSpacing.sm, end = RytmSpacing.xs)) {
+                Text(stringResource(R.string.filter_all))
+                Icon(RytmIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
         if (showTools) {
             androidx.compose.material3.IconButton(onClick = onToggleSearch, modifier = Modifier.size(RytmDimens.TouchTarget)) {
                 Icon(
@@ -857,9 +877,13 @@ internal fun TransactionRow(
     }
 }
 
-/** Seam between the rows of one day group. */
-internal val GroupedRowGap = 2.dp
-private val GroupedInnerRadius = 6.dp
+/**
+ * Seam between the rows of one day group. UI audit 2026-12-05: a day is one
+ * card (mono, Revolut) — the 2dp seams and small inner corners cut it into
+ * tiles. The per-row shape stays, so a swiped row still clips square inside.
+ */
+internal val GroupedRowGap = 0.dp
+private val GroupedInnerRadius = 0.dp
 
 /** Outer corners round on the group's first and last row, small ones on the seams. */
 internal fun groupedRowShape(index: Int, count: Int): RoundedCornerShape {

@@ -425,6 +425,7 @@ fun FinanceScreen(
                         if (searchOpen) scope.launch { listState.animateScrollToItem(historyHeaderIndex) }
                     },
                     onOpenFilters = { filtersOpen = true },
+                    onViewAll = if (!viewModel.listExpanded && collapsed.size < filtered.size) viewModel::toggleListExpanded else null,
                 )
             }
             if (hasHistory && searchOpen) item(key = "search") {
@@ -521,7 +522,9 @@ fun FinanceScreen(
                         }
                     }
                 }
-                if (collapsed.size < filtered.size) {
+                // Collapsed, «Усі ›» in the header opens the list; expanded, this
+                // button at its end folds it back.
+                if (viewModel.listExpanded && collapsed.size < filtered.size) {
                     item(key = "collapse-list-button") {
                         ua.rytm.app.ui.components.RytmOutlinedButton(
                             onClick = { if (viewModel.listExpanded) collapseTransactions() else viewModel.toggleListExpanded() },
