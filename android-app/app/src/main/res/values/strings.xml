@@ -1010,4 +1010,5 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="rates_saved_not_here">Збережені курси профілю · тут ще не оновлювалися</string>
     <string name="shift_code">Код</string>
     <string name="wallet_icon">Іконка</string>
+    <string name="bank_quick_recurring_confirmed">Регулярний платіж підтверджено · %1$s</string>
 </resources>

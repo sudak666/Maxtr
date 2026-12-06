@@ -5,7 +5,7 @@
 //
 //   node tests/tx-validation.mjs
 import assert from 'node:assert/strict';
-import { TX_AMOUNT_MAX, TX_COMMENT_MAX, isValidRecurringAmount, validateTransactionDraft } from '../js/tx-validation.js';
+import { TX_AMOUNT_MAX, TX_COMMENT_MAX, amountClose, findRecordedCharge, isValidRecurringAmount, matchWords, validateTransactionDraft } from '../js/tx-validation.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -92,6 +92,29 @@ test('only finite, positive numeric recurring amounts below the shared limit are
   }
   assert.equal(isValidRecurringAmount(0.01), true);
   assert.equal(isValidRecurringAmount(125.5), true);
+});
+
+// Same cases as Android's RecurringBankMatchTest (recordedChargeFor).
+test('a recurring payment skips a charge already saved from the bank push', () => {
+  const pushed = { id: 'p1', type: 'expense', wallet: 'pumb', amount: 49.99, date: '2026-12-16', category: 'Підписки', comment: 'Google Play Pass' };
+  const r = { frequency: 'monthly', type: 'expense', wallet: 'pumb', amount: 49.99, category: 'Підписки', comment: 'Google Play Pass' };
+  assert.equal(findRecordedCharge([pushed], new Set(), r, '2026-12-17')?.id, 'p1');
+  assert.equal(findRecordedCharge([pushed], new Set(['p1']), r, '2026-12-17'), null, 'taken');
+  assert.equal(findRecordedCharge([pushed], new Set(), { ...r, frequency: 'daily' }, '2026-12-17'), null, 'daily');
+  assert.equal(findRecordedCharge([pushed], new Set(), { ...r, wallet: 'mono' }, '2026-12-17'), null, 'other wallet');
+  assert.equal(findRecordedCharge([pushed], new Set(), r, '2026-12-20'), null, 'too far');
+  assert.equal(findRecordedCharge([{ ...pushed, id: 'rec_x_2026-12-17' }], new Set(), r, '2026-12-17'), null, 'occurrence');
+});
+
+test('an unrelated charge of the same amount is not the subscription', () => {
+  const coffee = { id: 'c1', type: 'expense', wallet: 'pumb', amount: 145, date: '2027-01-06', category: 'Кафе', comment: 'Aroma Kava' };
+  const r = { frequency: 'monthly', type: 'expense', wallet: 'pumb', amount: 144.99, category: 'Підписки', comment: 'Telegram Premium' };
+  assert.equal(findRecordedCharge([coffee], new Set(), r, '2027-01-06'), null);
+  const named = { ...coffee, id: 'c2', category: 'Розваги', comment: 'Google ChatGPT' };
+  assert.equal(findRecordedCharge([named], new Set(), { ...r, amount: 145, comment: 'ChatGPT' }, '2027-01-06')?.id, 'c2', 'shared word');
+  assert.equal(amountClose(230.79, 229), true);
+  assert.equal(amountClose(299, 229), false);
+  assert.equal(matchWords('· повторювана').size, 0);
 });
 
 console.log(`\n${passed} tx-validation test(s) passed`);

@@ -538,19 +538,40 @@ class FinanceRepository(private val db: RytmDatabase) {
     // disclosed scope), so newly materialized transactions stay local until the
     // remote catches up some other way.
     /** Returns the materialized transactions; the caller must push them (and the advanced recurring dates) to Firestore. */
-    suspend fun processRecurring(): List<TransactionEntity> {
+    suspend fun processRecurring(): List<TransactionEntity> = runRecurring().created
+
+    /** [RecurringRun.advanced]: a due date was skipped for a charge already recorded, so the schedule changed with nothing new to save. */
+    class RecurringRun(val created: List<TransactionEntity>, val advanced: Boolean)
+
+    suspend fun runRecurring(): RecurringRun {
         val recurringList = db.recurringDao().getAllOnce()
-        if (recurringList.isEmpty()) return emptyList()
+        if (recurringList.isEmpty()) return RecurringRun(emptyList(), false)
         val walletCurrency = db.walletDao().getAllOnce().associate { it.id to it.currency }
         val todayStr = java.time.LocalDate.now().toString()
         val newTx = mutableListOf<TransactionEntity>()
         val updated = mutableListOf<RecurringEntity>()
         var added = 0
+        // A charge already saved from the bank push stands for its occurrence
+        // (RecurringBankMatch): the date is skipped, not recorded twice.
+        val recorded = db.transactionDao().getAllOnce().map { it.toMatchEntry() }
+        val taken = mutableSetOf<String>()
+        var advanced = false
         recurringList.forEach { r ->
             if (!r.active || r.amount <= 0) return@forEach
             var nextDate = r.nextDate
             var guard = 0
             while (nextDate <= todayStr && guard < 24) {
+                val already = RecurringBankMatch.recordedChargeFor(
+                    recorded, taken, r.frequency, r.type, r.walletId, r.amount, nextDate,
+                    r.category.ifBlank { BuiltinCategories.OTHER }, r.comment,
+                )
+                if (already != null) {
+                    taken += already.id
+                    nextDate = nextRecurringDate(java.time.LocalDate.parse(nextDate), r.frequency, r.anchorDay).toString()
+                    advanced = true
+                    guard++
+                    continue
+                }
                 newTx += TransactionEntity(
                     // Deterministic: every client (PWA, other phones, a shared
                     // profile's member) materializing the same occurrence writes the
@@ -577,13 +598,14 @@ class FinanceRepository(private val db: RytmDatabase) {
             }
             if (guard > 0) updated += r.copy(nextDate = nextDate)
         }
-        if (added > 0) {
-            db.transactionDao().insertAll(newTx)
-            updated.forEach { db.recurringDao().update(it) }
-        }
-        return newTx
+        if (added > 0) db.transactionDao().insertAll(newTx)
+        if (added > 0 || advanced) updated.forEach { db.recurringDao().update(it) }
+        return RecurringRun(newTx, advanced)
     }
 }
+
+internal fun TransactionEntity.toMatchEntry() =
+    RecurringBankMatch.Entry(id, type, walletId, amount, date, category, comment)
 
 /** Shared with js/color-picker.js's processRecurring() — keep the format identical. */
 internal fun recurringOccurrenceId(recurringId: String, date: String): String = "rec_${recurringId}_$date"

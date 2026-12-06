@@ -76,3 +76,55 @@ export function validateTransactionDraft(draft, isTransfer){
   }
   return '';
 }
+
+// ── RECURRING ↔ BANK CHARGE ────────────────────────────
+// Mirrors Android's RecurringBankMatch (android-app/.../data/RecurringBankMatch.kt):
+// a recurring payment (subscription) must not record a charge the phone
+// already saved from the bank push. Same charge = same type and wallet,
+// dates at most 2 days apart, close amounts, and related (same category or a
+// shared word between the entry's text and the payment's name). Keep in step.
+const RECURRING_TAG = 'повторювана';
+
+/** @param {number} a @param {number} b */
+export function amountClose(a, b){
+  return Math.abs(a - b) <= Math.max(3, Math.abs(b) * 0.05);
+}
+
+/** @param {string|null|undefined} text @returns {Set<string>} */
+export function matchWords(text){
+  return new Set(String(text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 3 && w !== RECURRING_TAG));
+}
+
+/** @param {string} a @param {string} b */
+function daysApart(a, b){
+  if (!isRealDate(a) || !isRealDate(b)) return Infinity;
+  return Math.abs(Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000;
+}
+
+/**
+ * An operation already recorded for this occurrence of a recurring payment,
+ * or null. `taken` holds ids matched earlier in the same run; occurrences
+ * (`rec_` ids) never count; daily payments never match.
+ * @param {Array<{id:string|number,type:string,wallet:string,amount:number,date:string,category?:string,comment?:string}>} entries
+ * @param {Set<string>} taken
+ * @param {{frequency?:string,type:string,wallet:string,amount:number,category?:string,comment?:string}} r
+ * @param {string} date
+ */
+export function findRecordedCharge(entries, taken, r, date){
+  if ((r.frequency || 'monthly') === 'daily') return null;
+  const name = matchWords(r.comment);
+  const type = String(r.type).toLowerCase();
+  let best = null;
+  let bestScore = Infinity;
+  for (const t of entries) {
+    const id = String(t.id);
+    if (id.startsWith('rec_') || taken.has(id) || String(t.type).toLowerCase() !== type || t.wallet !== r.wallet) continue;
+    const days = daysApart(t.date, date);
+    if (days > 2 || !amountClose(t.amount, r.amount)) continue;
+    const related = (t.category || '') === (r.category || 'Інше') || [...matchWords(t.comment)].some(w => name.has(w));
+    if (!related) continue;
+    const score = days * 1e6 + Math.abs(t.amount - r.amount);
+    if (score < bestScore) { best = t; bestScore = score; }
+  }
+  return best;
+}

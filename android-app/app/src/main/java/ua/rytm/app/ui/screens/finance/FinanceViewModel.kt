@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import ua.rytm.app.RytmApplication
 import ua.rytm.app.data.FinanceRepository
+import ua.rytm.app.data.toMatchEntry
 import ua.rytm.app.data.BuiltinCategories
 import ua.rytm.app.data.TransactionsSyncRepository
 import ua.rytm.app.data.local.ActiveProfileStore
@@ -622,6 +623,22 @@ class FinanceViewModel(
         // from a UAH card) is left blank: the user types what really left the card.
         val walletCurrency = wallets.firstOrNull { it.id == walletId }?.currency
         val amount = prefill?.takeIf { it.currency == walletCurrency }?.let { java.math.BigDecimal.valueOf(it.amount).stripTrailingZeros().toPlainString() }.orEmpty()
+        // A bank push for a charge a recurring payment already recorded opens
+        // that entry with the real amount and date (RecurringBankMatch), so
+        // saving confirms it instead of adding a second one.
+        if (prefill != null && prefill.bank != null && !prefill.isTransfer && amount.isNotEmpty()) {
+            val today = java.time.LocalDate.now().toString()
+            val category = prefill.category ?: ""
+            val hit = ua.rytm.app.data.RecurringBankMatch.occurrenceFor(
+                transactions.map { it.toMatchEntry() }, txType.name, walletId, prefill.amount, today, category, prefill.comment,
+            )?.let { h -> transactions.firstOrNull { it.id == h.id } }
+            if (hit != null) {
+                openEditTransactionSheet(hit)
+                form.onAmountChange(amount)
+                form.onDateChange(today)
+                return
+            }
+        }
         form.openNew(txType, walletId, targetId, amount)
         // Through the normal setter so keyword auto-rules pick the category.
         prefill?.comment?.let { form.onCommentChange(it) }
