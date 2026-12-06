@@ -126,10 +126,7 @@ fun RecurringManagerSheet(
                 )
             }
 
-            androidx.compose.material3.Button(onClick = { createOpen = true }, modifier = Modifier.fillMaxWidth(), enabled = !viewModel.isSaving, shape = androidx.compose.foundation.shape.RoundedCornerShape(RytmRadii.Row)) {
-                Icon(RytmIcons.Add, contentDescription = null)
-                Text(stringResource(R.string.recurring_add))
-            }
+            ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.recurring_add), enabled = !viewModel.isSaving) { createOpen = true }
         }
     }
 

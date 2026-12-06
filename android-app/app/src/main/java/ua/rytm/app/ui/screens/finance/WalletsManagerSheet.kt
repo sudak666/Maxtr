@@ -1,5 +1,6 @@
 package ua.rytm.app.ui.screens.finance
 import ua.rytm.app.ui.theme.RytmSpacing
+import ua.rytm.app.ui.theme.tabularNums
 import ua.rytm.app.ui.components.RytmModalBottomSheet
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -117,6 +118,7 @@ fun WalletsManagerSheet(
             viewModel.wallets.forEach { wallet ->
                 WalletRow(
                     wallet = wallet,
+                    balance = viewModel.balances[wallet.id],
                     onRename = { viewModel.renameWallet(wallet, it) },
                     onCurrencyChange = { viewModel.changeCurrency(wallet, it) },
                     onColorChange = { viewModel.changeColor(wallet, it) },
@@ -302,6 +304,7 @@ private fun WalletKindChips(selected: String, onSelect: (String) -> Unit) {
 @Composable
 private fun WalletRow(
     wallet: Wallet,
+    balance: Double?,
     onRename: (String) -> Unit,
     onCurrencyChange: (String) -> Unit,
     onColorChange: (Long) -> Unit,
@@ -318,7 +321,7 @@ private fun WalletRow(
 
     // Fields, currency menus and red bins on every row read as one big form:
     // the list only reads, editing opens on the row that was tapped.
-    androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
+    androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             Row(
                 Modifier
@@ -357,8 +360,14 @@ private fun WalletRow(
                         }
                 }
                 Text(ua.rytm.app.ui.localizedDomainText(if (expanded) nameText else wallet.name), style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                // «₴», like every amount; the code stays in the currency field when open.
-                Text(currencySymbol(wallet.currency), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // The balance where a bare «₴» stood on every row (UI audit 2026-12-06);
+                // the currency code stays in the currency field when the row is open.
+                if (balance != null) Text(
+                    ua.rytm.app.ui.maskedAmount((if (balance < 0) "−" else "") + formatMoney(kotlin.math.abs(balance)) + " " + currencySymbol(wallet.currency)),
+                    style = MaterialTheme.typography.bodyMedium.tabularNums(),
+                    color = if (balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
                 Icon(if (expanded) RytmIcons.ExpandLess else RytmIcons.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (expanded) {

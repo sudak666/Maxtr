@@ -126,14 +126,7 @@ fun GoalsManagerSheet(
 
             // The same quiet «+ Додати» as Budgets: a full-width accent bar
             // outshouted the goals themselves.
-            ua.rytm.app.ui.components.RytmTextButton(
-                onClick = { createOpen = true },
-                enabled = viewModel.wallets.isNotEmpty() && !viewModel.isSaving,
-            ) {
-                Icon(RytmIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                androidx.compose.foundation.layout.Spacer(Modifier.width(RytmSpacing.sm))
-                Text(stringResource(R.string.goals_add))
-            }
+            ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.goals_add), enabled = viewModel.wallets.isNotEmpty() && !viewModel.isSaving) { createOpen = true }
         }
     }
 

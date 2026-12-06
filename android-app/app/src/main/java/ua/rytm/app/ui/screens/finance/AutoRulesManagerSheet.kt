@@ -4,6 +4,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ua.rytm.app.ui.components.RytmModalBottomSheet
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.navigationBarsPadding
 
@@ -83,6 +84,13 @@ fun AutoRulesManagerSheet(repository: FinanceRepository, sync: AutoRulesSyncRepo
         }
     }
 
+    // A rule whose keyword was cleared does nothing and showed as «Нове правило —
+    // заповни ключове слово» (A51, 2026-12-06: two such rows). The editor no
+    // longer saves a blank keyword; old blank rules are dropped when the sheet opens.
+    LaunchedEffect(Unit) {
+        val blank = repository.autoRules.first().filter { it.keyword.isBlank() }
+        if (blank.isNotEmpty()) persist { blank.forEach { repository.deleteAutoRule(it.id) } }
+    }
     RytmModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
             RytmSheetTitle(stringResource(R.string.auto_rules_title), subtitle = stringResource(R.string.auto_rules_body))
@@ -115,10 +123,9 @@ fun AutoRulesManagerSheet(repository: FinanceRepository, sync: AutoRulesSyncRepo
                 }
                 }
             }
-            Button(onClick = { createOpen = true }, enabled = !saving, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(ua.rytm.app.ui.theme.RytmRadii.Row)) {
-                Icon(RytmIcons.Add, null); Text(stringResource(R.string.auto_rules_add))
-            }
-            ua.rytm.app.ui.components.RytmTextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_done)) }
+            // «+ Додати …» under the list, as in every manager (UI audit 2026-12-06);
+            // the sheet closes by a swipe like the others, no separate «Готово».
+            ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.auto_rules_add), enabled = !saving) { createOpen = true }
         }
     }
     if (createOpen) {
@@ -164,14 +171,21 @@ private fun RuleEditor(rule: AutoRuleEntity, categories: Map<TxType, List<String
     val latestRule by rememberUpdatedState(rule)
     LaunchedEffect(keyword) {
         kotlinx.coroutines.delay(400)
-        if (keyword != latestRule.keyword) onUpdate(latestRule.copy(keyword = keyword))
+        if (keyword.isNotBlank() && keyword != latestRule.keyword) onUpdate(latestRule.copy(keyword = keyword))
     }
     val latestKeyword by rememberUpdatedState(keyword)
     DisposableEffect(rule.id) {
         // Closing the editor/sheet inside the debounce window must not drop the edit.
-        onDispose { if (latestKeyword != latestRule.keyword) onUpdate(latestRule.copy(keyword = latestKeyword)) }
+        onDispose { if (latestKeyword.isNotBlank() && latestKeyword != latestRule.keyword) onUpdate(latestRule.copy(keyword = latestKeyword)) }
     }
-    OutlinedTextField(keyword, { keyword = it }, label = { Text(stringResource(R.string.auto_rules_keyword)) }, placeholder = { Text(stringResource(R.string.auto_rules_example)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+    OutlinedTextField(
+        keyword, { keyword = it },
+        label = { Text(stringResource(R.string.auto_rules_keyword)) },
+        placeholder = { Text(stringResource(R.string.auto_rules_example)) },
+        isError = keyword.isBlank(),
+        supportingText = if (keyword.isBlank()) { { Text(stringResource(R.string.auto_rules_keyword_required)) } } else null,
+        modifier = Modifier.fillMaxWidth(), singleLine = true,
+    )
     RuleDropdown(R.string.tx_category, categories[type].orEmpty(), rule.category, false) { onUpdate(rule.copy(category = it)) }
 }
 

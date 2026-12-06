@@ -92,7 +92,11 @@ fun RatesManagerSheet(
             val numberFormat = remember(locale) { NumberFormat.getNumberInstance(locale).apply { minimumFractionDigits = 2; maximumFractionDigits = 6 } }
             val updatedText = updatedAt?.let {
                 stringResource(R.string.rates_updated_at, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale).format(Date(it)))
-            } ?: stringResource(R.string.rates_never_updated)
+            }
+                // The time is kept per device; rates that came with the profile
+                // (another device, a manual edit) are there all the same. «Ще не
+                // оновлювалося» over a full list read as a contradiction (A51, 2026-12-06).
+                ?: stringResource(if (rates.isEmpty()) R.string.rates_never_updated else R.string.rates_saved_not_here)
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

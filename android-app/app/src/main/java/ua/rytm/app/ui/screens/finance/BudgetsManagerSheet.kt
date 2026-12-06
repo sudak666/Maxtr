@@ -107,11 +107,7 @@ fun BudgetsManagerSheet(
                 )
             }
             if (unsetCount > 0 && !showUnset) {
-                ua.rytm.app.ui.components.RytmTextButton(onClick = { showUnset = true }) {
-                    Icon(RytmIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    androidx.compose.foundation.layout.Spacer(Modifier.width(RytmSpacing.sm))
-                    Text(stringResource(R.string.budgets_add_limit))
-                }
+                ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.budgets_add_limit)) { showUnset = true }
             }
         }
     }
@@ -130,9 +126,12 @@ internal fun BudgetRow(category: String, limit: Double, iconOverride: String?, e
         else if (rest >= 0) stringResource(R.string.budgets_left, ua.rytm.app.ui.maskedAmount(formatMoney(rest)))
         else stringResource(R.string.budgets_over, ua.rytm.app.ui.maskedAmount(formatMoney(-rest)))
 
+    // Cards inside a sheet are surfaceContainerHigh, as in Categories, Tags,
+    // Goals and Rules (UI audit 2026-12-06: Budgets and Wallets were white in light).
     androidx.compose.material3.Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
         Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.action_edit), role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleEdit), verticalAlignment = Alignment.CenterVertically) {
