@@ -1,6 +1,6 @@
 package ua.rytm.app.ui.screens.finance
 
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,9 +124,10 @@ private fun GridTile(label: String, chosen: Boolean, onClick: () -> Unit, icon: 
             .fillMaxWidth()
             .heightIn(min = 76.dp)
             .clip(shape)
+            // The app's one «selected» look (UI audit 2026-12-05): the same
+            // petrol wash as the wallet and date chips, not a 2dp outline.
             .then(
-                if (chosen) Modifier
-                    .border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                if (chosen) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f), shape)
                 else Modifier,
             )
             .clickable(role = Role.Button, onClick = onClick)

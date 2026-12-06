@@ -38,6 +38,7 @@ class SettingsStore(private val context: Context) {
     private val hideAmountsKey = booleanPreferencesKey("hide_amounts")
     private val privacyCacheKey = booleanPreferencesKey("privacy_cache")
     private val showBalanceAfterKey = booleanPreferencesKey("show_balance_after")
+    private val amountCalculatorKey = booleanPreferencesKey("amount_calculator")
     private val bankAutoSaveKey = booleanPreferencesKey("bank_auto_save")
     // "uid|validUntilMillis": the old bare boolean had no owner and no end.
     private val premiumCacheKey = stringPreferencesKey("premium_cache")
@@ -72,6 +73,9 @@ class SettingsStore(private val context: Context) {
     /** A small "balance after" under each history row's amount (bank-statement style). */
     val showBalanceAfter: Flow<Boolean> = context.settingsDataStore.data.map { it[showBalanceAfterKey] ?: false }
     suspend fun setShowBalanceAfter(show: Boolean) { context.settingsDataStore.edit { it[showBalanceAfterKey] = show } }
+    /** «+ − × ÷» over the keyboard in the amount field (on by default, like mono). */
+    val amountCalculator: Flow<Boolean> = context.settingsDataStore.data.map { it[amountCalculatorKey] ?: true }
+    suspend fun setAmountCalculator(on: Boolean) { context.settingsDataStore.edit { it[amountCalculatorKey] = on } }
 
     /** The last server "yes": whose it was and until when it may stand offline. */
     val premiumCache: Flow<PremiumCache?> = context.settingsDataStore.data.map { prefs ->

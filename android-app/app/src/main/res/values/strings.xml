@@ -108,6 +108,8 @@
     <string name="settings_month_start_title">Початок фінансового місяця</string>
     <string name="settings_month_start_hint">Бюджети, статистика й підсумки рахуватимуть місяць від цього дня, наприклад від дня зарплати. Місяць має назву того, в якому починається.</string>
     <string name="settings_balance_after">Баланс після операції</string>
+    <string name="settings_amount_calculator">Калькулятор</string>
+    <string name="settings_amount_calculator_subtitle">«+ − × ÷» над клавіатурою, коли вводиш суму</string>
     <string name="settings_balance_after_subtitle">Залишок гаманця в рядках історії</string>
     <string name="transaction_amount_currency">Сума (%1$s)</string><string name="date_label">Дата</string><string name="comment_label">Коментар</string>
     <string name="transaction_comment_hint">Деталі операції…</string><string name="action_saving">Збереження…</string><string name="action_save_changes">Зберегти зміни</string><string name="transaction_add">Додати операцію</string><string name="tx_transfer">Переказ</string>

@@ -47,6 +47,7 @@ import ua.rytm.app.ui.theme.OrangeDark
 import ua.rytm.app.ui.theme.Pink
 import ua.rytm.app.ui.theme.RytmRadii
 import ua.rytm.app.ui.icons.Public
+import ua.rytm.app.ui.icons.Calculate
 import ua.rytm.app.ui.icons.CalendarMonth
 import ua.rytm.app.ui.icons.AccountBalance
 import ua.rytm.app.ui.icons.BrightnessAuto
@@ -193,6 +194,7 @@ fun SettingsScreen(onBack: () -> Unit, authViewModel: AuthViewModel = viewModel(
     val themePreference by app.settingsStore.themePreference.collectAsStateWithLifecycle(initialValue = ThemePreference.DARK)
     val financialMonthStart by app.settingsStore.financialMonthStart.collectAsStateWithLifecycle(initialValue = 1)
     val showBalanceAfter by app.settingsStore.showBalanceAfter.collectAsStateWithLifecycle(initialValue = false)
+    val amountCalculator by app.settingsStore.amountCalculator.collectAsStateWithLifecycle(initialValue = true)
     val privacyCacheEnabled by app.settingsStore.privacyCacheEnabled.collectAsStateWithLifecycle(initialValue = true)
     val language by app.settingsStore.language.collectAsStateWithLifecycle(initialValue = "uk")
     val uid = authViewModel.currentUser?.uid
@@ -518,6 +520,17 @@ fun SettingsScreen(onBack: () -> Unit, authViewModel: AuthViewModel = viewModel(
                             checked = showBalanceAfter,
                             enabled = true,
                             onCheckedChange = settingsViewModel::setShowBalanceAfter,
+                        )
+                    },
+                    SettingsItem("amount-calculator") {
+                        SettingsToggleRow(
+                            icon = RytmIcons.Calculate,
+                            badgeColor = neutral,
+                            title = stringResource(R.string.settings_amount_calculator),
+                            subtitle = stringResource(R.string.settings_amount_calculator_subtitle),
+                            checked = amountCalculator,
+                            enabled = true,
+                            onCheckedChange = settingsViewModel::setAmountCalculator,
                         )
                     },
                 ))
