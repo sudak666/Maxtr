@@ -169,7 +169,7 @@ internal fun WalletChips(label: String, wallets: List<Wallet>, selectedId: Strin
                     selected = w.id == selectedId,
                     onClick = { onSelect(w.id) },
                     label = { Text(walletOptionLabel(w.name, w.currency), maxLines = 1) },
-                    leadingIcon = { Icon(walletKindIcon(w.kind), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    leadingIcon = { Icon(walletIcon(w), contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.heightIn(min = RytmDimens.TouchTarget),
                 )
             }

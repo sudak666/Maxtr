@@ -382,6 +382,24 @@ private val _coins by lazy { icon("Coins",
 ) }
 val RytmIcons.Coins: ImageVector get() = _coins
 
+private val _key by lazy { icon("Key",
+        "m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4",
+        "m21 2-9.6 9.6",
+        "M2 15.5a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0",
+) }
+
+/** Lucide `key` — a wallet icon (keys money, a deposit for keys). */
+val RytmIcons.Key: ImageVector get() = _key
+
+private val _piggyBank by lazy { icon("PiggyBank",
+        "M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z",
+        "M16 10h.01",
+        "M2 8v1a2 2 0 0 0 2 2h1",
+) }
+
+/** Lucide `piggy-bank`. */
+val RytmIcons.PiggyBank: ImageVector get() = _piggyBank
+
 private val _darkMode by lazy { icon("DarkMode",
         "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401",
 ) }

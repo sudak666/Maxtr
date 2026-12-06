@@ -152,6 +152,9 @@ import ua.rytm.app.ui.icons.Search
 import ua.rytm.app.ui.icons.Payments
 import ua.rytm.app.ui.icons.AccountBalance
 import ua.rytm.app.ui.icons.CreditCard
+import ua.rytm.app.ui.icons.Coins
+import ua.rytm.app.ui.icons.Key
+import ua.rytm.app.ui.icons.PiggyBank
 import ua.rytm.app.ui.theme.tabularNums
 
 // Building blocks of FinanceScreen, split out so the screen file holds only the screen itself.
@@ -370,6 +373,28 @@ internal fun walletOptionLabel(name: String, currency: String): String =
     localizedDomainText(name) + if (currency == "UAH") "" else " ($currency)"
 
 /** A wallet's kind as a glyph: a dot in red (PUMB's colour) read as an error status. */
+/**
+ * Icons a wallet can wear instead of its kind's (owner, 2026-12-06: Готівка,
+ * Ключі and Монети all read as one cash icon). Keys are the PWA's ICON_PATHS
+ * names, so `Wallet.icon` means the same on both platforms. «card» is the
+ * PWA's default for every wallet, so it stands for «as the kind».
+ */
+internal val WALLET_ICON_KEYS = listOf(
+    "wallet", "handCoin", "banknote", "coins", "piggyBank", "key", "bank",
+    "house", "car", "briefcase", "gift", "person", "people", "target", "globe",
+)
+
+internal fun walletIconFor(key: String): ImageVector? = when (key) {
+    "coins" -> RytmIcons.Coins
+    "piggyBank" -> RytmIcons.PiggyBank
+    "key" -> RytmIcons.Key
+    else -> PICKER_ICONS[key]
+}
+
+/** The wallet's own icon when one was picked, else its kind's. */
+internal fun walletIcon(wallet: Wallet): ImageVector =
+    wallet.icon.takeIf { it.isNotBlank() && it != "card" }?.let(::walletIconFor) ?: walletKindIcon(wallet.kind)
+
 internal fun walletKindIcon(kind: String): ImageVector = when (kind) {
     "cash" -> RytmIcons.Payments
     "deposit" -> RytmIcons.AccountBalance
@@ -400,7 +425,7 @@ internal fun WalletChip(wallet: Wallet, balance: Double, selected: Boolean = fal
         Row(Modifier.padding(horizontal = RytmSpacing.md, vertical = RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
             // The wallet's kind in its colour (outside review 2026-11-27: a bare
             // red dot beside «ПУМБ» read as an error status, not a colour tag).
-            Icon(walletKindIcon(wallet.kind), contentDescription = null, tint = Color(wallet.colorHex), modifier = Modifier.size(16.dp))
+            Icon(walletIcon(wallet), contentDescription = null, tint = Color(wallet.colorHex), modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(localizedDomainText(wallet.name), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(RytmSpacing.sm))
