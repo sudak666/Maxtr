@@ -22,7 +22,10 @@ data class MonthSummary(
     /** Of [days], those with no expense at all, and the longest run of them. */
     val noSpendDays: Int = 0,
     val longestNoSpendRun: Int = 0,
-    /** The weekday with the highest average spending per such day, and that average. */
+    /**
+     * The weekday with the highest average spending per such day, and that
+     * average; like [biggestExpense] it leaves planned payments out.
+     */
     val priciestWeekday: DayOfWeek? = null,
     val priciestWeekdayAverage: Double = 0.0,
     val expenseCount: Int = 0,
@@ -45,7 +48,8 @@ data class MonthSummary(
         /** All sums in UAH via [toUah]; transfers move money between wallets and are left out. */
         /** [upToDay]: for the month in progress (its day number), the previous month is cut to the
          * same days (1–21 Oct vs 1–21 Sep), or a fresh month always looks "cheaper". */
-        fun compute(transactions: List<Transaction>, month: YearMonth, upToDay: Int? = null, toUah: (Transaction) -> Double): MonthSummary {
+        /** [planned]: recurring payments, left out of the habit cards (biggest purchase, priciest weekday). */
+        fun compute(transactions: List<Transaction>, month: YearMonth, upToDay: Int? = null, planned: List<Recurring> = emptyList(), toUah: (Transaction) -> Double): MonthSummary {
             val previous = month.minusMonths(1)
             // A running month counts up to its day [upToDay] only, like the stretch it meets.
             val currentCutoff = upToDay?.let { FinancialMonth.cutoff(month, it).toString() }
@@ -68,12 +72,17 @@ data class MonthSummary(
             val last = upToDay?.let { FinancialMonth.cutoff(month, it) } ?: FinancialMonth.lastDay(month)
             val dayCount = (ChronoUnit.DAYS.between(first, last) + 1).toInt().coerceAtLeast(0)
             val byDay = expenses.groupBy { it.date.take(10) }.mapValues { (_, l) -> l.sumOf(toUah) }
+            // The cards are about habits: rent is not «the biggest purchase»
+            // and does not make its weekday the priciest (owner's November,
+            // 2026-12-07: «Найбільша покупка 11 000 ₴ Житло», Wednesday 8 440 ₴).
+            val habit = CashForecast.habitSpending(expenses, planned)
+            val habitByDay = habit.groupBy { it.date.take(10) }.mapValues { (_, l) -> l.sumOf(toUah) }
             val dates = (0 until dayCount).map { first.plusDays(it.toLong()) }
             val spent = dates.map { byDay[it.toString()] ?: 0.0 }
             var run = 0
             var longest = 0
             spent.forEach { v -> if (v <= 0.0) { run++; longest = maxOf(longest, run) } else run = 0 }
-            val weekday = dates.indices.groupBy({ dates[it].dayOfWeek }, { spent[it] })
+            val weekday = dates.groupBy({ it.dayOfWeek }, { habitByDay[it.toString()] ?: 0.0 })
                 .mapValues { (_, l) -> l.average() }
                 .filterValues { it > 0 }
                 .maxByOrNull { it.value }
@@ -83,7 +92,7 @@ data class MonthSummary(
                 expense = expenses.sumOf(toUah),
                 previousExpense = previousExpenses.sumOf(toUah),
                 allCategories = all,
-                biggestExpense = expenses.maxByOrNull(toUah),
+                biggestExpense = habit.maxByOrNull(toUah),
                 transactionCount = current.size,
                 partial = upToDay != null,
                 days = dayCount,

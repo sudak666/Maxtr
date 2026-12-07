@@ -47,7 +47,7 @@ class MonthSummaryWorker(context: Context, params: WorkerParameters) : Coroutine
         if (app.settingsStore.monthSummaryNotified(uid).first() == month.toString()) return Result.success()
 
         val rates = app.financeRepository.currencyRates.first()
-        val summary = MonthSummary.compute(app.financeRepository.transactions.first().forStats(app.financeRepository.wallets.first()), month) {
+        val summary = MonthSummary.compute(app.financeRepository.transactions.first().forStats(app.financeRepository.wallets.first()), month, planned = app.financeRepository.recurring.first()) {
             app.financeRepository.convertCurrency(it.amount, it.currency, "UAH", rates)
         }
         if (summary.isEmpty) return Result.success()

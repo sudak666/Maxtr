@@ -114,13 +114,8 @@ fun MonthSummarySheet(
                 Text(stringResource(R.string.month_summary_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
             }
-            MonthStories(summary)
-            if (onAskAi != null && aiKey != null) {
-                val lang = if (LocalConfiguration.current.locales[0].language == "en") "en" else "uk"
-                // Category names as the user sees them (built-ins are localized).
-                val labels = summary.allCategories.associate { it.category to localizedDomainText(it.category) }
-                AiSummaryCard(ai?.takeIf { it.key == aiKey(lang) }) { onAskAi(lang) { labels[it] ?: it } }
-            }
+            // The month's result first, then the story cards and the AI text
+            // (owner-approved review, 2026-12-07: the result sat under both).
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile(stringResource(R.string.analytics_income_label), uah(summary.income), RytmSemantic.income, Modifier.weight(1f))
                 StatTile(stringResource(R.string.analytics_expense_label), uah(summary.expense), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
@@ -144,6 +139,13 @@ fun MonthSummarySheet(
                 fontWeight = FontWeight.Bold,
                 color = if (net >= 0) RytmSemantic.income else RytmSemantic.expense,
             )
+            MonthStories(summary)
+            if (onAskAi != null && aiKey != null) {
+                val lang = if (LocalConfiguration.current.locales[0].language == "en") "en" else "uk"
+                // Category names as the user sees them (built-ins are localized).
+                val labels = summary.allCategories.associate { it.category to localizedDomainText(it.category) }
+                AiSummaryCard(ai?.takeIf { it.key == aiKey(lang) }) { onAskAi(lang) { labels[it] ?: it } }
+            }
             if (summary.topCategories.isNotEmpty()) {
                 Text(stringResource(R.string.month_summary_top), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 summary.topCategories.forEach { c ->

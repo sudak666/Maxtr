@@ -91,7 +91,7 @@
     <string name="analytics_difference">Різниця</string><string name="analytics_overspent">Перевитрата</string><string name="analytics_savings_rate">Заощаджено</string>
     <string name="analytics_top_growth">Найбільше зросли витрати «%1$s»: +%2$s\u00A0₴ (+%3$s)</string>
     <string name="analytics_expense_categories">Витрати за категоріями</string><string name="analytics_income_categories">Доходи за категоріями</string><string name="analytics_empty">Немає даних за цей період</string>
-    <string name="rates_empty">Немає даних про курси</string><string name="converter_title">Конвертер валют</string><string name="converter_result">Отримаєте</string><string name="converter_swap">Поміняти місцями</string><string name="analytics_other">Інше</string><string name="analytics_six_months">Динаміка за 6 місяців</string>
+    <string name="rates_empty">Немає даних про курси</string><string name="converter_title">Конвертер валют</string><string name="converter_result">Отримаєте</string><string name="converter_swap">Поміняти місцями</string><string name="analytics_six_months">Динаміка за 6 місяців</string>
     <string name="receipt_found">Дані чека розпізнано — перевір перед збереженням</string><string name="receipt_not_found">Суму й дату не знайдено</string><string name="receipt_failed">Не вдалося розпізнати чек</string>
     <string name="receipt_camera">Камера</string><string name="receipt_gallery">Галерея</string><string name="receipt_scanning">Розпізнавання чека…</string>
     <string name="category_all">Усі категорії</string>
@@ -794,7 +794,7 @@
     <string name="ai_summary_body">Gemini пояснить місяць кількома реченнями: що змінилося і де можна заощадити.</string>
     <string name="ai_summary_ask">Пояснити місяць</string>
     <string name="ai_summary_loading">Готуємо підсумок…</string>
-    <string name="ai_summary_privacy">Надсилаються лише суми по категоріях — без операцій, коментарів і гаманців.</string>
+    <string name="ai_summary_privacy">Надсилаються лише підсумки: суми по категоріях і кількість операцій — без самих операцій, коментарів і гаманців.</string>
     <string name="ai_summary_disclaimer">Згенеровано ШІ (Gemini) · може помилятися, цифри вище точні</string>
     <string name="ai_summary_failed">Не вдалося підготувати підсумок. Перевір інтернет і спробуй ще раз.</string>
     <string name="ai_summary_limit">На сьогодні ліміт ШІ-підсумків вичерпано. Спробуй завтра.</string>
@@ -1041,4 +1041,5 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="spending_more_year_days">Витрати на %1$s більші, ніж за той самий відрізок %2$d року</string>
     <string name="spending_same_year_days">Витрати на рівні того самого відрізка %1$d року</string>
     <string name="budget_pace_ahead">Швидше, ніж іде місяць: минуло лише %1$s місяця</string>
+    <plurals name="analytics_rest"><item quantity="one">Ще %1$d категорія</item><item quantity="few">Ще %1$d категорії</item><item quantity="many">Ще %1$d категорій</item><item quantity="other">Ще %1$d категорії</item></plurals>
 </resources>

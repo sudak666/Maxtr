@@ -228,7 +228,7 @@ data class CashForecast(
         }
 
         /** Expenses that make the habit: not a recurring occurrence, not a repeat of a planned payment. */
-        private fun habitSpending(expenses: List<Transaction>, planned: List<Recurring>): List<Transaction> {
+        internal fun habitSpending(expenses: List<Transaction>, planned: List<Recurring>): List<Transaction> {
             val active = planned.filter { it.active && it.amount > 0 }
             return expenses.filter { !it.id.startsWith("rec_") && !repeatsPlanned(it, active) }
         }
