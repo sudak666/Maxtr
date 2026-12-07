@@ -1396,6 +1396,12 @@ body.amounts-hidden #fx-converter-result{
   position:relative;z-index:1;touch-action:pan-y;
   width:100%;box-sizing:border-box;
 }
+.debt-entry-line{display:flex;align-items:baseline;gap:14px;flex:1 1 auto;min-width:0;padding:4px 4px 4px 6px;font-variant-numeric:tabular-nums}
+.debt-entry-date{color:var(--muted);font-size:14px;font-weight:600;min-width:88px}
+.debt-entry-amt{font-weight:800;color:var(--text-strong);font-size:15px}
+.debt-entry-bal{margin-left:auto;color:var(--muted);font-size:14px;white-space:nowrap}
+.debt-entry-bal .debt-amount-val{color:var(--text);font-weight:700}
+.debt-row-inner:has(.debt-entry-line){align-items:center}
 .debt-row.discrepancy .debt-row-inner{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.06)}
 .debt-field{display:flex;flex-direction:column;gap:3px;flex:1 1 84px;min-width:70px}
 .debt-field-label{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted2)}

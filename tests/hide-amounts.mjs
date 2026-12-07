@@ -181,12 +181,10 @@ async function main() {
       console.log(`[ok] ${label} is blurred`);
     }
 
-    // ── Negative check: the debt entry's date field shares .debt-field-view
-    // with the amount/balance fields but is NOT money — must stay visible ──
+    // ── Negative check: the debt entry's date sits in the same row as the
+    // amount/balance but is NOT money — must stay visible ──
     const dateBlurred = await page.evaluate(() => {
-      const labels = Array.from(document.querySelectorAll('.debt-field-label'));
-      const dateLabelEl = labels.find((l) => l.textContent && /дата/i.test(l.textContent));
-      const view = dateLabelEl && dateLabelEl.parentElement.querySelector('.debt-field-view');
+      const view = document.querySelector('.debt-entry-date');
       return view ? getComputedStyle(view).filter.includes('blur') : null;
     });
     if (dateBlurred === null) throw new Error('could not locate the debt entry date field to check');
