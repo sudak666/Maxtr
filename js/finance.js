@@ -25,6 +25,7 @@ export function refreshWalletSelects(){
     AppState.wallets.forEach(w=>{const o=document.createElement('option');o.value=w.id;o.textContent=`${w.name} (${w.currency||'UAH'})`;sel.appendChild(o);});
     if(prev&&AppState.wallets.some(w=>w.id===prev)) sel.value=prev;
     else if(selId==='fin-wallet-target'&&AppState.wallets[1]) sel.value=AppState.wallets[1].id;
+    csSync(sel);
   });
   updateAmountLabel();
   updateTransferHint();
@@ -145,6 +146,7 @@ export function fillCats(type){
   sel.innerHTML='';
   (AppState.categories[type]||[]).forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;sel.appendChild(o);});
   if(prev&&(AppState.categories[type]||[]).includes(prev)) sel.value=prev;
+  csSync(sel);
   fillSubcats();
   renderFrequentCats(type);
 }
@@ -362,6 +364,10 @@ const cancelEditTransaction = function(){
 
 const openNewTxModal = function(){
   cancelEditTransaction();
+  // Rebuild wallets and categories from the loaded profile: the form was
+  // filled once at start-up with the defaults (Картка/Готівка), so a save
+  // went to a wallet that does not exist (2026-12-07).
+  setFinanceType(AppState.currentFinanceType||'expense');
   const m=document.getElementById('tx-form-modal'); if(m) m.style.display='flex';
 };
 
