@@ -773,6 +773,14 @@ body.profile-readonly .salary-goal-edit{display:none}
 .cal-month-selects select{background:var(--bg2);color:var(--text-strong);border:1px solid var(--border2);padding:8px 12px;border-radius:14px;font-size:14px;font-weight:700;outline:none;cursor:pointer;font-family:inherit}
 .cal-nav-main>.btn:not(.cal-today-btn){width:48px;height:48px;padding:0!important;justify-content:center}
 .cal-today-btn{grid-column:1/-1;justify-self:end;min-height:48px}
+/* Laptop: month controls, «Сьогодні» and export on one line; the tap hint
+   is for touch (PWA audit, 2026-12-07: the header took three rows). */
+@media(min-width:900px) and (pointer:fine){
+  .cal-nav-main{display:flex;align-items:center;gap:8px}
+  .cal-month-selects{flex:0 0 auto}
+  .cal-today-btn{margin-left:auto;min-height:40px}
+  .cal-controls .cal-hint{display:none}
+}
 .cal-hint{font-size:13px;color:var(--muted);font-weight:500}
 .leg-brush{font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:999px;padding:6px 10px;min-height:36px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .leg-brush.active{border-color:var(--leg-color);background:color-mix(in srgb,var(--leg-color) 18%,transparent);font-weight:700}
@@ -879,6 +887,7 @@ body.profile-readonly .salary-goal-edit{display:none}
 .chart-bar{width:100%;border-radius:6px 6px 2px 2px;transition:height .5s ease;cursor:default;min-height:2px;position:relative}
 .chart-bar:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);background:var(--bg3);border:1px solid var(--border2);color:var(--text-strong);font-size:13px;font-weight:700;padding:3px 8px;border-radius:8px;white-space:nowrap;z-index:10;pointer-events:none}
 .chart-bar-label{font-size:13px;font-weight:700;color:var(--muted2);text-align:center}
+.chart-bar-val{font-size:12px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* ── Finance dashboard chart (line/area, with forecast) ── */
 .fin-chart-toggle{display:flex;gap:3px;background:var(--bg2);padding:3px;border-radius:999px;border:1px solid var(--border);margin-bottom:14px}
@@ -1333,6 +1342,7 @@ body.amounts-hidden .budget-widget-val,
 body.amounts-hidden .goal-widget-val,
 body.amounts-hidden .debt-hint,
 body.amounts-hidden .debt-amount-val,
+body.amounts-hidden .chart-bar-val,
 body.amounts-hidden .analytics-donut-total,
 body.amounts-hidden .analytics-cat-amt,
 body.amounts-hidden .tx-conv-note,
