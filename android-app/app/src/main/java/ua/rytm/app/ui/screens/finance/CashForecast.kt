@@ -13,14 +13,15 @@ data class ForecastDay(val date: LocalDate, val balance: Double, val events: Lis
 
 /**
  * Usual unplanned spending, as the sheet explains it: [perDay] is the average
- * over [windowDays] days with the [droppedDays] biggest days left out;
- * [topCategories] are the categories behind it, biggest first, in UAH over the
- * kept days.
+ * over [windowDays] days with the single biggest day cut down to the next
+ * biggest one ([cappedFrom] → [cappedTo], equal when nothing was cut);
+ * [topCategories] are the categories behind it, biggest first, in UAH.
  */
 data class SpendingHabit(
     val perDay: Double,
     val windowDays: Int,
-    val droppedDays: Int,
+    val cappedFrom: Double = 0.0,
+    val cappedTo: Double = 0.0,
     val topCategories: List<Pair<String, Double>> = emptyList(),
 )
 
@@ -226,41 +227,61 @@ data class CashForecast(
             it.type == TxType.EXPENSE && it.category == t.category && abs(t.amount - it.amount) <= it.amount * 0.1
         }
 
-        /**
-         * Usual unplanned spending per day over the last 60 days before [today],
-         * in UAH. The top tenth of days is dropped, so one laptop does not read
-         * as a habit. [expenses] holds expenses only; recurring occurrences and
-         * expenses that repeat one of [planned] are left out, since they are
-         * already planned events.
-         */
         /** Expenses that make the habit: not a recurring occurrence, not a repeat of a planned payment. */
         private fun habitSpending(expenses: List<Transaction>, planned: List<Recurring>): List<Transaction> {
             val active = planned.filter { it.active && it.amount > 0 }
             return expenses.filter { !it.id.startsWith("rec_") && !repeatsPlanned(it, active) }
         }
 
+        /**
+         * Usual unplanned spending per day over the last 60 days before [today],
+         * in UAH: the plain average, except that the biggest day counts only
+         * as much as the next biggest, so one laptop does not read as a habit.
+         * [expenses] holds expenses only; recurring occurrences and expenses
+         * that repeat one of [planned] are left out, since they are already
+         * planned events.
+         *
+         * Backtest on the owner's data, 2026-12-07 (14 weekly starts, Aug–Nov,
+         * the habit vs the next 30 days' real spending): dropping the top tenth
+         * of days (the rule until then) came out 43 % low — those days were
+         * the big grocery runs and money for family, not one-offs; capping the
+         * top tenth −20 %, capping the top twentieth −5 %, the plain mean +4 %
+         * (mean abs error 20 %), capping the one biggest day +1 % (19 %).
+         */
         fun habit(expenses: List<Transaction>, today: LocalDate, toUah: (Double, String) -> Double, planned: List<Recurring> = emptyList()): SpendingHabit? {
-            val active = planned.filter { it.active && it.amount > 0 }
             val parsed = expenses.mapNotNull { t -> runCatching { LocalDate.parse(t.date.take(10)) }.getOrNull()?.let { it to t } }
             val first = parsed.minOfOrNull { it.first } ?: return null
             val days = minOf(WINDOW_DAYS, ChronoUnit.DAYS.between(first, today))
             if (days < MIN_HISTORY_DAYS) return null
             val from = today.minusDays(days)
-            val byDay = parsed.filter { !it.first.isBefore(from) && it.first.isBefore(today) && !it.second.id.startsWith("rec_") && !repeatsPlanned(it.second, active) }
-                .groupBy({ it.first }, { it.second })
+            val inWindow = parsed.filter { !it.first.isBefore(from) && it.first.isBefore(today) }.map { it.second }
+            val byDay = habitSpending(inWindow, planned).groupBy { LocalDate.parse(it.date.take(10)) }
             val totals = byDay.mapValues { (_, txs) -> txs.sumOf { toUah(it.amount, it.currency) } }
-            val dropCount = (days / 10).toInt()
-            // Quiet days are zero and never among the dropped ones.
-            val dropped = totals.entries.sortedByDescending { it.value }.take(dropCount).map { it.key }.toSet()
-            val keptDays = byDay.filterKeys { it !in dropped }
-            val keptSum = keptDays.keys.sumOf { totals.getValue(it) }
-            val top = keptDays.values.flatten()
-                .groupBy({ it.category }, { toUah(it.amount, it.currency) })
+            val ranked = totals.entries.sortedByDescending { it.value }
+            val biggest = ranked.getOrNull(0)
+            // Quiet days are zero, so with one spending day the next biggest is 0.
+            val cap = ranked.getOrNull(1)?.value ?: 0.0
+            val cappedFrom = biggest?.value ?: 0.0
+            val cappedTo = minOf(cappedFrom, cap)
+            // The cut day keeps its smallest operations up to the cap, so the
+            // big purchase is what leaves the categories, not a slice of each.
+            val counted = byDay.flatMap { (day, txs) ->
+                if (day != biggest?.key) txs.map { it.category to toUah(it.amount, it.currency) }
+                else {
+                    var room = cappedTo
+                    txs.map { it.category to toUah(it.amount, it.currency) }.sortedBy { it.second }.map { (c, a) ->
+                        val kept = minOf(a, room).coerceAtLeast(0.0); room -= kept; c to kept
+                    }
+                }
+            }
+            val top = counted.groupBy({ it.first }, { it.second })
                 .mapValues { it.value.sum() }
+                .filterValues { it > 0 }
                 .entries.sortedByDescending { it.value }.take(TOP_CATEGORIES).map { it.key to it.value }
+            val sum = totals.values.sum() - cappedFrom + cappedTo
             // Whole kopecks, so the sheet's sum adds up to the last digit.
-            val perDay = kotlin.math.round(keptSum / (days - dropCount) * 100) / 100
-            return SpendingHabit(perDay, days.toInt(), dropCount, top)
+            val perDay = kotlin.math.round(sum / days * 100) / 100
+            return SpendingHabit(perDay, days.toInt(), cappedFrom, cappedTo, top)
         }
 
         fun dailySpend(expenses: List<Transaction>, today: LocalDate, toUah: (Double, String) -> Double, planned: List<Recurring> = emptyList()): Double? =

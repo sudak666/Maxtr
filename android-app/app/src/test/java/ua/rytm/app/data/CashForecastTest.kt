@@ -20,7 +20,7 @@ class CashForecastTest {
         Recurring("r", type, amount, "Оренда", "w", "monthly", date, active, "")
 
     private fun forecast(balance: Double, recurring: List<Recurring>, daily: Double?) =
-        CashForecast.compute(balance, recurring, { "UAH" }, today, end, daily?.let { SpendingHabit(it, 60, 6) }, uah)
+        CashForecast.compute(balance, recurring, { "UAH" }, today, end, daily?.let { SpendingHabit(it, 60) }, uah)
 
     private fun spent(id: String, date: String, amount: Double) =
         Transaction(id = id, type = TxType.EXPENSE, amount = amount, date = date, walletId = "w", category = "c")
@@ -53,7 +53,7 @@ class CashForecastTest {
     @Test fun keyDaysHoldTheGapTheDeepestDayAndTheWayBack() {
         val f = CashForecast.compute(
             409.90, listOf(rent(15_000.0, "2026-11-30", TxType.INCOME)), { "UAH" },
-            LocalDate.parse("2026-11-27"), LocalDate.parse("2026-11-30"), SpendingHabit(796.31, 60, 6), uah,
+            LocalDate.parse("2026-11-27"), LocalDate.parse("2026-11-30"), SpendingHabit(796.31, 60), uah,
         )
         assertEquals(listOf("2026-11-28", "2026-11-29", "2026-11-30"), f.keyDays.map { it.date.toString() })
         assertEquals(-386.41, f.keyDays[0].balance, 0.01)
@@ -67,7 +67,7 @@ class CashForecastTest {
     @Test fun everyZeroCrossingIsMarked() {
         val f = CashForecast.compute(
             409.90, listOf(rent(15_000.0, "2026-11-30", TxType.INCOME)), { "UAH" },
-            LocalDate.parse("2026-11-27"), LocalDate.parse("2026-12-31"), SpendingHabit(796.31, 60, 6), uah,
+            LocalDate.parse("2026-11-27"), LocalDate.parse("2026-12-31"), SpendingHabit(796.31, 60), uah,
         )
         assertEquals(listOf(true, false, true, false), f.crossings.values.toList())
         assertEquals(LocalDate.parse("2026-11-28"), f.crossings.keys.first())
@@ -105,7 +105,7 @@ class CashForecastTest {
     }
 
     @Test fun todayRestIsChargedAndTheSheetStillAddsUp() {
-        val f = CashForecast.compute(1_000.0, emptyList(), { "UAH" }, today, end, SpendingHabit(100.0, 60, 6), uah, todayRest = 40.0)
+        val f = CashForecast.compute(1_000.0, emptyList(), { "UAH" }, today, end, SpendingHabit(100.0, 60), uah, todayRest = 40.0)
         assertEquals(960.0, f.path.first().balance, 0.01)
         assertEquals(20 * 100.0 + 40.0, f.unplannedSpend, 0.01)
         assertEquals(f.startBalance + f.plannedIn - f.plannedOut - f.unplannedSpend, f.endBalance, 0.001)
@@ -132,7 +132,7 @@ class CashForecastTest {
         assertNull(CashForecast.dailySpend(listOf(spent("a", "2026-11-01", 100.0)), today, uah))
     }
 
-    @Test fun dropsBiggestDaysAndRecurringOccurrences() {
+    @Test fun capsTheBiggestDayAndSkipsRecurringOccurrences() {
         val history = (1..20).map { spent("t$it", today.minusDays(it.toLong()).toString(), 100.0) } +
             spent("laptop", today.minusDays(3).toString(), 50_000.0) +
             spent("rec_r_2026-11-05", "2026-11-05", 7_000.0)
@@ -141,7 +141,7 @@ class CashForecastTest {
 
     // Rent paid by hand last month is a planned payment, not a habit.
     @Test fun skipsExpensesThatRepeatAPlannedPayment() {
-        // 20 days drop the 2 biggest, so a third rent day would still count without the rule.
+        // Only the biggest day is cut, so the other rent days would count without the rule.
         val history = (1..20).map { spent("t$it", today.minusDays(it.toLong()).toString(), 100.0) } +
             listOf(3L, 9L, 15L).map { Transaction(id = "m$it", type = TxType.EXPENSE, amount = 10_500.0, date = today.minusDays(it).toString(), walletId = "w", category = "Оренда") }
         assertEquals(100.0, CashForecast.dailySpend(history, today, uah, listOf(rent(11_000.0, "2026-11-20")))!!, 0.01)
@@ -171,7 +171,8 @@ class CashForecastTest {
             Transaction(id = "tv", type = TxType.EXPENSE, amount = 20_000.0, date = today.minusDays(4).toString(), walletId = "w", category = "Техніка")
         val h = CashForecast.habit(history, today, uah)!!
         assertEquals(20, h.windowDays)
-        assertEquals(2, h.droppedDays)
+        assertEquals(20_300.0, h.cappedFrom, 0.01)
+        assertEquals(300.0, h.cappedTo, 0.01)
         assertEquals("Кафе", h.topCategories.first().first)
         assertTrue(h.topCategories.none { it.first == "Техніка" })
         assertEquals(h.perDay, kotlin.math.round(h.perDay * 100) / 100, 0.0)
@@ -179,7 +180,14 @@ class CashForecastTest {
 
     @Test fun quietDaysCountAsZero() {
         val history = listOf(spent("a", today.minusDays(20).toString(), 100.0), spent("b", today.minusDays(1).toString(), 100.0))
-        // 20 days, the 2 biggest dropped: 18 quiet days remain.
-        assertEquals(0.0, CashForecast.dailySpend(history, today, uah)!!, 0.01)
+        // 20 days, two of them 100: the plain average.
+        assertEquals(10.0, CashForecast.dailySpend(history, today, uah)!!, 0.01)
+    }
+
+    // Backtest 2026-12-07: the owner's priciest days were big grocery runs,
+    // not one-offs; dropping them put the habit 43 % below real spending.
+    @Test fun bigUsualDaysStayInTheAverage() {
+        val history = (1..20).map { spent("t$it", today.minusDays(it.toLong()).toString(), if (it % 4 == 0) 2_000.0 else 100.0) }
+        assertEquals((15 * 100.0 + 5 * 2_000.0) / 20, CashForecast.dailySpend(history, today, uah)!!, 0.01)
     }
 }
