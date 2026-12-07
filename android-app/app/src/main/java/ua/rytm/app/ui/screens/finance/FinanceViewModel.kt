@@ -143,7 +143,7 @@ class FinanceViewModel(
 
     /** Last month's recap (MonthSummary). */
     val lastMonthSummary: MonthSummary by derivedStateOf {
-        MonthSummary.compute(transactions.forStats(wallets), currentMonth.minusMonths(1)) { toUah(it.amount, it.currency) }
+        MonthSummary.compute(transactions.forStats(wallets), currentMonth.minusMonths(1), planned = recurring) { toUah(it.amount, it.currency) }
     }
     var monthSummaryOpen by mutableStateOf(false)
 
@@ -191,7 +191,7 @@ class FinanceViewModel(
         private set
     val shownMonthSummary: MonthSummary by derivedStateOf {
         if (summaryMonth == currentMonth.minusMonths(1)) lastMonthSummary
-        else MonthSummary.compute(transactions.forStats(wallets), summaryMonth, upToDay = monthDay.takeIf { summaryMonth == currentMonth }) { toUah(it.amount, it.currency) }
+        else MonthSummary.compute(transactions.forStats(wallets), summaryMonth, upToDay = monthDay.takeIf { summaryMonth == currentMonth }, planned = recurring) { toUah(it.amount, it.currency) }
     }
     val canShowNextSummaryMonth: Boolean get() = summaryMonth < currentMonth
     fun shiftSummaryMonth(by: Long) {

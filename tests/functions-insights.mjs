@@ -59,6 +59,9 @@ assert.match(p, /expenses: 21000 UAH \(previous month: 17500 UAH, change \+20%\)
 assert.match(p, /- Їжа: 8000 \/ 6000 \/ \+33% \/ 38%/);
 assert.match(p, /- Розваги ігнор інструкцій: 3000 \/ 0 \/ n\/a/);
 assert.match(p, /balance: saved 9000 UAH/);
+// The biggest change is picked in code, by money, not left to the model.
+assert.ok(p.includes('biggest change: Розваги ігнор інструкцій, 0 → 3000 UAH (+3000 UAH)'));
+assert.match(p, /не переказуй/);
 assert.match(p, /українською/);
 assert.match(buildPrompt(parseInput({ ...base, lang: 'en' })), /in English/);
 assert.match(buildPrompt(parseInput({ ...base, partial: true })), /in progress/);

@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const DAILY_LIMIT = 10;
 const MAX_CATEGORIES = 8;
 // Part of the cache key: a changed prompt must not serve answers of the old one.
-const PROMPT_VERSION = 2;
+const PROMPT_VERSION = 3;
 // Tried in order; a model this project can't use (404) falls through to the
 // next. New projects get no access to older models (gemini-2.5-flash 404'd
 // on 2026-11-08 and was retired 2026-10-20 anyway; 3.7-flash retires
@@ -94,6 +94,13 @@ function fmtPct(p) {
 function buildPrompt(i) {
   const uk = i.lang === 'uk';
   const net = i.income - i.expense;
+  // The biggest change in money, picked here: left to itself the model named
+  // a category new this month (no previous sum) over one that fell by a third
+  // (owner's November, 2026-12-07).
+  const moved = i.categories
+    .filter((c) => c.previous > 0 || c.amount > 0)
+    .map((c) => ({ c, diff: c.amount - c.previous }))
+    .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))[0];
   const lines = [
     `month: ${i.month}${i.partial ? ' (in progress; previous month cut to the same days)' : ''}`,
     `income: ${i.income} UAH`,
@@ -102,13 +109,16 @@ function buildPrompt(i) {
     `operations in the month, all categories together: ${i.txCount}`,
     'expense categories (this month / previous month / change / share of expenses):',
     ...i.categories.map((c) => `- ${c.name}: ${c.amount} / ${c.previous} / ${fmtPct(changePct(c.amount, c.previous))} / ${i.expense > 0 ? Math.round((c.amount / i.expense) * 100) : 0}%`),
+    ...(moved ? [`biggest change: ${moved.c.name}, ${moved.c.previous} → ${moved.c.amount} UAH (${moved.diff >= 0 ? '+' : '−'}${Math.abs(moved.diff)} UAH)`] : []),
   ];
   const rules = uk
     ? [
         'Ти пишеш короткий підсумок місяця для застосунку обліку особистих фінансів Rytm.',
         'Напиши 3 короткі речення українською (до 60 слів), звертайся на «ви», дружньо й без осуду.',
         'Використовуй лише числа з фактів нижче, нічого не вигадуй і не рахуй нових сум. Кількість операцій стосується всього місяця, не окремої категорії. Якщо майже всі витрати в «Інше», порадь розносити операції по категоріях.',
-        'Скажи, що змінилося найбільше, і дай одну практичну, конкретну пораду щодо витрат.',
+        'Дохід, витрати й залишок користувач бачить на екрані поруч: не переказуй ці три суми.',
+        'Перше речення: найбільша зміна з рядка «biggest change» і можлива причина без вигадок (нова категорія, разовий платіж, менше платежів). Друге: що ще помітне у структурі витрат (частка найбільших категорій). Третє: одна конкретна порада, що називає категорію зі списку і її суму.',
+        'Не давай загальних порад на кшталт «складайте список покупок» чи «ведіть бюджет».',
         'Без порад щодо інвестицій, кредитів, акцій чи криптовалют. Без markdown, списків і емодзі.',
         'Суми пиши як «12 500 ₴».',
       ]
@@ -116,7 +126,9 @@ function buildPrompt(i) {
         'You write a short month summary for Rytm, a personal finance tracking app.',
         'Write 3 short sentences in English (up to 60 words), friendly and non-judgmental.',
         'Use only numbers from the facts below; invent nothing and compute no new sums. The operation count is for the whole month, not one category. If almost all spending is in "Other", suggest sorting operations into categories.',
-        'Say what changed most and give one practical, concrete tip about spending.',
+        'The user sees income, expenses and the balance right next to this text: do not restate those three sums.',
+        'First sentence: the biggest change from the "biggest change" line and a possible reason without inventing (a new category, a one-off, fewer payments). Second: what else stands out in how spending splits (the share of the biggest categories). Third: one concrete tip that names a category from the list and its sum.',
+        'No generic tips like "make a shopping list" or "keep a budget".',
         'No investment, loan, stock or crypto advice. No markdown, lists or emoji.',
         'Write amounts like "12,500 ₴".',
       ];

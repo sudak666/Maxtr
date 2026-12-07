@@ -76,4 +76,21 @@ class MonthSummaryTest {
         assertEquals(100.0, s.expense, 0.01)
         assertEquals(0, s.expenseChangePercent)
     }
+
+    // Owner's November, 2026-12-07: «Найбільша покупка 11 000 ₴ Житло» was the
+    // rent, which also made Wednesday the «priciest weekday».
+    @Test fun habitCardsLeavePlannedPaymentsOut() {
+        FinancialMonth.startDay = 1
+        val rent = ua.rytm.app.ui.screens.finance.Recurring("r", TxType.EXPENSE, 11_000.0, "Житло", "w", "monthly", "2026-12-04", true, "")
+        val txs = listOf(
+            tx("rec_r_2026-11-04", TxType.EXPENSE, 11_000.0, "2026-11-04", "Житло"), // a Wednesday, materialized
+            tx("m", TxType.EXPENSE, 10_800.0, "2026-10-04", "Житло"), // paid by hand last month
+            tx("a", TxType.EXPENSE, 900.0, "2026-11-06", "Продукти"), // a Friday
+            tx("b", TxType.EXPENSE, 300.0, "2026-11-11", "Продукти"), // a Wednesday
+        )
+        val s = MonthSummary.compute(txs, YearMonth.of(2026, 11), planned = listOf(rent), toUah = toUah)
+        assertEquals("a", s.biggestExpense?.id)
+        assertEquals(java.time.DayOfWeek.FRIDAY, s.priciestWeekday)
+        assertEquals(12_200.0, s.expense, 0.01)
+    }
 }

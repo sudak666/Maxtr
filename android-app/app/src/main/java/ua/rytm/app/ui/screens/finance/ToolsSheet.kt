@@ -73,6 +73,7 @@ import ua.rytm.app.ui.icons.ChevronRight
 import androidx.compose.ui.semantics.semantics
 import ua.rytm.app.ui.theme.tabularNums
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalConfiguration
 import ua.rytm.app.R
@@ -198,9 +199,11 @@ private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) ->
         }
         if (vm.period == AnalyticsPeriod.MONTH || vm.period == AnalyticsPeriod.YEAR) PeriodStepper(vm)
 
-        // The donut's centre is the period's expense; the summary repeats it
-        // only when there is no donut (UI audit 2026-12-05: 4 420,07 twice on one screen).
-        AnalyticsSummary(vm.totalIncome, vm.totalExpense, vm.difference, vm.savingsRate, inProgress = vm.periodRunning, showExpense = vm.expenseByCategory.isEmpty())
+        // Income, expense and the difference together, so the difference reads
+        // as a sum (owner-approved review, 2026-12-07). This reverses the UI
+        // audit of 2026-12-05, which hid the expense here because the donut's
+        // centre shows it too: «Дохід» and «Різниця» alone did not add up.
+        AnalyticsSummary(vm.totalIncome, vm.totalExpense, vm.difference, vm.savingsRate, inProgress = vm.periodRunning)
 
         val expenseChange = vm.expenseChangePercent
         val categoryGrowth = vm.topExpenseGrowth
@@ -287,7 +290,7 @@ private fun AnalyticsSection(vm: ToolsViewModel, onCategory: (TxType, String) ->
  * already repeats the expense total.
  */
 @Composable
-private fun AnalyticsSummary(income: Double, expense: Double, difference: Double, savingsRate: Int, inProgress: Boolean, showExpense: Boolean = true) {
+private fun AnalyticsSummary(income: Double, expense: Double, difference: Double, savingsRate: Int, inProgress: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -305,7 +308,7 @@ private fun AnalyticsSummary(income: Double, expense: Double, difference: Double
         }
         @Composable fun uah(v: Double) = maskedAmount(stringResource(R.string.finance_amount_uah, formatMoney(kotlin.math.abs(v))))
         Line(stringResource(R.string.analytics_income_label), "+" + uah(income), ua.rytm.app.ui.theme.RytmSemantic.income)
-        if (showExpense) Line(stringResource(R.string.analytics_expense_label), "−" + uah(expense), MaterialTheme.colorScheme.onSurface)
+        Line(stringResource(R.string.analytics_expense_label), "−" + uah(expense), MaterialTheme.colorScheme.onSurface)
         // «Заощаджено −993 ₴» is a contradiction: a month that spent more
         // than it earned is named for what it is, without a negative rate.
         // A month still running is not «перевитрата» yet: on the 5th, before
@@ -320,9 +323,14 @@ private fun AnalyticsSummary(income: Double, expense: Double, difference: Double
     }
 }
 
-/** The donut's own slices: up to six categories, or the top five and the rest as «Інше». */
+/**
+ * The donut's own slices: up to six categories, or the top five and the rest
+ * as one grey «Ще N категорії». The user's own «Інше» always goes into that
+ * rest: before, it could stand among the five next to a grey «Інше» of the
+ * small ones, two slices of one name (owner's December, 2026-12-07).
+ */
 internal fun donutTop(byCategory: List<Pair<String, Double>>): List<Pair<String, Double>> =
-    if (byCategory.size <= 6) byCategory else byCategory.take(5)
+    if (byCategory.size <= 6) byCategory else byCategory.filter { it.first != ua.rytm.app.data.BuiltinCategories.OTHER }.take(5)
 
 // Mirrors the PWA's conic-gradient donut (analytics-donut) - a Compose
 // Canvas arc-sweep per category. Slices take [colors] (distinct within the
@@ -333,12 +341,13 @@ internal fun donutTop(byCategory: List<Pair<String, Double>>): List<Pair<String,
 @Composable
 private fun ExpenseDonut(byCategory: List<Pair<String, Double>>, total: Double, colors: Map<String, Color>) {
     val progress = motionProgress(byCategory, 600)
-    val otherLabel = stringResource(R.string.analytics_other)
     val otherColor = MaterialTheme.colorScheme.outline
     data class Slice(val label: String, val amount: Double, val color: Color)
     val top = donutTop(byCategory)
+    val rest = byCategory.filter { it !in top }
+    val otherLabel = pluralStringResource(R.plurals.analytics_rest, rest.size, rest.size)
     val slices = top.map { (cat, amt) -> Slice(localizedDomainText(cat), amt, colors[cat] ?: categoryColor(cat)) } +
-        (if (byCategory.size > top.size) listOf(Slice(otherLabel, byCategory.drop(top.size).sumOf { it.second }, otherColor)) else emptyList())
+        (if (rest.isNotEmpty()) listOf(Slice(otherLabel, rest.sumOf { it.second }, otherColor)) else emptyList())
     var selected by androidx.compose.runtime.saveable.rememberSaveable(byCategory) { androidx.compose.runtime.mutableIntStateOf(-1) }
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     Box(
