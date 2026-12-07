@@ -190,4 +190,35 @@ class CashForecastTest {
         val history = (1..20).map { spent("t$it", today.minusDays(it.toLong()).toString(), if (it % 4 == 0) 2_000.0 else 100.0) }
         assertEquals((15 * 100.0 + 5 * 2_000.0) / 20, CashForecast.dailySpend(history, today, uah)!!, 0.01)
     }
+
+    private fun loan(dueDate: String = "2026-11-10", paidOn: String = "11.10.2026", owed: Boolean = false, monthly: Boolean = true, left: Double = 53_704.0) =
+        ua.rytm.app.ui.screens.debt.Debt(
+            id = 1, name = "Борг Роману", note = "", currency = "USD", startAmount = 75_000.0, dueDate = dueDate,
+            entries = listOf(ua.rytm.app.ui.screens.debt.DebtEntry(1, "160", left, paidOn)),
+            direction = if (owed) "owed" else "owe", dueMonthly = monthly,
+        )
+    private val usd = { amount: Double, currency: String -> if (currency == "USD") amount * 42 else amount }
+
+    // Owner, 2026-12-07: the 10th's payment to Roman was smeared over the
+    // month as usual spending, so the forecast showed no dip on the 10th.
+    @Test fun loanPaymentIsAPlannedDayAndLeavesTheHabit() {
+        val wallet = ua.rytm.app.ui.screens.finance.Wallet(id = "w", name = "Картка", colorHex = 0xFF3AA7BF)
+        val history = (1..30).map { spent("t$it", today.minusDays(it.toLong()).toString(), 100.0) } +
+            Transaction(id = "p", type = TxType.EXPENSE, amount = 7_500.8, date = "2026-10-11", walletId = "w", category = "Борг")
+        val f = CashForecast.forProfile(listOf(wallet), history, emptyList(), today, LocalDate.parse("2026-12-15"), usd, dayLeft = 1.0, debts = listOf(loan()))
+        assertEquals(100.0, f.habit!!.perDay, 0.01)
+        assertEquals(listOf("2026-11-10" to -6_720.0, "2026-12-10" to -6_720.0), f.events.map { it.date.toString() to it.amountUah })
+        assertEquals("Борг Роману", f.events[0].label)
+    }
+
+    @Test fun loanPlansSkipWhatIsNotAMonthlyPaymentIOwe() {
+        assertTrue(CashForecast.loanPlans(listOf(loan(owed = true), loan(monthly = false), loan(left = 0.0)), today, usd).isEmpty())
+        assertEquals(30.0, CashForecast.loanPlans(listOf(loan(left = 30.0)), today, usd).single().amount / 42, 0.001)
+        assertEquals("2026-11-10", CashForecast.loanPlans(listOf(loan()), LocalDate.parse("2026-11-01"), usd).single().nextDate)
+    }
+
+    // Paid early (the 8th for the 10th): this month is done, plan the next.
+    @Test fun loanPaidEarlyMovesToNextMonth() {
+        assertEquals("2026-12-10", CashForecast.loanPlans(listOf(loan(paidOn = "08.11.2026")), LocalDate.parse("2026-11-09"), usd).single().nextDate)
+    }
 }

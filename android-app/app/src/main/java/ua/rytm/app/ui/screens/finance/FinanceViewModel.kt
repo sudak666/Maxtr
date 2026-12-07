@@ -58,6 +58,7 @@ class FinanceViewModel(
     private val tagsSync: ua.rytm.app.data.TagsSyncRepository? = null,
     private val walletsSync: ua.rytm.app.data.FinanceSyncRepository? = null,
     private val insights: ua.rytm.app.data.InsightsRepository? = null,
+    debtsFlow: kotlinx.coroutines.flow.Flow<List<ua.rytm.app.ui.screens.debt.Debt>> = kotlinx.coroutines.flow.emptyFlow(),
 ) : ViewModel() {
 
     companion object {
@@ -97,6 +98,7 @@ class FinanceViewModel(
                     app.tagsSyncRepository,
                     app.financeSyncRepository,
                     app.insightsRepository,
+                    app.debtRepository.debts,
                 )
             }
         }
@@ -132,6 +134,8 @@ class FinanceViewModel(
     private var shiftOutlook by mutableStateOf(ShiftOutlook())
     private val typicalShiftPay: Double? get() = shiftOutlook.typicalPay
     private var recurring by mutableStateOf<List<Recurring>>(emptyList())
+    /** Loans from «Позики»: their monthly payments are planned events in [cashForecast]. */
+    private var debts by mutableStateOf<List<ua.rytm.app.ui.screens.debt.Debt>>(emptyList())
     private var dismissedSubscriptions by mutableStateOf<Set<String>>(emptySet())
     private var monthSummarySeen by mutableStateOf<String?>(null)
 
@@ -350,6 +354,7 @@ class FinanceViewModel(
         repository.budgets.onEach { budgets = it }.catch { markLoadFailed() }.launchIn(viewModelScope)
         shiftOutlookFlow.onEach { shiftOutlook = it }.catch { }.launchIn(viewModelScope)
         repository.recurring.onEach { recurring = it }.catch { }.launchIn(viewModelScope)
+        debtsFlow.onEach { debts = it }.catch { }.launchIn(viewModelScope)
         repository.goals.onEach { goals = it }.catch { }.launchIn(viewModelScope)
         viewModelScope.launch {
             while (true) {
@@ -916,7 +921,7 @@ class FinanceViewModel(
 
 
     val cashForecast: CashForecast by derivedStateOf {
-        CashForecast.forProfile(wallets, transactions, recurring, today, CashForecast.horizonEnd(today), ::toUah)
+        CashForecast.forProfile(wallets, transactions, recurring, today, CashForecast.horizonEnd(today), ::toUah, debts = debts)
     }
 
     /** The «Пульс» card: the spendable balance from a week ago (within this financial month), the forecast after today and the shifts under it. */

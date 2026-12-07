@@ -1,6 +1,10 @@
 package ua.rytm.app.ui.screens.finance
 
 import ua.rytm.app.data.nextRecurringDate
+import ua.rytm.app.ui.screens.debt.currentBalance
+import ua.rytm.app.ui.screens.debt.isPayment
+import ua.rytm.app.ui.screens.debt.nextDueDate
+import ua.rytm.app.ui.screens.debt.owedToMe
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
@@ -126,12 +130,13 @@ data class CashForecast(
             end: LocalDate,
             toUah: (Double, String) -> Double,
             dayLeft: Double = dayLeft(java.time.LocalTime.now()),
+            debts: List<ua.rytm.app.ui.screens.debt.Debt> = emptyList(),
         ): CashForecast {
             val spendableWallets = wallets.filter { it.isSpendable }
             val spendable = spendableWallets.map { it.id }.toSet()
             val balance = spendableWallets.sumOf { w -> toUah(ua.rytm.app.data.FinanceRepository.walletBalance(transactions, w.id, w.openingBalance), w.currency) }
             val expenses = transactions.forStats(wallets).filter { it.type == TxType.EXPENSE && it.walletId in spendable }
-            val planned = recurring.filter { it.walletId in spendable }
+            val planned = recurring.filter { it.walletId in spendable } + loanPlans(debts, today, toUah)
             val habit = habit(expenses, today, toUah, planned)
             val spentToday = habitSpending(expenses, planned).filter { it.date.take(10) == today.toString() }.sumOf { toUah(it.amount, it.currency) }
             return compute(
@@ -227,10 +232,49 @@ data class CashForecast(
             it.type == TxType.EXPENSE && it.category == t.category && abs(t.amount - it.amount) <= it.amount * 0.1
         }
 
-        /** Expenses that make the habit: not a recurring occurrence, not a repeat of a planned payment. */
+        /** Expenses that make the habit: not a recurring occurrence, not a repeat of a planned payment or loan payment. */
         internal fun habitSpending(expenses: List<Transaction>, planned: List<Recurring>): List<Transaction> {
             val active = planned.filter { it.active && it.amount > 0 }
-            return expenses.filter { !it.id.startsWith("rec_") && !repeatsPlanned(it, active) }
+            val loans = active.filter { it.id.startsWith(LOAN_PREFIX) }
+            return expenses.filter { !it.id.startsWith("rec_") && !repeatsPlanned(it, active) && !repeatsLoan(it, loans) }
+        }
+
+        private const val LOAN_PREFIX = "loan_"
+        /** Days before a due date a payment counts as already made for it. */
+        private const val LOAN_PAID_EARLY_DAYS = 7L
+
+        /**
+         * Monthly payments on loans the user owes («Позики»), as planned
+         * expenses in UAH: the last payment's amount, never more than is left,
+         * on the loan's due day. Without them the payment was smeared over the
+         * month as usual spending, so the forecast showed no dip on the 10th
+         * (owner, 2026-12-07). A loan with no plain-number payment yet has no
+         * amount to plan and stays out; so does one paid within a week before
+         * its due date, until the next month.
+         */
+        internal fun loanPlans(debts: List<ua.rytm.app.ui.screens.debt.Debt>, today: LocalDate, toUah: (Double, String) -> Double): List<Recurring> =
+            debts.mapNotNull { d ->
+                if (d.owedToMe || !d.dueMonthly) return@mapNotNull null
+                val left = d.currentBalance().takeIf { it > 0 } ?: return@mapNotNull null
+                val last = d.entries.lastOrNull { it.isPayment && ua.rytm.app.ui.screens.debt.parsePlainDebtAmount(it.amount) != null } ?: return@mapNotNull null
+                val amount = minOf(ua.rytm.app.ui.screens.debt.parsePlainDebtAmount(last.amount)!!, left).takeIf { it > 0 } ?: return@mapNotNull null
+                val anchor = runCatching { LocalDate.parse(d.dueDate) }.getOrNull()?.dayOfMonth ?: return@mapNotNull null
+                var due = runCatching { LocalDate.parse(d.nextDueDate(today)) }.getOrNull() ?: return@mapNotNull null
+                val paid = ua.rytm.app.ui.screens.debt.parseDebtEntryDate(last.date)
+                if (paid != null && !paid.isBefore(due.minusDays(LOAN_PAID_EARLY_DAYS))) due = nextRecurringDate(due, "monthly", anchor)
+                Recurring("$LOAN_PREFIX${d.id}", TxType.EXPENSE, toUah(amount, d.currency), d.name, "", "monthly", due.toString(), true, "", anchor)
+            }
+
+        /**
+         * An expense that looks like a loan payment: within a fifth of the
+         * planned amount (the rate moves, people round) and within three days
+         * of the due day. The owner's payments to one loan were 6 500–7 500 ₴
+         * on the 10th–11th, filed under different categories.
+         */
+        private fun repeatsLoan(t: Transaction, loans: List<Recurring>) = loans.any { l ->
+            val date = runCatching { LocalDate.parse(t.date.take(10)) }.getOrNull() ?: return@any false
+            val due = date.withDayOfMonth(minOf(l.anchorDay ?: return@any false, date.lengthOfMonth()))
+            abs(t.amount - l.amount) <= l.amount * 0.2 && abs(ChronoUnit.DAYS.between(due, date)) <= 3
         }
 
         /**
