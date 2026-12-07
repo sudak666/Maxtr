@@ -49,6 +49,7 @@ data class WidgetSnapshot(
             masked: Boolean,
             salaryGoal: Double = 0.0,
             recurring: List<ua.rytm.app.ui.screens.finance.Recurring> = emptyList(),
+            debts: List<ua.rytm.app.ui.screens.debt.Debt> = emptyList(),
         ): WidgetSnapshot {
             val balance = wallets.filter { it.inCapital }.sumOf { w ->
                 convertCurrencyAmount(FinanceRepository.walletBalance(transactions, w.id, w.openingBalance), w.currency, "UAH", rates)
@@ -86,7 +87,7 @@ data class WidgetSnapshot(
                 }
             val toUah: (Double, String) -> Double = { a, c -> convertCurrencyAmount(a, c, "UAH", rates) }
             val cash = ua.rytm.app.ui.screens.finance.CashForecast.forProfile(
-                wallets, transactions, recurring, today, ua.rytm.app.ui.screens.finance.CashForecast.horizonEnd(today), toUah,
+                wallets, transactions, recurring, today, ua.rytm.app.ui.screens.finance.CashForecast.horizonEnd(today), toUah, debts = debts,
             ).takeIf { wallets.isNotEmpty() && (it.habit != null || it.events.isNotEmpty()) }
             return WidgetSnapshot(true, masked, balance, next, forecast, salaryGoal, week, recent, cash)
         }
@@ -97,6 +98,7 @@ data class WidgetSnapshot(
             signedIn: Boolean,
             masked: Boolean,
             salaryGoal: Double,
+            debts: kotlinx.coroutines.flow.Flow<List<ua.rytm.app.ui.screens.debt.Debt>>? = null,
         ): WidgetSnapshot {
             if (!signedIn) return SignedOut
             return compute(
@@ -110,6 +112,7 @@ data class WidgetSnapshot(
                 masked,
                 salaryGoal,
                 finance.recurring.first(),
+                debts?.first().orEmpty(),
             )
         }
     }

@@ -81,7 +81,7 @@ class RytmWidget : GlanceAppWidget() {
             val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return WidgetSnapshot.SignedOut
             val masked = app.settingsStore.hideAmounts.first() || app.pinStore.hasPin(uid).first()
             val goal = app.settingsStore.salaryGoal(uid).first()
-            return WidgetSnapshot.load(app.financeRepository, app.shiftsRepository, signedIn = true, masked = masked, salaryGoal = goal)
+            return WidgetSnapshot.load(app.financeRepository, app.shiftsRepository, signedIn = true, masked = masked, salaryGoal = goal, debts = app.debtRepository.debts)
         }
 
         /**
