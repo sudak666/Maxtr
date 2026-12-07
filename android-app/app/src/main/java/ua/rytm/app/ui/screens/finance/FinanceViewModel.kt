@@ -1,5 +1,6 @@
 package ua.rytm.app.ui.screens.finance
 
+import ua.rytm.app.ui.screens.debt.openTotals
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -151,6 +152,26 @@ class FinanceViewModel(
         val first = transactions.minOfOrNull { it.date }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today
         val from = days?.let { today.minusDays(it - 1) } ?: first
         return CapitalHistory.series(wallets, transactions, minOf(from, today), today, ::toUah)
+    }
+
+    /**
+     * The same number of days right before [capitalSeries]'s period, to compare
+     * averages; null for «all time» or when that stretch reaches before the
+     * first entry (only opening balances there, not a real past).
+     */
+    fun capitalPreviousSeries(days: Long?): List<CapitalHistory.Point>? {
+        days ?: return null
+        val first = transactions.minOfOrNull { it.date }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+        val to = today.minusDays(days)
+        val from = to.minusDays(days - 1)
+        if (from < first) return null
+        return CapitalHistory.series(wallets, transactions, from, to, ::toUah)
+    }
+
+    /** Open loans in UAH: what others owe the user, and what the user owes. */
+    fun loansUah(debts: List<ua.rytm.app.ui.screens.debt.Debt>): Pair<Double, Double> {
+        fun sum(owedToMe: Boolean) = debts.openTotals(owedToMe).entries.sumOf { (currency, amount) -> toUah(amount, currency) }
+        return sum(true) to sum(false)
     }
 
     /** Wallet name -> share of today's capital. */
