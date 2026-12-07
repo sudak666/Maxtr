@@ -183,7 +183,7 @@ async function main() {
     if (rowCount !== 3) throw new Error(`expected 3 debt-row entries, found ${rowCount}`);
 
     const amountsInDomOrder = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('.debt-row .debt-field-view')).filter((_, i) => i % 3 === 0).map((el) => el.textContent)
+      Array.from(document.querySelectorAll('.debt-row .debt-entry-amt')).map((el) => (el.textContent || '').trim().split(' ')[0])
     );
     if (amountsInDomOrder.join(',') !== '50,200,100') {
       throw new Error(`expected newest-first order (50, 200, 100), got: ${amountsInDomOrder.join(',')}`);

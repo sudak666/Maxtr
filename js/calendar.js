@@ -321,8 +321,11 @@ export function renderIncomeChart(){
     const wrap=document.createElement('div');
     wrap.className='chart-bar-wrap';
     const earn=vals[i];
+    // The sum sits over the bar: equal bars said nothing without it (PWA
+    // audit, 2026-12-07); the bar keeps room for it at 70 % of the height.
     wrap.innerHTML=`
-      <div class="chart-bar" style="height:${pct}%;background:${isCur?'var(--accent)':'rgba(var(--accent-rgb),.35)'}" data-tip="${money(earn)} ₴"></div>
+      <div class="chart-bar-val">${earn?money(earn):''}</div>
+      <div class="chart-bar" style="height:${Math.round(pct*0.7)}%;background:${isCur?'var(--accent)':'rgba(var(--accent-rgb),.35)'}" data-tip="${money(earn)} ₴"></div>
       <div class="chart-bar-label" style="${isCur?'color:var(--accent2);font-weight:800':''}">${label}</div>`;
     container.appendChild(wrap);
   });

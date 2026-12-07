@@ -369,6 +369,9 @@ const openNewTxModal = function(){
   // went to a wallet that does not exist (2026-12-07).
   setFinanceType(AppState.currentFinanceType||'expense');
   const m=document.getElementById('tx-form-modal'); if(m) m.style.display='flex';
+  // With a mouse and keyboard the amount is what you type first; on a phone
+  // the keyboard would cover the form, so touch keeps the old focus.
+  if(window.matchMedia('(pointer:fine)').matches) setTimeout(()=>document.getElementById('fin-amount')?.focus(),60);
 };
 
 const closeTxModal = function(){
@@ -767,6 +770,16 @@ document.addEventListener('change', e=>{
 // had run, when this was still ordinary top-level code in this file).
 /** @returns {void} */
 export function __init_finance__(){
+// Enter in a text field of the operation form saves it, as on any desktop
+// form (PWA audit, 2026-12-07); Esc already closes every modal.
+document.getElementById('tx-form-modal')?.addEventListener('keydown',e=>{
+  const t=/** @type {HTMLElement} */ (e.target);
+  if(e.key!=='Enter'||e.shiftKey||e.isComposing||t.tagName!=='INPUT') return;
+  const type=/** @type {HTMLInputElement} */ (t).type;
+  if(type!=='text'&&type!=='number'&&type!=='search'&&type!=='') return;
+  e.preventDefault();
+  addTransaction();
+});
 // Phase 7 of the window.*/inline-onclick removal audit item (see CLAUDE.md):
 // this file's own 7 dynamic onclick/onchange sites (tag filter chips, tag
 // manager rows, auto-rule rows) plus 6 static index.html ones (new-tx FAB,

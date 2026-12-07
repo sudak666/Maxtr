@@ -495,9 +495,11 @@ export function renderDebt(){
       <div class="debt-field"><span class="debt-field-label">${tr('finance_date')}</span><input type="text" value="${escapeHtml(entry.date??'')}" data-action="update-debt-entry" data-id="${escapeHtml(entry.id)}" data-field="date"></div>
       <button class="debt-row-edit debt-row-edit-active" data-action="toggle-debt-entry-edit" data-id="${escapeHtml(entry.id)}" aria-label="${tr('a11y_confirm')}">${window.Icon('check')}</button>
     ` : `
-      <div class="debt-field"><span class="debt-field-label">${tr('debt_amount')}</span><div class="debt-field-view debt-amount-val">${escapeHtml(entry.amount??'')}</div></div>
-      <div class="debt-field"><span class="debt-field-label">${tr('debt_stat_balance')}</span><div class="debt-field-view debt-amount-val">${money((entry.balance??0))}</div></div>
-      <div class="debt-field"><span class="debt-field-label">${tr('finance_date')}</span><div class="debt-field-view">${entry.date?escapeHtml(entry.date):'—'}</div></div>
+      <div class="debt-entry-line">
+        <span class="debt-entry-date">${entry.date?escapeHtml(entry.date):'—'}</span>
+        <span class="debt-entry-amt debt-amount-val">${escapeHtml(entry.amount??'')} ${cur}</span>
+        <span class="debt-entry-bal">${tr('debt_left_short')} <span class="debt-amount-val">${money((entry.balance??0))} ${cur}</span></span>
+      </div>
       <button class="debt-row-edit" data-action="toggle-debt-entry-edit" data-id="${escapeHtml(entry.id)}" aria-label="${tr('common_edit')}">${window.Icon('pencil')}</button>
     `;
     row.dataset.entryId=String(entry.id);
