@@ -274,8 +274,8 @@ button,input,select,textarea{font-family:inherit}
 }
 .onboard-screen.lock-hide{opacity:0;transform:scale(1.04);pointer-events:none}
 .onboard-skip{position:absolute;top:calc(18px + env(safe-area-inset-top));right:20px;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer;padding:6px 8px}
-.onboard-icon{width:104px;height:104px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:26px;box-shadow:var(--shadow-onboard-icon);flex-shrink:0}
-.onboard-icon svg{width:48px;height:48px;stroke:#fff}
+.onboard-icon{width:104px;height:104px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-bottom:26px;background:rgba(var(--accent-rgb),.16);color:var(--accent2);flex-shrink:0}
+.onboard-icon svg{width:48px;height:48px;stroke:currentColor}
 .onboard-title{font-size:21px;font-weight:800;color:var(--text-strong);letter-spacing:-.02em;margin-bottom:10px}
 .onboard-desc{font-size:15px;color:var(--muted);max-width:320px;line-height:1.55;margin-bottom:26px}
 .onboard-dots{display:flex;gap:7px;margin-bottom:26px}
@@ -1113,6 +1113,13 @@ body.profile-readonly [data-action="open-new-debt-entry-modal"]{display:none}
 .hist-title{font-size:15px;font-weight:800;color:var(--text-strong)}
 
 .filter-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+/* Laptop: type and period filters share one line with mouse-sized chips
+   (44px touch targets are for fingers). */
+@media(min-width:900px) and (pointer:fine){
+  #tx-type-filter,#tx-period-filter{display:inline-flex;vertical-align:top}
+  #tx-type-filter{margin-right:14px}
+  #tx-type-filter .filter-chip,#tx-period-filter .filter-chip{padding:9px 14px}
+}
 /* Quiet tonal chips, no outline (design pass 2, same as Android RytmFilterChip). */
 .filter-chip{padding:15px 16px;border-radius:99px;font-size:14px;font-weight:700;cursor:pointer;border:1px solid transparent;background:var(--bg2);color:var(--muted);transition:all .15s}
 .filter-chip.active{border-color:transparent;background:rgba(var(--accent-rgb),.22);color:var(--text-strong)}
@@ -1281,6 +1288,13 @@ body.profile-readonly [data-action="open-new-debt-entry-modal"]{display:none}
   border-radius:var(--radius-row);
 }
 .tx-swipe-delete .ico{margin-right:0;width:21px;height:21px}
+/* Mouse: the hover reveal is a quiet tonal button that turns red only under
+   the pointer, not a red block next to every row the mouse crosses (PWA
+   audit, 2026-12-07). Touch keeps the full red swipe button. */
+@media(hover:hover) and (pointer:fine){
+  .tx-swipe-delete{background:rgba(239,68,68,.12);color:var(--red2)}
+  .tx-swipe-delete:hover,.tx-swipe-delete:focus-visible{background:var(--red2);color:#fff}
+}
 .tx-left-wrap{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto}
 .tx-left{display:flex;flex-direction:column;gap:2px;min-width:0}
 .tx-cat{font-size:14px;font-weight:700;color:var(--text-strong);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -1855,7 +1869,7 @@ body.amounts-hidden #fx-converter-result{
     <div class="topbar-logo" id="topbar-avatar" aria-label="Профіль">R</div>
     <div>
       <h1 class="topbar-title">Rytm</h1>
-      <div class="topbar-sub" data-i18n="topbar_sub">Зміни · Фінанси · Хмара</div>
+      <div class="topbar-sub" data-i18n="topbar_sub">Фінанси · Зміни · Позики</div>
     </div>
   </div>
   <div class="topbar-right">
@@ -2245,14 +2259,14 @@ body.amounts-hidden #fx-converter-result{
 
     <div class="chart-section settings-section" data-settings-group="account">
       <div class="settings-row" data-action="open-profiles-manager">
-        <span id="ic-settings-profiles" class="icon-badge" style="--badge-color:#06b6d4"></span>
+        <span id="ic-settings-profiles" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_profiles">Профілі</div>
           <div class="settings-row-sub" id="settings-profiles-sub" data-i18n="settings_profiles_sub">Перемикайтеся між окремими наборами даних</div>
         </div>
       </div>
       <div class="settings-row" data-action="open-backups-manager">
-        <span id="ic-settings-backups" class="icon-badge" style="--badge-color:#10b981"></span>
+        <span id="ic-settings-backups" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_backups">Резервні копії</div>
           <div class="settings-row-sub" data-i18n="settings_backups_sub">Щоденні копії в хмарі, відновлення на дату</div>
@@ -2270,63 +2284,63 @@ body.amounts-hidden #fx-converter-result{
         </div>
       </div>
       <div class="settings-row" data-action="open-rates-manager">
-        <span id="ic-set-rates" class="icon-badge" style="--badge-color:#3b82f6"></span>
+        <span id="ic-set-rates" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_rates">Курси валют</div>
           <div class="settings-row-sub" data-i18n="settings_rates_sub">Автоматичне оновлення з НБУ</div>
         </div>
       </div>
       <div class="settings-row" data-action="open-widgets-manager">
-        <span id="ic-set-widgets" class="icon-badge" style="--badge-color:#14b8a6"></span>
+        <span id="ic-set-widgets" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_widgets">Віджети</div>
           <div class="settings-row-sub" data-i18n="settings_widgets_sub">Що показувати на вкладці Фінанси</div>
         </div>
       </div>
       <div class="settings-row" data-action="open-categories-manager">
-        <span id="ic-set-cats" class="icon-badge" style="--badge-color:#ec4899"></span>
+        <span id="ic-set-cats" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_categories">Категорії</div>
           <div class="settings-row-sub" data-i18n="settings_categories_sub">Власні категорії доходів і витрат</div>
         </div>
       </div>
       <div class="settings-row" data-action="open-tags-manager">
-        <span id="ic-set-tags" class="icon-badge" style="--badge-color:#06b6d4"></span>
+        <span id="ic-set-tags" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_tags">Мітки</div>
           <div class="settings-row-sub" data-i18n="settings_tags_sub">Кілька на операцію, окремо від категорій</div>
         </div>
       </div>
       <div class="settings-row" data-action="open-budgets-manager">
-        <span id="ic-set-budgets" class="icon-badge" style="--badge-color:#f59e0b"></span>
+        <span id="ic-set-budgets" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_budgets">Бюджети</div>
           <div class="settings-row-sub" data-i18n="settings_budgets_sub">Місячні ліміти витрат по категоріях</div>
         </div>
       </div>
       <div class="settings-row" data-action="open-goals-manager">
-        <span id="ic-set-goals" class="icon-badge" style="--badge-color:#10b981"></span>
+        <span id="ic-set-goals" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_goals">Цілі</div>
           <div class="settings-row-sub" data-i18n="settings_goals_sub">Накопичення на гаманці з ціллю</div>
         </div>
       </div>
       <div class="settings-row" data-action="open-recurring-manager">
-        <span id="ic-set-recurring" class="icon-badge" style="--badge-color:#10b981"></span>
+        <span id="ic-set-recurring" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_recurring">Повторювані операції</div>
           <div class="settings-row-sub" data-i18n="settings_recurring_sub">Автоматичні платежі за розкладом</div>
         </div>
       </div>
       <div class="settings-row" data-action="open-rules-manager">
-        <span id="ic-set-rules" class="icon-badge" style="--badge-color:#a78bfa"></span>
+        <span id="ic-set-rules" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_rules">Автоматичні правила</div>
           <div class="settings-row-sub" data-i18n="settings_rules_sub">Категорія за ключовим словом у коментарі</div>
         </div>
       </div>
       <div class="settings-row" data-action="trigger-import-csv" style="border-top:none">
-        <span id="ic-set-import" class="icon-badge" style="--badge-color:#22c55e"></span>
+        <span id="ic-set-import" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_import">Імпорт операцій</div>
           <div class="settings-row-sub" data-i18n="settings_import_sub">З файлу CSV, збереженого в Rytm</div>
@@ -2367,7 +2381,7 @@ body.amounts-hidden #fx-converter-result{
         </label>
       </div>
       <div class="settings-row" style="cursor:default">
-        <span id="ic-notif-toggle" class="icon-badge" style="--badge-color:#f59e0b"></span>
+        <span id="ic-notif-toggle" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_notif_title">Нагадування про облік</div>
           <div class="settings-row-sub" data-i18n="settings_notif_hint">Нагадаємо, якщо за день не додано жодної операції. Працює, поки застосунок хоч раз відкривався в браузері протягом дня.</div>
@@ -2394,7 +2408,7 @@ body.amounts-hidden #fx-converter-result{
         </label>
       </div>
       <div class="settings-row" style="cursor:default">
-        <span id="ic-notif-recurring" class="icon-badge" style="--badge-color:#10b981"></span>
+        <span id="ic-notif-recurring" class="icon-badge" style="--badge-color:var(--accent)"></span>
         <div class="settings-row-text">
           <div class="settings-row-title" data-i18n="settings_notif_recurring_title">Наближається платіж</div>
           <div class="settings-row-sub" data-i18n="settings_notif_recurring_hint">Попередимо за день до автододавання повторюваної операції.</div>

@@ -529,7 +529,9 @@ export function renderFinance(){
       <div class="fin-mini-stat expense"><span class="fin-mini-stat-icon">${window.Icon('cart')}</span><div class="fin-mini-stat-label">${tr('finance_month_expense')}</div><div class="fin-mini-stat-val">−${money(monthExp)} ₴</div></div>
     </div>`;
     html+='<div class="wallet-chip-row">';
-    AppState.wallets.forEach(w=>{
+    // Empty wallets add nothing to read here (they stay in Settings → Гаманці).
+    const shownWallets=AppState.wallets.filter(w=>Math.abs(wb[w.id]||0)>=0.005);
+    (shownWallets.length?shownWallets:AppState.wallets).forEach(w=>{
       html+=`<span class="wallet-chip"><span class="wallet-chip-dot" style="background:${safeColor(w.color)}"></span><span class="wallet-chip-name">${escapeHtml(w.name)}</span><span class="wallet-chip-val">${money((wb[w.id]||0))} ${currencySymbol(w.currency||'UAH')}</span></span>`;
     });
     html+='</div>';

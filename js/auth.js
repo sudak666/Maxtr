@@ -255,11 +255,11 @@ function pinKey(){ return AppState.currentUser ? `mx_pin_${AppState.currentUser.
 function hasPinSet(){ const k=pinKey(); return !!(k && localStorage.getItem(k)); }
 
 const ONBOARD_SLIDES=[
-  {icon:'calendar', gradient:'linear-gradient(135deg,#8b5cf6,#a78bfa)', titleKey:'onboard_1_title', descKey:'onboard_1_desc'},
-  {icon:'wallet', gradient:'linear-gradient(135deg,#10b981,#34d399)', titleKey:'onboard_2_title', descKey:'onboard_2_desc'},
-  {icon:'swap', gradient:'linear-gradient(135deg,#0ea5e9,#22d3ee)', titleKey:'onboard_3_title', descKey:'onboard_3_desc'},
-  {icon:'bank', gradient:'linear-gradient(135deg,#f59e0b,#fb923c)', titleKey:'onboard_4_title', descKey:'onboard_4_desc'},
-  {icon:'lock', gradient:'linear-gradient(135deg,#8b5cf6,#ec4899)', titleKey:'onboard_5_title', descKey:'onboard_5_desc'},
+  {icon:'calendar', titleKey:'onboard_1_title', descKey:'onboard_1_desc'},
+  {icon:'wallet', titleKey:'onboard_2_title', descKey:'onboard_2_desc'},
+  {icon:'swap', titleKey:'onboard_3_title', descKey:'onboard_3_desc'},
+  {icon:'bank', titleKey:'onboard_4_title', descKey:'onboard_4_desc'},
+  {icon:'lock', titleKey:'onboard_5_title', descKey:'onboard_5_desc'},
 ];
 
 function onboardKey(){ return AppState.currentUser ? `mx_onboarded_${AppState.currentUser.uid}` : null; }
@@ -267,7 +267,7 @@ function onboardKey(){ return AppState.currentUser ? `mx_onboarded_${AppState.cu
 function renderOnboardSlide(){
   const s=ONBOARD_SLIDES[AppState.onboardIndex];
   const icon=document.getElementById('onboard-icon');
-  if(icon){ icon.style.background=s.gradient; icon.innerHTML=window.Icon(s.icon); }
+  if(icon) icon.innerHTML=window.Icon(s.icon);
   const title=document.getElementById('onboard-title'); if(title) title.textContent=tr(s.titleKey);
   const desc=document.getElementById('onboard-desc'); if(desc) desc.textContent=tr(s.descKey);
   const dots=document.getElementById('onboard-dots');
@@ -287,9 +287,16 @@ const finishOnboarding = function(){
   if(scr){ scr.classList.add('lock-hide'); setTimeout(()=>{scr.style.display='none'; scr.classList.remove('lock-hide'); maybeOfferBiometricSetup();},320); }
 };
 
+// The tour is for a new account. The "done" mark is per device, so an
+// account months old signing in on a new laptop saw it again (2026-12-07);
+// an account older than a day skips it, and with it the biometric offer.
+const ONBOARD_NEW_ACCOUNT_MS=24*3600*1000;
+
 function maybeShowOnboarding(){
   const k=onboardKey();
   if(!k || localStorage.getItem(k)) return;
+  const created=Date.parse(AppState.currentUser?.metadata?.creationTime||'');
+  if(created && Date.now()-created>ONBOARD_NEW_ACCOUNT_MS){ localStorage.setItem(k,'1'); return; }
   AppState.onboardIndex=0;
   renderOnboardSlide();
   const scr=document.getElementById('onboard-screen');
