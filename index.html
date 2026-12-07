@@ -1731,6 +1731,37 @@ body.amounts-hidden #fx-converter-result{
   .cal-month-selects > .cs.cs-sm:last-child{flex:1 1 70px;min-width:70px}
   .cal-nav-footer{align-items:flex-start}
 }
+
+/* ── LAPTOP LAYOUT (PWA audit, 2026-12-07) ──
+   The PWA is the laptop companion, so a wide screen with a mouse gets a
+   left rail instead of the floating bottom bar (it took ~90 of 640px) and
+   two columns: what you read on the left, the list you work in on the
+   right. Tabs are hidden with an inline display:none, hence the attribute
+   selector. Touch and narrow windows keep the phone layout untouched. */
+@media(min-width:1100px) and (pointer:fine){
+  .app{max-width:1440px;padding:20px 28px 40px 132px}
+  .tabs,body:not(.profile-readonly) .tabs:has(#nav-finance.active,#nav-debt.active){
+    left:20px;right:auto;top:96px;bottom:auto;width:84px;
+    flex-direction:column;gap:6px;padding:10px 6px;border-radius:24px;
+  }
+  .tab-btn{flex:0 0 auto;padding:8px 2px}
+  .fin-fab{right:28px;bottom:28px}
+
+  #tab-finance:not([style*="none"]),
+  #tab-shifts:not([style*="none"]),
+  #tab-debt:not([style*="none"]){display:grid!important;column-gap:22px;align-items:start}
+  #tab-finance:not([style*="none"]){grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+  #tab-finance > *{grid-column:1}
+  #tab-finance > .fin-history{grid-column:2;grid-row:2 / span 40}
+  #tab-finance .quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #tab-shifts:not([style*="none"]){grid-template-columns:minmax(0,7fr) minmax(0,4fr)}
+  #tab-shifts > *{grid-column:2}
+  #tab-shifts > .cal-wrap{grid-column:1;grid-row:2 / span 40}
+  #tab-debt:not([style*="none"]){grid-template-columns:minmax(0,5fr) minmax(0,6fr)}
+  #tab-debt > *{grid-column:1}
+  #tab-debt > .fin-history{grid-column:2;grid-row:2 / span 40}
+  #tab-finance > .page-head,#tab-shifts > .page-head,#tab-debt > .page-head{grid-column:1 / -1}
+}
 </style>
 </head>
 <body>
