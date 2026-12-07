@@ -11,7 +11,7 @@ import { switchTab } from './app-init.js';
 import { processAutoFillShifts, renderCalendar, renderFinanceChart, renderIncomeChart } from './calendar.js';
 import { DEFAULT_CATEGORIES, DEFAULT_SALARY_GOAL, DEFAULT_SHIFT_TYPES, DEFAULT_WALLETS, PALETTE, applyWidgetVisibility, compareTransactionsNewest, deleteField, getDoc, localDateStr, normalizeWallets, sanitizeWidgetOrder, setDoc, updateDoc, walletCurrency } from './core.js';
 import { renderDebt } from './debt.js';
-import { updateTag } from './finance.js';
+import { setFinanceType, updateTag } from './finance.js';
 import { batchWriteTransactions, createMissingTransactions, leaveSharedProfile, removeSharedMember, listSharedMembers, loadActiveProfileRole, loadTransactionsFromSubcollection, lsKey, redeemSharedInvite, saveActiveProfileId, saveProfilesMeta, setMemberRole, shareCurrentProfile, userDoc } from './firebase-sync.js';
 import { BUILTIN_AVATARS, renderProfileUI } from './goals-profile.js';
 import { renderNotifUI, saveNotifSettings } from './notifications.js';
@@ -709,6 +709,9 @@ export async function fbLoadNow(){
     };
     fbSetStatus('ok',tr('sync_synced'));
     renderCalendar(); renderFinance(); renderIncomeChart(); renderFinanceChart(); renderDebt();
+    // The form's wallet and category lists follow the loaded profile, so an
+    // edit opened before the next "new operation" keeps its real wallet.
+    setFinanceType(AppState.currentFinanceType||'expense');
     // Sync itself stays silent — only surfaced to the user when something
     // actually needs their attention (a conflict, or being offline below).
     if(recurAdded) showToast(`${tr('sync_recur_added')} ${recurAdded} ${tr('sync_recur_suffix')}`,'repeat');
