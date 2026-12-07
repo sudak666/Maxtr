@@ -696,11 +696,25 @@
     <string name="capital_30d">30 days</string>
     <string name="capital_90d">3 months</string>
     <string name="capital_year">Year</string>
-    <string name="capital_change">%1$s since %2$s</string>
+    
     <string name="capital_no_history">Not enough entries for a chart yet.</string>
     <string name="capital_by_wallet">Where the money is</string>
     <string name="capital_by_currency">Currencies</string>
     <string name="capital_note_rates">Past days use today’s rates.</string><string name="capital_note_negative">Accounts below zero (a credit card) are left out of the shares.</string><string name="capital_spendable">Of it, to spend: %1$s\u00A0₴</string>
+    <string name="capital_avg_30">30-day average: %1$s ₴</string>
+    <string name="capital_avg_90">3-month average: %1$s ₴</string>
+    <string name="capital_avg_year">Year average: %1$s ₴</string>
+    <string name="capital_avg_all">All-time average: %1$s ₴</string>
+    <string name="capital_vs_prev_30">%1$s against the 30 days before</string>
+    <string name="capital_vs_prev_90">%1$s against the 3 months before</string>
+    <string name="capital_vs_prev_year">%1$s against the year before</string>
+    <string name="capital_months_title">Average capital by month</string>
+    <string name="capital_months_summary">Average capital by month, latest month: %1$s ₴</string>
+    <plurals name="capital_cushion"><item quantity="one">With nothing coming in, it lasts ≈ %1$d day</item><item quantity="other">With nothing coming in, it lasts ≈ %1$d days</item></plurals>
+    <string name="capital_cushion_none">With nothing coming in, it lasts less than a day</string>
+    <string name="capital_cushion_hint">At usual spending of %1$s ₴ a day, as in the forecast</string>
+    <string name="capital_with_loans">With loans: %1$s ₴</string>
+    <string name="capital_loans_hint">Owed to you +%1$s ₴ · you owe −%2$s ₴</string>
     <string name="capital_chart_description">Net worth chart, from %1$s to %2$s hryvnias</string>
     <string name="category_stats_no_compare">nothing to compare with</string>
     <string name="category_stats_vs_previous">%1$s vs the previous period (%2$s)</string>

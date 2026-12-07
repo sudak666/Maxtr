@@ -38,4 +38,23 @@ class CapitalHistoryTest {
         val s = CapitalHistory.shares(listOf("UAH" to 300.0, "USD" to 100.0, "UAH" to 100.0, "UAH" to -50.0))
         assertEquals(listOf("UAH" to 0.8, "USD" to 0.2), s.map { it.label to it.fraction })
     }
+
+    // Outside review 2026-12-06: «−99,2 %» compared an opening balance with the
+    // day before payday; averages and month bars read past the salary cycle.
+    @Test fun averageAndMonthlyAverages() {
+        val pts = listOf("2026-10-30" to 100.0, "2026-10-31" to 300.0, "2026-11-01" to 50.0, "2026-11-02" to 150.0, "2026-11-03" to 100.0)
+            .map { (d, v) -> CapitalHistory.Point(LocalDate.parse(d), v) }
+        assertEquals(140.0, CapitalHistory.average(pts)!!, 1e-9)
+        assertNull(CapitalHistory.average(emptyList()))
+        val m = CapitalHistory.monthlyAverages(pts.reversed())
+        assertEquals(listOf(java.time.YearMonth.of(2026, 10) to 200.0, java.time.YearMonth.of(2026, 11) to 100.0), m)
+    }
+
+    @Test fun cushionInWholeDays() {
+        assertEquals(6, CapitalHistory.cushionDays(10_000.0, 1_541.0))
+        assertEquals(0, CapitalHistory.cushionDays(81.51, 1_541.0))
+        assertEquals(0, CapitalHistory.cushionDays(-500.0, 1_541.0))
+        assertNull(CapitalHistory.cushionDays(10_000.0, null))
+        assertNull(CapitalHistory.cushionDays(10_000.0, 0.0))
+    }
 }

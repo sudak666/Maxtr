@@ -28,7 +28,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ua.rytm.app.ui.components.MonthBarsChart
+import ua.rytm.app.ui.rytmApp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -79,21 +83,60 @@ fun CapitalScreen(vm: FinanceViewModel, onBack: () -> Unit) {
             }
         }
         if (series.size >= 2) {
-            val first = series.first().uah
-            val last = series.last().uah
-            val delta = last - first
-            val pct = CapitalHistory.percentChange(first, last)
-            val sign = if (delta >= 0) "+" else "−"
-            val deltaText = maskedAmount("$sign${formatMoney(kotlin.math.abs(delta))}\u00A0₴") +
-                (pct?.let { " (" + (if (it >= 0) "+" else "−") + java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(kotlin.math.abs(it)) + " %)" } ?: "")
-            Text(
-                stringResource(R.string.capital_change, deltaText, series.first().date.format(DateTimeFormatter.ofPattern("dd.MM.yy"))),
-                style = MaterialTheme.typography.bodyMedium,
-                color = RytmSemantic.signed(delta),
-            )
+            // Averages, not the first day against the last (outside review,
+            // 2026-12-06): a salary account swings between payday and the day
+            // before it, so two single days gave «−99,2 %» for nothing.
+            val average = CapitalHistory.average(series) ?: 0.0
+            val avgLabel = when (days) { 30L -> R.string.capital_avg_30; 90L -> R.string.capital_avg_90; 365L -> R.string.capital_avg_year; else -> R.string.capital_avg_all }
+            Text(stringResource(avgLabel, maskedAmount(formatMoney(roundUah(average)))), style = MaterialTheme.typography.titleSmall.tabularNums(), fontWeight = FontWeight.Bold)
+            val previous = remember(days, vm.totalBalanceUah) { vm.capitalPreviousSeries(days) }
+            val before = previous?.let { CapitalHistory.average(it) }
+            if (before != null) {
+                val delta = average - before
+                val pct = CapitalHistory.percentChange(before, average)
+                val sign = if (delta >= 0) "+" else "−"
+                val deltaText = maskedAmount("$sign${formatMoney(roundUah(kotlin.math.abs(delta)))}\u00A0₴") +
+                    (pct?.let { " (" + (if (it >= 0) "+" else "−") + java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(kotlin.math.abs(it)) + " %)" } ?: "")
+                val vsLabel = when (days) { 30L -> R.string.capital_vs_prev_30; 90L -> R.string.capital_vs_prev_90; else -> R.string.capital_vs_prev_year }
+                Text(stringResource(vsLabel, deltaText), style = MaterialTheme.typography.bodyMedium, color = RytmSemantic.signed(delta))
+            }
             CapitalChart(series)
+            // A year or all time: one bar per month, so growth reads past the paydays.
+            val months = remember(series) { CapitalHistory.monthlyAverages(series) }
+            if ((days ?: Long.MAX_VALUE) >= 365L && months.size >= 2) {
+                Text(stringResource(R.string.capital_months_title), style = MaterialTheme.typography.titleSmall)
+                val shown = months.takeLast(12)
+                MonthBarsChart(
+                    months = shown.map { it.first },
+                    values = shown.map { it.second },
+                    runningLast = shown.last().first == java.time.YearMonth.from(series.last().date),
+                    summary = stringResource(R.string.capital_months_summary, maskedAmount(formatMoney(roundUah(shown.last().second)))),
+                    valueText = { v -> maskedAmount(formatMoney(roundUah(v)) + "\u00A0₴") },
+                )
+            }
         } else {
             Text(stringResource(R.string.capital_no_history), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        // How long the capital lasts at the forecast's usual spending.
+        val perDay = vm.cashForecast.habit?.perDay
+        CapitalHistory.cushionDays(vm.totalBalanceUah, perDay)?.let { cushion ->
+            Column {
+                Text(
+                    if (cushion == 0) stringResource(R.string.capital_cushion_none) else pluralStringResource(R.plurals.capital_cushion, cushion, cushion),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(stringResource(R.string.capital_cushion_hint, maskedAmount(formatMoney(perDay!!))), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        // Loans from «Позики» are not wallets, so capital leaves them out;
+        // one line shows the capital with them (outside review, 2026-12-06).
+        val debts by rytmApp().debtRepository.debts.collectAsStateWithLifecycle(initialValue = emptyList())
+        val (owedToMe, owe) = vm.loansUah(debts)
+        if (owedToMe >= 0.5 || owe >= 0.5) {
+            Column {
+                Text(stringResource(R.string.capital_with_loans, maskedAmount(signedMoney(roundUah(vm.totalBalanceUah + owedToMe - owe)))), style = MaterialTheme.typography.bodyMedium.tabularNums())
+                Text(stringResource(R.string.capital_loans_hint, maskedAmount(formatMoney(roundUah(owedToMe))), maskedAmount(formatMoney(roundUah(owe)))), style = MaterialTheme.typography.bodySmall.tabularNums(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         ShareCard(stringResource(R.string.capital_by_wallet), vm.capitalByWallet) { localizedDomainText(it) }
         if (vm.capitalByCurrency.size > 1) ShareCard(stringResource(R.string.capital_by_currency), vm.capitalByCurrency) { it }
@@ -118,15 +161,15 @@ private fun CapitalChart(series: List<CapitalHistory.Point>) {
     val f = DateTimeFormatter.ofPattern("dd.MM.yy")
     Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val pick = selected
-            if (pick != null) {
+            // The peak stays on the left while a picked day reads on the right,
+            // so the scale never disappears (outside review, 2026-12-06).
+            Text(maskedAmount(formatMoney(max)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            selected?.let { pick ->
                 Text(
                     series[pick].date.format(f) + "  " + maskedAmount(formatMoney(values[pick]) + "\u00A0₴"),
                     style = MaterialTheme.typography.labelLarge.tabularNums(),
                     fontWeight = FontWeight.Bold,
                 )
-            } else {
-                Text(maskedAmount(formatMoney(max)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Canvas(
@@ -173,6 +216,9 @@ private fun CapitalChart(series: List<CapitalHistory.Point>) {
         }
     }
 }
+
+/** Averages and estimates in whole hryvnias. */
+private fun roundUah(amount: Double): Double = kotlin.math.round(amount)
 
 @Composable
 private fun ShareCard(title: String, shares: List<CapitalHistory.Share>, label: @Composable (String) -> String) {

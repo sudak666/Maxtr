@@ -1,6 +1,7 @@
 package ua.rytm.app.ui.screens.finance
 
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * The «Капітал» sheet's numbers: capital (wallets marked «in capital») at the
@@ -64,5 +65,27 @@ object CapitalHistory {
         return positive.groupBy({ it.first }, { it.second })
             .map { (label, values) -> Share(label, values.sum(), values.sum() / sum) }
             .sortedByDescending { it.uah }
+    }
+
+    /** The average of the daily capital over [series]; null when empty. */
+    fun average(series: List<Point>): Double? = series.takeIf { it.isNotEmpty() }?.let { s -> s.sumOf { it.uah } / s.size }
+
+    /**
+     * The average capital of each calendar month in [series], oldest first.
+     * A salary account swings from payday to the day before it, so a month's
+     * average says whether it grows; two single days do not (outside review,
+     * 2026-12-06: «−99,2 %» from the first day's opening balance to the day
+     * before payday).
+     */
+    fun monthlyAverages(series: List<Point>): List<Pair<YearMonth, Double>> =
+        series.groupBy { YearMonth.from(it.date) }.map { (month, points) -> month to points.sumOf { it.uah } / points.size }.sortedBy { it.first }
+
+    /**
+     * Whole days the capital would last at [perDay] of usual spending, with
+     * nothing coming in; null without a habit to measure by.
+     */
+    fun cushionDays(capital: Double, perDay: Double?): Int? {
+        if (perDay == null || perDay <= 0.0) return null
+        return kotlin.math.floor(capital.coerceAtLeast(0.0) / perDay).toInt()
     }
 }

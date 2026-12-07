@@ -708,11 +708,25 @@
     <string name="capital_30d">30 днів</string>
     <string name="capital_90d">3 місяці</string>
     <string name="capital_year">Рік</string>
-    <string name="capital_change">%1$s з %2$s</string>
+    
     <string name="capital_no_history">Ще замало записів для графіка.</string>
     <string name="capital_by_wallet">Де найбільше коштів</string>
     <string name="capital_by_currency">Валюти</string>
     <string name="capital_note_rates">Минулі дні перераховано за сьогоднішнім курсом.</string><string name="capital_note_negative">Рахунки з мінусом (кредитка) у частках не показано.</string><string name="capital_spendable">З них на витрати: %1$s\u00A0₴</string>
+    <string name="capital_avg_30">Середній за 30 днів: %1$s ₴</string>
+    <string name="capital_avg_90">Середній за 3 місяці: %1$s ₴</string>
+    <string name="capital_avg_year">Середній за рік: %1$s ₴</string>
+    <string name="capital_avg_all">Середній за весь час: %1$s ₴</string>
+    <string name="capital_vs_prev_30">%1$s проти попередніх 30 днів</string>
+    <string name="capital_vs_prev_90">%1$s проти попередніх 3 місяців</string>
+    <string name="capital_vs_prev_year">%1$s проти попереднього року</string>
+    <string name="capital_months_title">Середній капітал по місяцях</string>
+    <string name="capital_months_summary">Середній капітал по місяцях, останній місяць: %1$s ₴</string>
+    <plurals name="capital_cushion"><item quantity="one">Без надходжень вистачить ≈ на %1$d день</item><item quantity="few">Без надходжень вистачить ≈ на %1$d дні</item><item quantity="many">Без надходжень вистачить ≈ на %1$d днів</item><item quantity="other">Без надходжень вистачить ≈ на %1$d дня</item></plurals>
+    <string name="capital_cushion_none">Без надходжень не вистачить і на день</string>
+    <string name="capital_cushion_hint">За звичних витрат %1$s ₴ на день, як у прогнозі</string>
+    <string name="capital_with_loans">З урахуванням позик: %1$s ₴</string>
+    <string name="capital_loans_hint">Вам винні +%1$s ₴ · ви винні −%2$s ₴</string>
     <string name="capital_chart_description">Графік капіталу, від %1$s до %2$s гривень</string>
     <string name="category_stats_no_compare">немає з чим порівняти</string>
     <string name="category_stats_vs_previous">%1$s до попереднього періоду (%2$s)</string>
