@@ -78,6 +78,8 @@ fun ProfilesManagerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var newName by rememberSaveable { mutableStateOf("") }
+    var creatingProfile by rememberSaveable { mutableStateOf(false) }
+    var joiningByCode by rememberSaveable { mutableStateOf(false) }
     var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
     var joinCode by rememberSaveable { mutableStateOf("") }
 
@@ -99,7 +101,8 @@ fun ProfilesManagerSheet(
                 Box(Modifier.fillMaxWidth().padding(vertical = RytmSpacing.lg), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
 
-            viewModel.profiles.forEach { profile ->
+            if (viewModel.profiles.isNotEmpty()) ua.rytm.app.ui.components.RytmListGroup { viewModel.profiles.forEachIndexed { __i, profile -> if (__i > 0) ua.rytm.app.ui.components.RytmListDivider(inset = RytmSpacing.lg)
+
                 ProfileRow(
                     profile = profile,
                     isActive = viewModel.isRowActive(profile),
@@ -113,36 +116,36 @@ fun ProfilesManagerSheet(
                     onLeave = { viewModel.requestLeave(profile) },
                     onManageMembers = { viewModel.openMembersManager(profile) },
                 )
-            }
+            } }
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text(stringResource(R.string.profile_name)) },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                )
-                ua.rytm.app.ui.components.RytmTextButton(enabled = newName.isNotBlank() && !viewModel.loading, onClick = { viewModel.addProfile(newName); newName = "" }) {
-                    Icon(RytmIcons.Add, contentDescription = null)
-                    Text(stringResource(R.string.action_add))
-                }
-            }
-
-            Text(stringResource(R.string.profile_join_by_code), style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = joinCode,
-                    onValueChange = { joinCode = it },
-                    label = { Text(stringResource(R.string.profile_invite_code)) },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                )
-                ua.rytm.app.ui.components.RytmTextButton(enabled = joinCode.isNotBlank() && !viewModel.joining, onClick = { viewModel.joinByCode(joinCode); joinCode = "" }) {
-                    Text(stringResource(R.string.profile_join))
-                }
-            }
+            // Two always-open fields under the list became two quiet actions
+            // with their own small forms (owner, 2026-12-08).
+            ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.profile_new), enabled = !viewModel.loading) { newName = ""; creatingProfile = true }
+            ua.rytm.app.ui.components.RytmTextButton(onClick = { joinCode = ""; joiningByCode = true }, enabled = !viewModel.joining) { Text(stringResource(R.string.profile_join_by_code)) }
         }
+    }
+
+    if (creatingProfile) {
+        ua.rytm.app.ui.components.RytmCreateDialog(
+            title = stringResource(R.string.profile_new),
+            canCreate = newName.isNotBlank(),
+            onCreate = { viewModel.addProfile(newName); newName = ""; creatingProfile = false },
+            onDismiss = { creatingProfile = false },
+        ) {
+            OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text(stringResource(R.string.profile_name)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        }
+    }
+
+    if (joiningByCode) {
+        AlertDialog(
+            onDismissRequest = { joiningByCode = false },
+            title = { Text(stringResource(R.string.profile_join_by_code)) },
+            text = { OutlinedTextField(value = joinCode, onValueChange = { joinCode = it }, label = { Text(stringResource(R.string.profile_invite_code)) }, modifier = Modifier.fillMaxWidth(), singleLine = true) },
+            confirmButton = {
+                androidx.compose.material3.Button(onClick = { viewModel.joinByCode(joinCode); joinCode = ""; joiningByCode = false }, enabled = joinCode.isNotBlank(), shape = androidx.compose.foundation.shape.RoundedCornerShape(ua.rytm.app.ui.theme.RytmRadii.Row)) { Text(stringResource(R.string.profile_join)) }
+            },
+            dismissButton = { ua.rytm.app.ui.components.RytmOutlinedButton(onClick = { joiningByCode = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(ua.rytm.app.ui.theme.RytmRadii.Row)) { Text(stringResource(R.string.action_cancel)) } },
+        )
     }
 
     viewModel.inviteCode?.let { code ->
@@ -276,7 +279,7 @@ private fun ProfileRow(
 ) {
     if (renaming) {
         var text by remember(profile.id) { mutableStateOf(profile.name) }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.md, vertical = RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.weight(1f), singleLine = true)
             IconButton(onClick = { onRename(text) }) { Icon(RytmIcons.Check, contentDescription = stringResource(R.string.action_save)) }
             IconButton(onClick = onCancelRename) { Icon(RytmIcons.Close, contentDescription = stringResource(R.string.action_cancel)) }
@@ -290,11 +293,11 @@ private fun ProfileRow(
         onClick = onSwitch,
         enabled = !isActive,
         modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(RytmRadii.Chart),
-        color = if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = if (isActive) 2.dp else 0.dp,
+        // A row of the group: only the active profile is tinted.
+        shape = androidx.compose.ui.graphics.RectangleShape,
+        color = if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent,
     ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = RytmSpacing.md), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.lg, vertical = RytmSpacing.md), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             // The "Перемкнути" TextButton + up to 4 IconButtons alongside
             // this column eat most of a narrow screen's width, and without
