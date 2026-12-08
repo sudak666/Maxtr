@@ -10,7 +10,7 @@
     <string name="action_done">Done</string>
     <string name="action_add">Add</string>
     <string name="tags_title">Tags</string>
-    <string name="tags_body">Freeform labels on transactions, separate from categories — a transaction can have several. Swipe left to delete.</string>
+    <string name="tags_body">Freeform labels on transactions, separate from categories — a transaction can have several. Tap a tag to change it.</string><string name="tags_new">New tag</string><string name="tags_edit_title">Tag</string><string name="tags_color">Color</string>
     <string name="tags_empty">No tags</string>
     <string name="tags_name">Tag name</string>
     <string name="tags_delete_title">Delete tag</string>
@@ -30,7 +30,7 @@
     <string name="wallet_in_capital_hint">When off, this balance is left out of the total.</string>
     <string name="wallet_in_stats">Count in statistics and budgets</string>
     <string name="wallet_in_stats_hint">When off, entries are left out of totals, statistics and budgets for all periods. The wallet balance stays the same.</string>
-    <string name="wallet_add">Add wallet</string>
+    <string name="wallet_add">Add wallet</string><string name="wallets_group_money">Cards and cash</string><string name="wallets_group_empty">Empty</string>
     <string name="wallet_delete_title">Delete wallet</string>
     <string name="wallet_delete_body">Delete this wallet?</string>
     <string name="wallet_last_required">At least one wallet must remain</string>
@@ -76,7 +76,7 @@
     <string name="wallet_label">Wallet</string>
     <string name="amount_label">Amount</string>
     <string name="recurring_title">Recurring payments</string><string name="recurring_body">Automatically added when you open the app, once the date arrives.</string><string name="recurring_empty">No recurring payments</string>
-    <string name="recurring_add">Add recurring payment</string><string name="recurring_delete_title">Delete recurring payment</string>
+    <string name="recurring_add">Add recurring payment</string><string name="recurring_group_soon">Next 7 days</string><string name="recurring_group_later">Later</string><string name="recurring_group_paused">Paused</string><string name="recurring_delete_title">Delete recurring payment</string>
     <string name="recurring_delete_body">Delete this recurring payment?</string>
     <string name="frequency_daily">Daily</string><string name="frequency_weekly">Weekly</string><string name="frequency_monthly">Monthly</string><string name="frequency_label">Frequency</string>
     <string name="recurring_next_date">Next date</string><string name="recurring_active">Active</string>

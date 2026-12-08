@@ -117,22 +117,52 @@ fun WalletsManagerSheet(
                 Text(stringResource(R.string.wallets_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            viewModel.wallets.forEach { wallet ->
-                WalletRow(
-                    wallet = wallet,
-                    balance = viewModel.balances[wallet.id],
-                    onRename = { viewModel.renameWallet(wallet, it) },
-                    onCurrencyChange = { viewModel.changeCurrency(wallet, it) },
-                    onColorChange = { viewModel.changeColor(wallet, it) },
-                    onUpdate = viewModel::update,
-                    onDelete = { viewModel.requestDelete(wallet.id) },
-                )
+            // Owner, 2026-12-08: thirteen wallets as thirteen separate cards, the
+            // empty ones as tall as the rest. Now one group per kind, in the
+            // user's own order, and the empty wallets folded at the bottom.
+            val groups = walletGroups(viewModel.wallets, viewModel.balances)
+            val showHeaders = groups.size > 1
+            var emptyOpen by rememberSaveable { mutableStateOf(false) }
+            groups.forEach { group ->
+                val folded = group.kind == WalletGroupKind.Empty && !emptyOpen
+                ua.rytm.app.ui.components.RytmListGroup(
+                    header = if (showHeaders) stringResource(group.kind.label) else null,
+                    headerTrailing = if (group.kind == WalletGroupKind.Empty) {
+                        @Composable {
+                            androidx.compose.material3.TextButton(onClick = { emptyOpen = !emptyOpen }) {
+                                Text(group.wallets.size.toString())
+                                Icon(if (emptyOpen) RytmIcons.ExpandLess else RytmIcons.ExpandMore, contentDescription = stringResource(if (emptyOpen) R.string.action_collapse else R.string.action_view_all), modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    } else null,
+                ) {
+                    if (folded) {
+                        val names = group.wallets.map { ua.rytm.app.ui.localizedDomainText(it.name) }
+                        // One quiet line instead of the rows: the names, so the user
+                        // knows what is inside without opening it.
+                        ua.rytm.app.ui.components.RytmListRow(
+                            title = names.joinToString(" · "),
+                            titleWeight = androidx.compose.ui.text.font.FontWeight.Normal,
+                            onClick = { emptyOpen = true },
+                        )
+                    } else group.wallets.forEachIndexed { index, wallet ->
+                        if (index > 0) ua.rytm.app.ui.components.RytmListDivider()
+                        androidx.compose.runtime.key(wallet.id) {
+                            WalletRow(
+                                wallet = wallet,
+                                balance = viewModel.balances[wallet.id],
+                                onRename = { viewModel.renameWallet(wallet, it) },
+                                onCurrencyChange = { viewModel.changeCurrency(wallet, it) },
+                                onColorChange = { viewModel.changeColor(wallet, it) },
+                                onUpdate = viewModel::update,
+                                onDelete = { viewModel.requestDelete(wallet.id) },
+                            )
+                        }
+                    }
+                }
             }
 
-            androidx.compose.material3.Button(onClick = { createOpen = true }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(RytmRadii.Row)) {
-                Icon(RytmIcons.Add, contentDescription = null)
-                Text(stringResource(R.string.wallet_add))
-            }
+            ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.wallet_add)) { createOpen = true }
         }
     }
 
@@ -321,20 +351,21 @@ private fun WalletRow(
 
     // Fields, currency menus and red bins on every row read as one big form:
     // the list only reads, editing opens on the row that was tapped.
-    androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+    // A row of its group (RytmListGroup draws the container); it opens in place.
+    run {
+        Column(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.lg, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                     .clickable(onClickLabel = stringResource(R.string.action_edit), role = androidx.compose.ui.semantics.Role.Button) { expanded = !expanded }
-                    .heightIn(min = RytmDimens.TouchTarget),
+                    .heightIn(min = 52.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RytmSpacing.md),
             ) {
                 // The wallet's icon in its colour, as on the home screen and in the
                 // form; both are picked in the open card below.
-                Box(Modifier.size(32.dp).background(Color(wallet.colorHex).copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(RytmDimens.IconBadge).background(Color(wallet.colorHex).copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(walletIcon(wallet), contentDescription = null, tint = Color(wallet.colorHex), modifier = Modifier.size(18.dp))
                 }
                 Text(ua.rytm.app.ui.localizedDomainText(if (expanded) nameText else wallet.name), style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -463,4 +494,34 @@ private fun WalletLookPicker(wallet: Wallet, onIconChange: (String) -> Unit, onC
             }
         }
     }
+}
+
+internal enum class WalletGroupKind(@androidx.annotation.StringRes val label: Int) {
+    Money(R.string.wallets_group_money),
+    Deposit(R.string.wallet_kind_deposit),
+    Receivable(R.string.wallet_kind_receivable),
+    Credit(R.string.wallet_kind_credit),
+    Empty(R.string.wallets_group_empty),
+}
+
+internal data class WalletGroup(val kind: WalletGroupKind, val wallets: List<Wallet>)
+
+/**
+ * Wallets by kind in the user's own order; wallets at zero go to one folded
+ * group at the end, unless every wallet is empty (a new profile), when the
+ * kinds stay as they are.
+ */
+internal fun walletGroups(wallets: List<Wallet>, balances: Map<String, Double>): List<WalletGroup> {
+    val empty = wallets.filter { kotlin.math.abs(balances[it.id] ?: 0.0) < 0.005 }
+    val foldEmpty = empty.isNotEmpty() && empty.size < wallets.size
+    val shown = if (foldEmpty) wallets - empty.toSet() else wallets
+    fun kindOf(w: Wallet) = when (w.kind) {
+        "deposit" -> WalletGroupKind.Deposit
+        "receivable" -> WalletGroupKind.Receivable
+        "credit" -> WalletGroupKind.Credit
+        else -> WalletGroupKind.Money
+    }
+    val byKind = shown.groupBy(::kindOf)
+    val out = WalletGroupKind.entries.filter { it != WalletGroupKind.Empty }.mapNotNull { k -> byKind[k]?.let { WalletGroup(k, it) } }
+    return if (foldEmpty) out + WalletGroup(WalletGroupKind.Empty, empty) else out
 }
