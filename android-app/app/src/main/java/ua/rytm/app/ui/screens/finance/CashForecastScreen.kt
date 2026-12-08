@@ -85,15 +85,18 @@ fun CashForecastScreen(forecast: CashForecast, shiftsLeft: Double, onBack: () ->
                     fontWeight = FontWeight.Bold,
                     color = RytmSemantic.warning,
                 )
-                // How long the gap lasts and when it ends, when the first dip
-                // holds the deepest point; otherwise where it starts and bottoms.
-                val back = forecast.recoveredDate
+                // The dip that holds the deepest point: when it starts, ends or
+                // bottoms. Owner, 2026-12-08: a one-day dip today (−39 ₴) and the
+                // real gap on 18–26 read as «runs out on 8, deepest on 26», as if
+                // the money stayed below zero all the time between.
+                val crossings = forecast.crossings
+                val start = crossings.entries.lastOrNull { it.value && !it.key.isAfter(lowestDate!!) }?.key ?: gapDate!!
+                val back = crossings.entries.firstOrNull { !it.value && it.key.isAfter(lowestDate!!) }?.key
                 Text(
                     when {
-                        back != null && !lowestDate!!.isAfter(back) ->
-                            stringResource(R.string.cash_forecast_dip, formatDayRange(gapDate!!, back.minusDays(1)), formatDayMonth(back))
-                        gapDate == lowestDate -> stringResource(R.string.cash_forecast_gap, formatDayMonth(gapDate!!))
-                        else -> stringResource(R.string.cash_forecast_gap_deepest, formatDayMonth(gapDate!!), formatDayMonth(lowestDate!!))
+                        back != null -> stringResource(R.string.cash_forecast_dip, formatDayRange(start, back.minusDays(1)), formatDayMonth(back))
+                        start == lowestDate -> stringResource(R.string.cash_forecast_gap, formatDayMonth(start))
+                        else -> stringResource(R.string.cash_forecast_gap_deepest, formatDayMonth(start), formatDayMonth(lowestDate!!))
                     },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -244,7 +247,7 @@ private fun KeyDayRow(day: ForecastDay, forecast: CashForecast) {
         }
         Column(horizontalAlignment = Alignment.End) {
             val sign = if (amount < 0) "−" else "+"
-            Text(maskedAmount("$sign${formatMoney(abs(amount))}00A0₴"), style = MaterialTheme.typography.bodyMedium.tabularNums(), fontWeight = FontWeight.Bold, color = RytmSemantic.signed(amount))
+            Text(maskedAmount("$sign${formatMoney(abs(amount))} ₴"), style = MaterialTheme.typography.bodyMedium.tabularNums(), fontWeight = FontWeight.Bold, color = RytmSemantic.signed(amount))
             Text(
                 stringResource(R.string.cash_forecast_after, maskedAmount(formatMoney(day.balance))),
                 style = MaterialTheme.typography.labelSmall.tabularNums(),
