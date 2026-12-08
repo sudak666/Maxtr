@@ -259,7 +259,7 @@
     <string name="profile_name">Profile name</string>
     <string name="profile_join_by_code">Join with a code</string>
     <string name="profile_invite_code">Invite code</string>
-    <string name="profile_join">Join</string>
+    <string name="profile_join">Join</string><string name="profile_new">New profile</string>
     <string name="profile_invite_body">Send this code to the person joining the profile:\n\n%1$s\n\nValid for 24 hours and one use.</string>
     <string name="profile_leave_title">Leave profile</string>
     <string name="profile_leave_body">Leave the shared profile “%1$s”? You will lose access until invited again.</string>

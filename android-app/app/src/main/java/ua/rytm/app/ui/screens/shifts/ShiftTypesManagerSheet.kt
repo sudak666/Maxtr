@@ -125,7 +125,8 @@ fun ShiftTypesManagerContent(viewModel: ShiftTypesManagerViewModel, showTitle: B
             Text(stringResource(R.string.shift_types_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        viewModel.shiftTypes.forEach { type ->
+        if (viewModel.shiftTypes.isNotEmpty()) ua.rytm.app.ui.components.RytmListGroup { viewModel.shiftTypes.forEachIndexed { __i, type -> if (__i > 0) ua.rytm.app.ui.components.RytmListDivider(inset = 56.dp)
+
             ShiftTypeRow(
                 type = type,
                 expanded = viewModel.expandedId == type.id,
@@ -140,13 +141,10 @@ fun ShiftTypesManagerContent(viewModel: ShiftTypesManagerViewModel, showTitle: B
                 alarmMinute = viewModel.alarms[type.id],
                 onAlarmChange = if (viewModel.alarmsAvailable) ({ viewModel.setAlarm(type.id, it) }) else null,
             )
-        }
+        } }
 
         var createOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        androidx.compose.material3.Button(onClick = { createOpen = true }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(RytmRadii.Row)) {
-            Icon(RytmIcons.Add, contentDescription = null)
-            Text(stringResource(R.string.shift_type_add))
-        }
+        ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.shift_type_add)) { createOpen = true }
         if (createOpen) {
             var name by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             var payText by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -212,11 +210,7 @@ private fun ShiftTypeRow(
     // «Вихідний / Вихідний» repeated the name; say what the type means instead.
     val summary = if (type.isOff) stringResource(R.string.shift_type_unpaid) else stringResource(R.string.shift_type_summary, ua.rytm.app.ui.screens.finance.formatMoney(type.amount), ua.rytm.app.ui.screens.finance.formatMoney(type.hours))
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(RytmRadii.Chart),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
+    run {
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
         Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.action_edit), role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleEdit), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             Box(Modifier.size(28.dp).background(Color(type.colorHex), CircleShape))

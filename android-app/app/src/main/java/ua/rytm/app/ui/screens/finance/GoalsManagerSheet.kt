@@ -110,7 +110,8 @@ fun GoalsManagerSheet(
                 Text(stringResource(R.string.goals_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            viewModel.goals.forEach { g ->
+            if (viewModel.goals.isNotEmpty()) ua.rytm.app.ui.components.RytmListGroup { viewModel.goals.forEachIndexed { __i, g -> if (__i > 0) ua.rytm.app.ui.components.RytmListDivider(inset = 70.dp)
+
                 GoalRow(
                     goal = g,
                     expanded = viewModel.expandedId == g.id,
@@ -122,7 +123,7 @@ fun GoalsManagerSheet(
                     onTargetDateChange = { viewModel.updateTargetDate(g, it) },
                     onDelete = { viewModel.requestDelete(g.id) },
                 )
-            }
+            } }
 
             // The same quiet «+ Додати» as Budgets: a full-width accent bar
             // outshouted the goals themselves.
@@ -208,11 +209,7 @@ private fun GoalRow(
     }
 
     Box(Modifier.fillMaxWidth()) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(RytmRadii.Input),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
+    run {
     Column(Modifier.fillMaxWidth().padding(RytmSpacing.lg), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.action_edit), role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleEdit), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             Box(

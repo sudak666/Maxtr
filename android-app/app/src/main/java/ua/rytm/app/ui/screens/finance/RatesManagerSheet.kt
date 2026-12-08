@@ -163,14 +163,11 @@ fun RatesManagerSheet(
                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
-            SEED_RATES.forEach { (code, fallback) ->
+            ua.rytm.app.ui.components.RytmListGroup { SEED_RATES.entries.forEachIndexed { __i, (code, fallback) -> if (__i > 0) ua.rytm.app.ui.components.RytmListDivider()
+
                 val value = rates[code] ?: fallback
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(RytmRadii.Input),
-                    colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh),
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                run {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.lg, vertical = RytmSpacing.md), verticalAlignment = Alignment.CenterVertically) {
                         CurrencyBadge(code)
                         Column(Modifier.padding(start = RytmSpacing.md).weight(1f)) {
                             Text(code, fontWeight = FontWeight.Bold)
@@ -184,7 +181,7 @@ fun RatesManagerSheet(
                         Text("${numberFormat.format(value)}\u00A0₴", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                 }
-            }
+            } }
 
         }
     }

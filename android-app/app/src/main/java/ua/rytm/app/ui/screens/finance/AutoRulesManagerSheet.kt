@@ -96,13 +96,10 @@ fun AutoRulesManagerSheet(repository: FinanceRepository, sync: AutoRulesSyncRepo
             RytmSheetTitle(stringResource(R.string.auto_rules_title), subtitle = stringResource(R.string.auto_rules_body))
             if (errorVisible) Text(stringResource(R.string.auto_rules_save_failed), color = MaterialTheme.colorScheme.error)
             if (rules.isEmpty()) Text(stringResource(R.string.auto_rules_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            rules.forEach { rule ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(RytmRadii.Chart),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+            if (rules.isNotEmpty()) ua.rytm.app.ui.components.RytmListGroup { rules.forEachIndexed { __i, rule -> if (__i > 0) ua.rytm.app.ui.components.RytmListDivider(inset = RytmSpacing.lg)
+
+                run {
+                Column(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.sm, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                     Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.action_edit), role = androidx.compose.ui.semantics.Role.Button, enabled = !saving, onClick = { expandedId = if (expandedId == rule.id) null else rule.id }).padding(start = RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                         val isDraft = rule.keyword.isEmpty()
                         Column(Modifier.weight(1f)) {
@@ -122,7 +119,7 @@ fun AutoRulesManagerSheet(repository: FinanceRepository, sync: AutoRulesSyncRepo
                     }
                 }
                 }
-            }
+            } }
             // «+ Додати …» under the list, as in every manager (UI audit 2026-12-06);
             // the sheet closes by a swipe like the others, no separate «Готово».
             ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.auto_rules_add), enabled = !saving) { createOpen = true }

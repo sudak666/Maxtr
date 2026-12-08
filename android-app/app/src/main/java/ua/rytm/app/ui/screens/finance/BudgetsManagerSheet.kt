@@ -92,7 +92,9 @@ fun BudgetsManagerSheet(
             if (viewModel.rows.isNotEmpty() && unsetCount == viewModel.rows.size && !showUnset) {
                 Text(stringResource(R.string.budgets_none_set), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            viewModel.rows.filter { (c, l) -> showUnset || hasLimit(c, l) || viewModel.expandedCategory == c }.forEach { (category, limit) ->
+            val shownRows = viewModel.rows.filter { (c, l) -> showUnset || hasLimit(c, l) || viewModel.expandedCategory == c }
+            if (shownRows.isNotEmpty()) ua.rytm.app.ui.components.RytmListGroup { shownRows.forEachIndexed { __i, (category, limit) -> if (__i > 0) ua.rytm.app.ui.components.RytmListDivider()
+
                 BudgetRow(
                     category = category,
                     limit = limit,
@@ -105,7 +107,7 @@ fun BudgetsManagerSheet(
                     spent = viewModel.spent[category] ?: 0.0,
                     onSubLimitChange = { sub, amount -> viewModel.updateBudget(ua.rytm.app.data.subBudgetKey(category, sub), amount) },
                 )
-            }
+            } }
             if (unsetCount > 0 && !showUnset) {
                 ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.budgets_add_limit)) { showUnset = true }
             }
@@ -128,15 +130,11 @@ internal fun BudgetRow(category: String, limit: Double, iconOverride: String?, e
 
     // Cards inside a sheet are surfaceContainerHigh, as in Categories, Tags,
     // Goals and Rules (UI audit 2026-12-06: Budgets and Wallets were white in light).
-    androidx.compose.material3.Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+    run {
+    Column(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.lg, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
         Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.action_edit), role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleEdit), verticalAlignment = Alignment.CenterVertically) {
-            CategoryIconBadge(category, iconOverride = iconOverride, size = 32.dp)
-            Spacer(Modifier.width(RytmSpacing.sm))
+            CategoryIconBadge(category, iconOverride = iconOverride, size = ua.rytm.app.ui.theme.RytmDimens.IconBadge)
+            Spacer(Modifier.width(RytmSpacing.md))
             Column(Modifier.weight(1f)) {
                 Text(localizedDomainText(category), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

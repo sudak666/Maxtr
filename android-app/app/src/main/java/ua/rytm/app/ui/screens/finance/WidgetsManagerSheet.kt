@@ -105,20 +105,20 @@ fun WidgetsManagerSheet(settingsStore: SettingsStore, syncRepository: WidgetSett
     RytmModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(start = 18.dp, end = 18.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             RytmSheetTitle(stringResource(R.string.widgets_title), subtitle = stringResource(R.string.widgets_body))
-            localOrder.mapNotNull { key -> widgetDefs.firstOrNull { it.key == key } }.forEach { item ->
+            ua.rytm.app.ui.components.RytmListGroup { localOrder.mapNotNull { key -> widgetDefs.firstOrNull { it.key == key } }.forEach { item ->
                 key(item.key) {
                     val isDragging = draggingKey == item.key
                     val rowModifier = if (isDragging) {
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = RytmSpacing.sm)
+                            .padding(horizontal = RytmSpacing.xs, vertical = RytmSpacing.xs)
                             .onSizeChanged { rowHeightPx = it.height.toFloat() }
                             .graphicsLayer { translationY = dragOffsetY }
                             .zIndex(1f)
                     } else {
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = RytmSpacing.sm)
+                            .padding(horizontal = RytmSpacing.xs, vertical = RytmSpacing.xs)
                             .onSizeChanged { rowHeightPx = it.height.toFloat() }
                     }
                     Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
@@ -192,7 +192,7 @@ fun WidgetsManagerSheet(settingsStore: SettingsStore, syncRepository: WidgetSett
                         }
                     }
                 }
-            }
+            } }
             if (syncError) Text(stringResource(R.string.widgets_sync_failed), color = MaterialTheme.colorScheme.error)
         }
     }

@@ -265,7 +265,7 @@
     <string name="profile_name">Назва профілю</string>
     <string name="profile_join_by_code">Приєднатися за кодом</string>
     <string name="profile_invite_code">Код запрошення</string>
-    <string name="profile_join">Приєднатися</string>
+    <string name="profile_join">Приєднатися</string><string name="profile_new">Новий профіль</string>
     <string name="profile_invite_body">Передай цей код тому, хто має приєднатися до профілю:\n\n%1$s\n\nДійсний 24 години, одноразовий.</string>
     <string name="profile_leave_title">Покинути профіль</string>
     <string name="profile_leave_body">Покинути спільний профіль «%1$s»? Доступ до нього буде втрачено, доки тебе не запросять знову.</string>
