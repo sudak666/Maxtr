@@ -353,7 +353,7 @@ private fun WalletRow(
     // the list only reads, editing opens on the row that was tapped.
     // A row of its group (RytmListGroup draws the container); it opens in place.
     run {
-        Column(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.lg, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.lg, vertical = RytmSpacing.xs), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             Row(
                 Modifier
                     .fillMaxWidth()
