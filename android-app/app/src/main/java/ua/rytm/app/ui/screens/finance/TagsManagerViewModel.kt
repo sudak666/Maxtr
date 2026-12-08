@@ -53,9 +53,10 @@ class TagsManagerViewModel(private val repository: FinanceRepository, private va
         mutateAndSync { repository.addTag(clean, color) }
     }
 
-    fun renameTag(tag: Tag, newName: String) {
+    fun renameTag(tag: Tag, newName: String, colorHex: Long = tag.colorHex) {
         val name = newName.trim().ifBlank { tag.name }
-        mutateAndSync { repository.renameTag(tag.id, name, tag.colorHex) }
+        if (name == tag.name && colorHex == tag.colorHex) return
+        mutateAndSync { repository.renameTag(tag.id, name, colorHex) }
     }
 
     fun requestDelete(id: String) { pendingDeleteId = id }

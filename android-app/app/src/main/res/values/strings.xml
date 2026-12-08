@@ -16,7 +16,7 @@
     <string name="action_done">Готово</string>
     <string name="action_add">Додати</string>
     <string name="tags_title">Мітки</string>
-    <string name="tags_body">Довільні мітки на операції, окремо від категорій — на одну операцію можна повісити кілька. Щоб видалити, змахни вліво.</string>
+    <string name="tags_body">Довільні мітки на операції, окремо від категорій — на одну операцію можна повісити кілька. Натисни мітку, щоб змінити.</string><string name="tags_new">Нова мітка</string><string name="tags_edit_title">Мітка</string><string name="tags_color">Колір</string>
     <string name="tags_empty">Немає міток</string>
     <string name="tags_name">Назва мітки</string>
     <string name="tags_delete_title">Видалити мітку</string>
@@ -36,7 +36,7 @@
     <string name="wallet_in_capital_hint">Коли вимкнено, залишок не входить у загальний баланс.</string>
     <string name="wallet_in_stats">Рахувати в статистиці й бюджетах</string>
     <string name="wallet_in_stats_hint">Коли вимкнено, операції не входять у підсумки, статистику й бюджети за всі періоди. Баланс рахунку не зміниться.</string>
-    <string name="wallet_add">Додати гаманець</string>
+    <string name="wallet_add">Додати гаманець</string><string name="wallets_group_money">Картки й готівка</string><string name="wallets_group_empty">Порожні</string>
     <string name="wallet_delete_title">Видалити гаманець</string>
     <string name="wallet_delete_body">Видалити цей гаманець?</string>
     <string name="wallet_last_required">Має лишитися хоча б один гаманець</string>
@@ -82,7 +82,7 @@
     <string name="wallet_label">Гаманець</string>
     <string name="amount_label">Сума</string>
     <string name="recurring_title">Регулярні платежі</string><string name="recurring_body">Автоматично додаються при вході в застосунок, коли настає дата.</string><string name="recurring_empty">Немає регулярних платежів</string>
-    <string name="recurring_add">Додати регулярний платіж</string><string name="recurring_delete_title">Видалити регулярний платіж</string>
+    <string name="recurring_add">Додати регулярний платіж</string><string name="recurring_group_soon">Найближчі 7 днів</string><string name="recurring_group_later">Пізніше</string><string name="recurring_group_paused">На паузі</string><string name="recurring_delete_title">Видалити регулярний платіж</string>
     <string name="recurring_delete_body">Видалити цей регулярний платіж?</string>
     <string name="frequency_daily">Щодня</string><string name="frequency_weekly">Щотижня</string><string name="frequency_monthly">Щомісяця</string><string name="frequency_label">Частота</string>
     <string name="recurring_next_date">Наступного разу</string><string name="recurring_active">Активна</string>

@@ -107,23 +107,40 @@ fun RecurringManagerSheet(
                 Text(stringResource(R.string.recurring_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            viewModel.rows.forEach { r ->
-                RecurringRow(
-                    r = r,
-                    expanded = viewModel.expandedId == r.id,
-                    categoriesByType = viewModel.categoriesByType,
-                    wallets = viewModel.wallets,
-                    iconOverride = viewModel.categoryIcons[r.category],
-                    onToggleEdit = { viewModel.toggleEdit(r.id) },
-                    onTypeChange = { viewModel.updateType(r, it) },
-                    onAmountChange = { viewModel.updateAmount(r, it) },
-                    onCategoryChange = { viewModel.updateCategory(r, it) },
-                    onWalletChange = { viewModel.updateWallet(r, it) },
-                    onFrequencyChange = { viewModel.updateFrequency(r, it) },
-                    onNextDateChange = { viewModel.updateNextDate(r, it) },
-                    onActiveChange = { viewModel.updateActive(r, it) },
-                    onDelete = { viewModel.requestDelete(r.id) },
-                )
+            // Owner, 2026-12-08: ten payments as ten separate cards. Now grouped
+            // by when they come, as a timeline: the next week, later, paused.
+            val today = java.time.LocalDate.now()
+            val soon = today.plusDays(7)
+            fun dateOf(r: Recurring) = runCatching { java.time.LocalDate.parse(r.nextDate) }.getOrNull()
+            val groups = listOf(
+                R.string.recurring_group_soon to viewModel.rows.filter { it.active && dateOf(it)?.isAfter(soon) == false },
+                R.string.recurring_group_later to viewModel.rows.filter { it.active && dateOf(it)?.isAfter(soon) != false },
+                R.string.recurring_group_paused to viewModel.rows.filter { !it.active },
+            ).filter { it.second.isNotEmpty() }
+            groups.forEach { (header, rows) ->
+                ua.rytm.app.ui.components.RytmListGroup(header = if (groups.size > 1) stringResource(header) else null) {
+                    rows.forEachIndexed { index, r ->
+                        if (index > 0) ua.rytm.app.ui.components.RytmListDivider()
+                        androidx.compose.runtime.key(r.id) {
+                        RecurringRow(
+                            r = r,
+                            expanded = viewModel.expandedId == r.id,
+                            categoriesByType = viewModel.categoriesByType,
+                            wallets = viewModel.wallets,
+                            iconOverride = viewModel.categoryIcons[r.category],
+                            onToggleEdit = { viewModel.toggleEdit(r.id) },
+                            onTypeChange = { viewModel.updateType(r, it) },
+                            onAmountChange = { viewModel.updateAmount(r, it) },
+                            onCategoryChange = { viewModel.updateCategory(r, it) },
+                            onWalletChange = { viewModel.updateWallet(r, it) },
+                            onFrequencyChange = { viewModel.updateFrequency(r, it) },
+                            onNextDateChange = { viewModel.updateNextDate(r, it) },
+                            onActiveChange = { viewModel.updateActive(r, it) },
+                            onDelete = { viewModel.requestDelete(r.id) },
+                        )
+                        }
+                    }
+                }
             }
 
             ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.recurring_add), enabled = !viewModel.isSaving) { createOpen = true }
@@ -243,25 +260,27 @@ private fun RecurringRow(
     // in a grey run-on line that wrapped before a «·». Now the name is the
     // title, the amount sits on the right in its colour (monobank's layout),
     // and the line under the name is only how often and when.
+    // «Підписки · ChatGPT» repeated «Підписки» on five rows (owner, 2026-12-08):
+    // the name leads, the category moves to the grey line.
     val label = CashForecast.eventLabel(r)
-    val title = if (label.startsWith(r.category)) localizedDomainText(r.category) + label.removePrefix(r.category) else label
+    val named = label.startsWith(r.category + " · ")
+    val title = if (named) label.removePrefix(r.category + " · ") else localizedDomainText(label)
     // «30.11» this year, «09.01.27» otherwise: with the «Пауза» badge beside it
     // the full «30.11.2026» was cut to «30.11…» (seen on the emulator).
     val nextDate = runCatching {
         val d = java.time.LocalDate.parse(r.nextDate)
         d.format(java.time.format.DateTimeFormatter.ofPattern(if (d.year == java.time.LocalDate.now().year) "dd.MM" else "dd.MM.yy"))
     }.getOrDefault(r.nextDate)
-    val meta = stringResource(R.string.recurring_meta, freqLabel, nextDate)
+    // The date first: it is what differs between rows and what got cut off;
+    // «Щомісяця» stood on every row, so only another frequency is named.
+    val meta = listOfNotNull(nextDate, if (named) localizedDomainText(r.category) else null, if (r.frequency != "monthly") freqLabel else null).joinToString(" · ")
     val currency = currencySymbol(wallets.firstOrNull { it.id == r.walletId }?.currency ?: "UAH")
     val cardAmount = ua.rytm.app.ui.maskedAmount((if (r.type == TxType.INCOME) "+" else "\u2212") + formatMoney(r.amount) + "\u00A0" + currency)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(RytmRadii.Chart),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
-        Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.action_edit), role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleEdit), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+    // A row of its group (RytmListGroup draws the container); it opens in place.
+    run {
+    Column(Modifier.fillMaxWidth().padding(horizontal = RytmSpacing.lg, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClickLabel = stringResource(R.string.action_edit), role = androidx.compose.ui.semantics.Role.Button, onClick = onToggleEdit), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             // A paused payment is dimmed and badged, so what runs and what waits
             // reads at a glance («на паузі» at the end of a grey line did not).
             val dim = if (r.active) 1f else 0.55f
@@ -270,7 +289,7 @@ private fun RecurringRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
             ) {
-                CategoryIconBadge(r.category, iconOverride = iconOverride, size = 32.dp)
+                CategoryIconBadge(r.category, iconOverride = iconOverride, size = RytmDimens.IconBadge)
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
