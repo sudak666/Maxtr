@@ -52,7 +52,7 @@ try {
   console.warn('sw.js: Firebase Messaging setup failed, push notifications unavailable this session', err);
 }
 
-const CACHE_NAME = 'rytm-v233';
+const CACHE_NAME = 'rytm-v234';
 const STATIC_ASSETS = [
   './',
   './index.html',
