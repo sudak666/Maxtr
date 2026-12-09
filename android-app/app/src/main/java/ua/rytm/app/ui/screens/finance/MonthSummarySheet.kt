@@ -63,7 +63,7 @@ private fun monthName(month: YearMonth): String {
 
 @Composable
 // No-break space: "−1 190,93" and "₴" were split across lines (P5).
-private fun uah(amount: Double): String = maskedAmount("${formatMoney(amount)}\u00A0₴")
+internal fun uah(amount: Double): String = maskedAmount("${formatMoney(amount)}\u00A0₴")
 
 /** Shown on Finance in the first week of a month until opened or closed. */
 @Composable
@@ -96,6 +96,7 @@ fun MonthSummarySheet(
     onSharePdf: (() -> Unit)? = null,
     onPrevMonth: (() -> Unit)? = null,
     onNextMonth: (() -> Unit)? = null,
+    onOpenYear: (() -> Unit)? = null,
     ai: FinanceViewModel.AiInsight? = null,
     aiKey: ((String) -> String)? = null,
     onAskAi: ((lang: String, label: (String) -> String) -> Unit)? = null,
@@ -167,6 +168,17 @@ fun MonthSummarySheet(
                     }
                 }
             }
+            if (onOpenYear != null) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = onOpenYear,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = RytmDimens.TouchTarget),
+                    shape = RoundedCornerShape(RytmRadii.Row),
+                ) {
+                    Icon(RytmIcons.AutoAwesome, contentDescription = null)
+                    Spacer(Modifier.width(RytmSpacing.sm))
+                    Text(stringResource(R.string.year_summary_open))
+                }
+            }
             // The biggest purchase has its own story card above; repeating it here doubled it.
             if (!summary.isEmpty && onSharePdf != null) {
                 ua.rytm.app.ui.components.RytmOutlinedButton(
@@ -225,7 +237,7 @@ private fun AiSummaryCard(state: FinanceViewModel.AiInsight?, onAsk: () -> Unit)
 }
 
 @Composable
-private fun StatTile(label: String, value: String, color: Color, modifier: Modifier) {
+internal fun StatTile(label: String, value: String, color: Color, modifier: Modifier) {
     Card(modifier, shape = RoundedCornerShape(RytmRadii.Row), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(14.dp)) {
             Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -243,9 +255,11 @@ private fun StatTile(label: String, value: String, color: Color, modifier: Modif
  * they carry what the tables can't: days without spending, the priciest
  * weekday, the average purchase and the biggest one.
  */
+/** One big fact on a story card. */
+internal data class Story(val label: String, val value: String, val caption: String?)
+
 @Composable
 private fun MonthStories(summary: MonthSummary) {
-    data class Story(val label: String, val value: String, val caption: String?)
     val locale = LocalConfiguration.current.locales[0]
     val stories = buildList {
         if (summary.days > 0) add(Story(
@@ -272,6 +286,12 @@ private fun MonthStories(summary: MonthSummary) {
             ))
         }
     }
+    StoryPager(stories)
+}
+
+/** Swipeable story cards with indicator dots; the month and year recaps share it. */
+@Composable
+internal fun StoryPager(stories: List<Story>) {
     if (stories.isEmpty()) return
     val pager = androidx.compose.foundation.pager.rememberPagerState { stories.size }
     Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {

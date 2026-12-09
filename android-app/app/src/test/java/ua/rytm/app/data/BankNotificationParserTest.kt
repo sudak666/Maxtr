@@ -130,4 +130,30 @@ class BankNotificationParserTest {
         assertEquals(1.0, s.amount, 0.001)
         assertEquals("UAH", s.currency)
     }
+
+    private val gpay = BankNotificationParser.GPAY_PACKAGE
+
+    @Test fun googlePayPurchaseIsAnExpenseWithTheCard() {
+        val s = BankNotificationParser.parse(gpay, "KOLO", "260,50 грн з картки Mastercard •••• 5536")!!
+        assertFalse(s.isIncome)
+        assertEquals(260.50, s.amount, 0.001)
+        assertEquals("KOLO", s.merchant)
+        assertEquals("*5536", s.account)
+        val en = BankNotificationParser.parse(gpay, "MAHAZYN 257", "UAH 474.67 · Visa ••1234")!!
+        assertEquals(474.67, en.amount, 0.001)
+        assertEquals("MAHAZYN 257", en.merchant)
+    }
+
+    @Test fun onlyGooglePayPaymentChannelsAreRead() {
+        assertTrue(BankNotificationParser.isPaymentNotification(gpay, "gms.pay_default"))
+        assertFalse(BankNotificationParser.isPaymentNotification(gpay, "gms.something_else"))
+        assertFalse(BankNotificationParser.isPaymentNotification(gpay, null))
+        assertTrue(BankNotificationParser.isPaymentNotification(pumb, null))
+        assertFalse(BankNotificationParser.isPaymentNotification("com.whatsapp", "gms.pay_default"))
+    }
+
+    @Test fun declinedPaymentIsNotSuggested() {
+        assertNull(BankNotificationParser.parse(gpay, "KOLO", "Оплату 260,50 грн відхилено"))
+        assertNull(BankNotificationParser.parse(pumb, "Покупка 120 грн не пройшла", "Недостатньо коштів"))
+    }
 }

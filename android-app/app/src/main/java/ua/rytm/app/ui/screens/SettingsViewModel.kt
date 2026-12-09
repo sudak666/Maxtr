@@ -173,6 +173,26 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun exportXlsx(uri: Uri, language: String) {
+        if (csvBusy) return
+        csvBusy = true
+        viewModelScope.launch {
+            try {
+                val bytes = csvRepository.exportXlsx(language)
+                val written = withContext(Dispatchers.IO) {
+                    app.contentResolver.openOutputStream(uri)?.use { it.write(bytes); true } ?: false
+                }
+                message = SettingsMessage.Text(if (written) R.string.settings_xlsx_exported else R.string.settings_csv_export_failed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                message = SettingsMessage.Text(R.string.settings_csv_export_failed)
+            } finally {
+                csvBusy = false
+            }
+        }
+    }
+
     fun readImport(uri: Uri) {
         if (csvBusy) return
         csvBusy = true
@@ -187,6 +207,19 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 val monobankRows = if (bytes != null && ua.rytm.app.data.MonobankStatement.isXlsx(bytes)) {
                     withContext(Dispatchers.Default) { runCatching { ua.rytm.app.data.MonobankStatement.parse(bytes).rows.size }.getOrDefault(0) }
                 } else 0
+                // Rytm's own Excel export comes back like its CSV: free, no column mapping.
+                if (bytes != null && ua.rytm.app.data.MonobankStatement.isXlsx(bytes) && monobankRows == 0) {
+                    val table = withContext(Dispatchers.Default) { ua.rytm.app.data.StatementTable.read(bytes) }
+                    if (table != null && csvRepository.isOwnTable(table)) {
+                        val preview = csvRepository.parseRows(table)
+                        when {
+                            preview.transactions.isNotEmpty() -> csvImportPreview = preview
+                            preview.errors.isEmpty() -> message = SettingsMessage.Text(R.string.settings_csv_empty)
+                            else -> message = SettingsMessage.Plural(R.plurals.settings_csv_no_valid_rows, preview.errors.size)
+                        }
+                        return@launch
+                    }
+                }
                 if (bytes != null && ua.rytm.app.data.MonobankStatement.isXlsx(bytes) && monobankRows == 0) {
                     if (!openStatementTable(bytes)) message = SettingsMessage.Text(R.string.settings_csv_read_failed)
                     return@launch

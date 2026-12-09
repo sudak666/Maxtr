@@ -342,9 +342,13 @@
     <string name="settings_auto_rules_subtitle">Category from a comment keyword</string>
     <string name="settings_shift_types_subtitle">Pay, hours, and colors for the shift calendar</string>
     <string name="settings_csv_export">Export transactions</string>
-    <string name="settings_csv_export_subtitle">Save all transactions to a CSV file</string>
+    <string name="settings_csv_export_subtitle">All transactions in one Excel or CSV file</string>
+    <string name="settings_export_choice_body">Excel: dates and sums as numbers, plus a sheet of monthly totals. CSV: plain text for other apps. Rytm can import either back.</string>
+    <string name="settings_export_xlsx">Excel</string>
+    <string name="settings_export_csv">CSV</string>
+    <string name="settings_xlsx_exported">Excel file saved</string>
     <string name="settings_csv_import">Import transactions</string>
-    <string name="settings_csv_import_subtitle">From a file: a bank statement (CSV or Excel), a PUMB PDF, or a saved CSV</string>
+    <string name="settings_csv_import_subtitle">From a file: a bank statement (CSV or Excel), a PUMB PDF, or a file saved from Rytm</string>
     <string name="settings_push_enabled">Push notifications enabled</string>
     <string name="settings_push_disabled">Push notifications disabled</string>
     <string name="settings_push_change_failed">Could not change notification settings</string>
@@ -492,7 +496,7 @@
     <string name="bank_suggest_income">Add income %1$s?</string>
     <string name="bank_suggest_tap">Tap to check and save</string>
     <string name="bank_disclosure_title">Access to bank notifications</string>
-    <string name="bank_disclosure_body">Rytm will read only notifications from banking apps (monobank, PUMB, Privat24 and others) to suggest adding a transaction with the amount and merchant.\n\n• Other apps\' notifications are never read.\n• The text is parsed on this phone only — never sent anywhere or stored.\n• A transaction is saved only by your action: after checking it in the form, or by tapping a category button in the notification itself (that can be undone for 10 minutes).\n\nAndroid settings open next: turn Rytm on there. You can turn it off any time in the same place.</string>
+    <string name="bank_disclosure_body">Rytm will read only notifications from banking apps (monobank, PUMB, Privat24 and others) and Google Pay tap-to-pay notifications to suggest adding a transaction with the amount and merchant.\n\n• Other apps\' notifications are never read.\n• The text is parsed on this phone only — never sent anywhere or stored.\n• A transaction is saved only by your action: after checking it in the form, or by tapping a category button in the notification itself (that can be undone for 10 minutes).\n\nAndroid settings open next: turn Rytm on there. You can turn it off any time in the same place.</string>
     <string name="bank_disclosure_ok">Open settings</string>
     <string name="debt_forecast_finish">At this pace ≈ by %1$s</string>
     <string name="debt_forecast_finish_range">Depending on the pace ≈ %1$d–%2$d</string>
@@ -1027,4 +1031,23 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="spending_same_year_days">Spending in line with the same stretch of %1$d</string>
     <string name="budget_pace_ahead">Faster than the month: only %1$s of it gone</string>
     <plurals name="analytics_rest"><item quantity="one">%1$d more category</item><item quantity="other">%1$d more categories</item></plurals>
+    <string name="year_summary_title">%1$d in review</string>
+    <string name="year_summary_card_title">Your %1$d in Rytm</string>
+    <string name="year_summary_card_body">Your priciest month, favourite place and how much you kept</string>
+    <string name="year_summary_open">Year in review</string>
+    <string name="year_summary_empty">No transactions this year.</string>
+    <string name="year_summary_partial">The year is still running: compared with the same days of %1$d</string>
+    <string name="year_summary_more">Spending %1$s higher than in %2$d</string>
+    <string name="year_summary_less">Spending %1$s lower than in %2$d</string>
+    <string name="year_summary_same">Spending about the same as in %1$d</string>
+    <string name="year_summary_months">Spending by month</string>
+    <string name="year_summary_share">%1$s of all spending</string>
+    <string name="year_summary_vs_previous">%1$s vs %2$d</string>
+    <string name="story_priciest_month">Priciest month</string>
+    <string name="story_cheapest_month">Thriftiest month</string>
+    <string name="story_month_spent">Spent %1$s</string>
+    <string name="story_favourite_place">Paid most often at</string>
+    <plurals name="story_place_visits"><item quantity="one">%1$d time · %2$s</item><item quantity="other">%1$d times · %2$s</item></plurals>
+    <string name="story_saved_share">Kept from income</string>
+    <string name="story_saved_amount">%1$s over the year</string>
 </resources>
