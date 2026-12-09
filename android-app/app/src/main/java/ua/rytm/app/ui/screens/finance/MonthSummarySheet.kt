@@ -3,6 +3,7 @@ package ua.rytm.app.ui.screens.finance
 import ua.rytm.app.ui.theme.RytmSpacing
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -311,11 +312,16 @@ internal fun StoryPager(stories: List<Story>) {
                 val extra = bleed.roundToPx() * 2
                 val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra))
                 layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
-            },
+            }
+                // Own layers for the pager and every card: a swipe then only moves
+                // recorded cards instead of redrawing the whole sheet each frame
+                // (A51 gfxinfo: every late frame was «slow issue draw commands»).
+                .graphicsLayer(),
         ) { page ->
             val st = stories[page]
             Column(
                 Modifier
+                    .graphicsLayer()
                     .fillMaxWidth()
                     .heightIn(min = 150.dp)
                     .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(RytmRadii.Card))
@@ -333,7 +339,10 @@ internal fun StoryPager(stories: List<Story>) {
         // Every dot sits in a fixed 8dp slot, centred, and only its scale and
         // colour follow the swipe: before, the current dot was 8dp, top-aligned,
         // and the size swap halfway through a swipe nudged the whole row.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        // Its own layer: the dots redraw on every frame of a swipe, and without
+        // one that redrew the whole sheet each frame (A51: 18–20 % late frames
+        // against 15 % before the dots followed the swipe, 2026-12-09).
+        Row(Modifier.fillMaxWidth().graphicsLayer(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             val active = MaterialTheme.colorScheme.primary
             val idle = MaterialTheme.colorScheme.outlineVariant
             repeat(stories.size) { i ->
