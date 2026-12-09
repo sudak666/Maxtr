@@ -8,6 +8,7 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **PWA: the round «+» is centered (2026-12-09)** — owner: «плюс точно по центру?». It was 4px left: `.fin-fab .ico` still carried `margin-right:8px` from the old icon+label pill (a later rule than the round button's `margin-right:0`, so it won). Now 0; measured in the browser: icon center = button center (972px) on Finance and Debt. `sw.js` `rytm-v234`. Hosting deployed from a clean `origin/main` worktree after merge.
 - **Hosting deploy for #1018 (2026-12-09)** — `firebase deploy --only hosting` from a clean `origin/main` worktree (d34ec8b6); live `index.html` carries the new FAB icon rule. No functions or rules changes.
 - **PWA: a cleaner round «+» (2026-12-09)** — owner, laptop screenshot: «плюсік неказистий». The Finance/Debt round buttons drew the filled Material «plus» (a 1.5px-thin cross at 24px on a 64px circle). Now a new `add` glyph (Lucide plus, `M12 5v14 / M5 12h14`) stroked like the rest of the set, 28px, `stroke-width:2.4`, round caps; other «+» uses keep `plus`. `sw.js` `rytm-v233`.
 - **Hosting deploy for #1016 (2026-12-09)** — `firebase deploy --only hosting` from a clean `origin/main` worktree (6ed864fd); live `sw.js` checked. No functions or rules changes.
