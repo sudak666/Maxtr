@@ -37,7 +37,8 @@ data class BalanceMismatch(
  * The push's own operation is the first one saved on the wallet from a little
  * before the push on; anything saved after it is a later payment the bank's
  * figure does not include yet, so it is taken back out before comparing.
- * Nothing is compared until that operation exists.
+ * Nothing is compared until that operation exists, and nothing is shown once
+ * Rytm's balance equals the bank's figure.
  */
 object BankBalanceCheck {
     /** A push and the save from it can be seconds apart in either order. */
@@ -60,9 +61,16 @@ object BankBalanceCheck {
         val since = transactions
             .filter { (it.walletId == w || it.targetWalletId == w) && it.createdAt >= snapshot.at - LEAD_MS }
             .sortedBy { it.createdAt }
-        val anchor = since.firstOrNull() ?: return null
-        val later = since.drop(1)
+        // Saved from this very push: it carries the push's time exactly
+        // (BankNotificationListener.createdAtFor). Then an operation from an
+        // earlier push a minute before is not "later", whenever it was tapped.
+        val exact = since.firstOrNull { it.createdAt == snapshot.at }
+        val anchor = exact ?: since.firstOrNull() ?: return null
+        val later = if (exact != null) since.filter { it !== exact && it.createdAt > snapshot.at } else since.drop(1)
         val rytmNow = FinanceRepository.walletBalance(transactions, w, opening)
+        // Everything adds up now: whatever was saved after the push (an income
+        // tapped late, a.k.a. 2026-12-09's ПУМБ +388) was already in the bank's figure.
+        if (abs(rytmNow - snapshot.amount) < 0.01) return null
         val atPush = round2(rytmNow - FinanceRepository.walletBalance(later, w))
         val diff = round2(atPush - snapshot.amount)
         if (abs(diff) < 0.01) return null

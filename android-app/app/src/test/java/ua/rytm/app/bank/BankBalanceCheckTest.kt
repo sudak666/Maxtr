@@ -63,4 +63,29 @@ class BankBalanceCheckTest {
     @Test fun oldFigureIsIgnored() {
         assertNull(BankBalanceCheck.mismatch(BankBalance("pumb", 1.0, push), listOf(tx(329.0, push + 5_000)), opening, push + 15L * 86_400_000))
     }
+
+    @Test fun incomeTappedAfterALaterPurchaseIsNoMismatch() {
+        // 2026-12-09, ПУМБ: +388 pushed first and left in the shade, −260.50
+        // auto-saved with «Доступно 173.35», then the income was tapped.
+        val open = 45.85
+        val purchase = tx(260.50, push)
+        // Before the fix the income got the tap's time and read as "later".
+        val lateTap = tx(388.0, push + 600_000, TxType.INCOME)
+        assertNull(BankBalanceCheck.mismatch(BankBalance("pumb", 173.35, push), listOf(purchase, lateTap), open, push + 700_000))
+        // Now it carries its own push's time, a minute before the purchase's.
+        val ownTime = tx(388.0, push - 60_000, TxType.INCOME)
+        assertNull(BankBalanceCheck.mismatch(BankBalance("pumb", 173.35, push), listOf(purchase, ownTime), open, push + 700_000))
+        // And a real gap on top of it is still shown, anchored on the purchase.
+        val m = BankBalanceCheck.mismatch(BankBalance("pumb", 170.0, push), listOf(purchase, ownTime), open, push + 700_000)!!
+        assertEquals(purchase.id, m.anchor!!.id)
+        assertEquals(3.35, m.diff, 0.001)
+    }
+
+    @Test fun pushTimeIsUsedOnlyWhenPlausible() {
+        val now = 10_000_000_000L
+        assertEquals(now - 60_000, BankNotificationListener.createdAtFor(now - 60_000, now))
+        assertEquals(now, BankNotificationListener.createdAtFor(null, now))
+        assertEquals(now, BankNotificationListener.createdAtFor(now + 5_000, now))
+        assertEquals(now, BankNotificationListener.createdAtFor(now - 4L * 24 * 3600 * 1000, now))
+    }
 }

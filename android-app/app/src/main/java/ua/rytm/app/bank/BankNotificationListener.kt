@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /** Form pre-fill handed from a bank-push suggestion to the new-transaction sheet. */
-data class TxPrefill(val isIncome: Boolean, val amount: Double, val currency: String, val comment: String?, val isTransfer: Boolean = false, val account: String? = null, val targetAccount: String? = null, val bank: String? = null, val targetBank: String? = null, val walletId: String? = null, val category: String? = null, val subcategory: String? = null)
+data class TxPrefill(val isIncome: Boolean, val amount: Double, val currency: String, val comment: String?, val isTransfer: Boolean = false, val account: String? = null, val targetAccount: String? = null, val bank: String? = null, val targetBank: String? = null, val walletId: String? = null, val category: String? = null, val subcategory: String? = null, val at: Long? = null)
 
 /**
  * Reads ONLY the notifications of the bank apps in
@@ -74,12 +74,12 @@ class BankNotificationListener : NotificationListenerService() {
             val route = if (from != null && to != null) "$from → $to" else null
             val fromBank = if (suggestion.isIncome) pair.pkg else sbn.packageName
             val toBank = if (suggestion.isIncome) sbn.packageName else pair.pkg
-            suggest(this, suggestion.copy(merchant = route, account = from), pair.id, transfer = true, targetAccount = to, bank = fromBank, targetBank = toBank)
+            suggest(this, suggestion.copy(merchant = route, account = from), pair.id, now, transfer = true, targetAccount = to, bank = fromBank, targetBank = toBank)
             return
         }
         val id = dedupeKey.hashCode()
         recent += Recent(sbn.packageName, suggestion, now, id)
-        suggest(this, suggestion, id, bank = sbn.packageName)
+        suggest(this, suggestion, id, now, bank = sbn.packageName)
     }
 
     private data class Recent(val pkg: String, val s: BankSuggestion, val at: Long, val id: Int)
@@ -97,6 +97,14 @@ class BankNotificationListener : NotificationListenerService() {
         const val EXTRA_PREFILL_TARGET_BANK = "ua.rytm.app.PREFILL_TARGET_BANK"
         const val EXTRA_PREFILL_CATEGORY = "ua.rytm.app.PREFILL_CATEGORY"
         const val EXTRA_PREFILL_SUBCATEGORY = "ua.rytm.app.PREFILL_SUBCATEGORY"
+        /** When the bank's push arrived: an operation saved from it later still sorts and reconciles at that time. */
+        const val EXTRA_PREFILL_AT = "ua.rytm.app.PREFILL_AT"
+        /** A push older than this is not trusted as the operation's time (a stale notification, a wrong clock). */
+        private const val MAX_PUSH_AGE_MS = 3L * 24 * 60 * 60 * 1000
+
+        /** The push's time for a new operation's createdAt, or now when it is missing or implausible. */
+        fun createdAtFor(at: Long?, now: Long = System.currentTimeMillis()): Long =
+            at?.takeIf { it in (now - MAX_PUSH_AGE_MS)..now } ?: now
         private const val PAIR_WINDOW_MS = 3 * 60 * 1000L
 
         fun isEnabled(context: Context): Boolean =
@@ -139,6 +147,7 @@ class BankNotificationListener : NotificationListenerService() {
                 targetBank = intent.getStringExtra(EXTRA_PREFILL_TARGET_BANK),
                 category = intent.getStringExtra(EXTRA_PREFILL_CATEGORY),
                 subcategory = intent.getStringExtra(EXTRA_PREFILL_SUBCATEGORY),
+                at = intent.getLongExtra(EXTRA_PREFILL_AT, 0L).takeIf { it > 0 },
             )
         }
 
@@ -156,7 +165,7 @@ class BankNotificationListener : NotificationListenerService() {
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        private fun suggest(context: Context, s: BankSuggestion, id: Int, transfer: Boolean = false, targetAccount: String? = null, bank: String? = null, targetBank: String? = null) {
+        private fun suggest(context: Context, s: BankSuggestion, id: Int, at: Long, transfer: Boolean = false, targetAccount: String? = null, bank: String? = null, targetBank: String? = null) {
             if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
             ensureNotificationChannel(context)
             val data = Intent().apply {
@@ -169,6 +178,7 @@ class BankNotificationListener : NotificationListenerService() {
                 putExtra(EXTRA_PREFILL_TARGET_ACCOUNT, targetAccount)
                 putExtra(EXTRA_PREFILL_BANK, bank)
                 putExtra(EXTRA_PREFILL_TARGET_BANK, targetBank)
+                putExtra(EXTRA_PREFILL_AT, at)
             }
             val symbol = when (s.currency) { "USD" -> "$"; "EUR" -> "€"; else -> "₴" }
             val title = context.getString(

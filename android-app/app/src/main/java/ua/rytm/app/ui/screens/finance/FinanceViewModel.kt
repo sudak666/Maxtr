@@ -657,7 +657,11 @@ class FinanceViewModel(
     private fun lastUsedWallet(): Wallet? =
         transactions.maxWithOrNull(compareBy({ it.date }, { it.createdAt }))?.let { tx -> wallets.firstOrNull { it.id == tx.walletId } }
 
+    /** A new operation opened from a bank push keeps the push's time (BankBalanceCheck orders by it). */
+    private var newTxPushAt: Long? = null
+
     fun openNewTransactionSheet(prefill: ua.rytm.app.bank.TxPrefill? = null, type: TxType? = null) {
+        newTxPushAt = prefill?.at
         val txType = type ?: when { prefill?.isTransfer == true -> TxType.TRANSFER; prefill?.isIncome == true -> TxType.INCOME; else -> TxType.EXPENSE }
         // A bank suggestion lands in a wallet of the same currency when there is one.
         // A wallet named with the card's last digits ("ПУМБ 5536") wins; then same currency; then the first.
@@ -857,6 +861,7 @@ class FinanceViewModel(
         val me = auth.currentUser
         val toSave = (existing ?: Transaction(
             id = java.util.UUID.randomUUID().toString(), type = form.type, amount = amount, date = form.date, walletId = form.walletId, category = draft.category ?: BuiltinCategories.OTHER,
+            createdAt = ua.rytm.app.bank.BankNotificationListener.createdAtFor(newTxPushAt),
             createdBy = me?.uid,
             createdByName = me?.displayName?.takeIf { it.isNotBlank() } ?: me?.email?.substringBefore('@'),
         )).copy(
