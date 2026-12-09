@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -316,7 +317,7 @@ internal fun ForecastCard(current: MonthForecast, next: MonthForecast, goal: Dou
 }
 
 @Composable
-internal fun IncomeChartSection(months: List<ShiftsViewModel.MonthEarning>) {
+internal fun IncomeChartSection(months: List<ShiftsViewModel.MonthEarning>, goal: Double = 0.0) {
     val locale = LocalConfiguration.current.locales[0]
     Card(shape = RoundedCornerShape(RytmRadii.AuthCard)) {
         Column(Modifier.padding(18.dp)) {
@@ -335,6 +336,8 @@ internal fun IncomeChartSection(months: List<ShiftsViewModel.MonthEarning>) {
                 summary = stringResource(R.string.shifts_income_chart) + ": " + monthAmounts.joinToString(", "),
                 valueText = { v -> maskedAmount(moneyFormat.replace("%s", formatMoney(v))) },
                 chartHeight = 80.dp,
+                reference = goal.takeIf { it > 0 },
+                referenceLabel = stringResource(R.string.shifts_chart_goal, maskedAmount(formatMoney(goal))),
             )
         }
     }
@@ -769,7 +772,13 @@ internal fun CalendarGrid(viewModel: ShiftsViewModel, canEdit: Boolean) {
         }
         if (collapsible) {
             ua.rytm.app.ui.components.RytmTextButton(onClick = { expanded = !expanded }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                // A chevron says it folds the calendar; bare text read as a stray link
+                // (outside review, 2026-12-10).
                 Text(stringResource(if (expanded) R.string.action_collapse else R.string.shifts_show_month))
+                Icon(
+                    RytmIcons.ChevronRight, contentDescription = null,
+                    modifier = Modifier.padding(start = RytmSpacing.xs).size(18.dp).rotate(if (expanded) -90f else 90f),
+                )
             }
         }
     }

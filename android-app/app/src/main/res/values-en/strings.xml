@@ -534,8 +534,8 @@
     <string name="month_summary_saved">Left over %1$s</string>
     <string name="month_summary_overspent">Spent more than earned: −%1$s</string>
     <string name="month_summary_top">Top categories</string>
-    <string name="month_summary_vs_previous">%1$s vs last month</string>
-    <string name="month_summary_vs_same_days">%1$s vs the same days</string>
+    <string name="month_summary_vs_previous">vs last month</string>
+    <string name="month_summary_vs_same_days">vs the same days</string>
     <string name="month_summary_spent_share">%1$s of income spent</string>
     <string name="summary_category_new">new</string>
     <string name="month_summary_notification_body">Spent %1$s · earned %2$s. Tap to see more.</string>
@@ -1009,7 +1009,8 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="settings_shifts_tab">Shifts tab</string>
     <string name="settings_shifts_tab_on">Shown in the bottom bar</string>
     <string name="settings_shifts_tab_off">Hidden: turn it on if you work shifts</string>
-    <string name="forecast_goal_reached_overtime">Goal of %1$s ₴ only with overtime (+%2$s h)</string>
+    <string name="forecast_goal_reached_overtime">Goal of %1$s ₴ reached — thanks to %2$s h of overtime</string>
+    <string name="shifts_chart_goal">goal %1$s ₴</string>
     <string name="profile_tile_active">Now: %1$s</string>
     <string name="profile_tile_backup_last">Latest: %1$s</string>
     <string name="profile_tile_backup_none">No backups yet</string>
@@ -1044,7 +1045,7 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="year_summary_less">Spending %1$s lower than in %2$d</string>
     <string name="year_summary_same">Spending about the same as in %1$d</string>
     <string name="year_summary_months">Spending by month</string>
-    <string name="year_summary_vs_previous">%1$s vs %2$d</string>
+    <string name="year_summary_vs_previous">vs %1$d</string>
     <string name="story_priciest_month">Priciest month</string>
     <string name="story_cheapest_month">Thriftiest month</string>
     <string name="story_month_spent">Spent %1$s</string>

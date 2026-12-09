@@ -27,6 +27,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -101,8 +102,17 @@ fun YearSummarySheet(
             IconButton(onClick = onPrevYear) { Icon(RytmIcons.ChevronLeft, contentDescription = stringResource(R.string.action_previous_year)) }
             IconButton(onClick = { onNextYear?.invoke() }, enabled = onNextYear != null) { Icon(RytmIcons.ChevronRight, contentDescription = stringResource(R.string.action_next_year)) }
         }
+        // A hairline under the pinned header once the content scrolls under it
+        // (phone check, 2026-12-10: text slid under the title with no edge).
+        // Always laid out, only shown, so nothing shifts by a pixel.
+        val scroll = rememberScrollState()
+        androidx.compose.material3.HorizontalDivider(
+            Modifier.padding(top = RytmSpacing.xs)
+                .alpha(if (scroll.canScrollBackward) 1f else 0f),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
         Column(
-            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll).navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (summary.isEmpty) {
@@ -144,14 +154,14 @@ fun YearSummarySheet(
             Text(stringResource(R.string.year_summary_months), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             MonthBars(summary)
             if (summary.topCategories.isNotEmpty()) {
-                Text(stringResource(R.string.month_summary_top), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                val label = stringResource(R.string.year_summary_vs_previous, "%s", summary.year - 1)
+                val comparable = summary.previousExpense > 0
+                SummaryCategoriesHeader(if (comparable) stringResource(R.string.year_summary_vs_previous, summary.year - 1) else null)
                 Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
                     summary.topCategories.forEach { c ->
                         SummaryCategoryRow(
                             c.category, categoryIcons[c.category], c.amount,
                             share = if (summary.expense > 0) (c.amount / summary.expense).toFloat() else 0f,
-                            delta = categoryDelta(c.amount, c.previousAmount, comparable = summary.previousExpense > 0) { label.replace("%s", it) },
+                            delta = categoryDelta(c.amount, c.previousAmount, comparable),
                         )
                     }
                 }
