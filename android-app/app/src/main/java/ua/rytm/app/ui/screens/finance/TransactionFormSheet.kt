@@ -385,6 +385,8 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
             val balanceAfter = vm.formBalanceAfter
             balanceAfter?.let { BalanceAfterLine(it.source, it.sourceCurrency) }
 
+            if (vm.form.canPassthrough) PassthroughEditor(vm)
+
             if (vm.form.type == TxType.TRANSFER) {
                 WalletChips(label = stringResource(R.string.transaction_wallet_target), wallets = vm.wallets, selectedId = vm.form.targetWalletId, onSelect = vm.form::onTargetWalletChange)
                 balanceAfter?.target?.let { BalanceAfterLine(it, balanceAfter.targetCurrency ?: "UAH") }
@@ -415,7 +417,7 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
 
             if (vm.form.type != TxType.TRANSFER) {
                 val categories = vm.categoriesByType[vm.form.type].orEmpty()
-                if (showMore && vm.form.canSplit && categories.size >= 2) SplitPartsEditor(vm, categories)
+                if (showMore && vm.form.canSplit && !vm.form.passthroughOn && categories.size >= 2) SplitPartsEditor(vm, categories)
             }
 
             // Daily entries need amount and category only. Anything already
@@ -627,6 +629,59 @@ private fun SplitPartsEditor(vm: FinanceViewModel, categories: List<String>) {
             Icon(RytmIcons.Add, contentDescription = null)
             Spacer(Modifier.width(RytmSpacing.sm))
             Text(stringResource(if (vm.form.splits.isEmpty()) R.string.split_add else R.string.split_add_part))
+        }
+    }
+}
+
+/** «Частина грошей не моя»: the user's share goes to income, the rest to a «до віддачі» credit wallet (Passthrough). */
+@Composable
+private fun PassthroughEditor(vm: FinanceViewModel) {
+    vm.holdWalletName = stringResource(R.string.passthrough_hold_name)
+    val on = vm.form.passthroughOn
+    Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = RytmDimens.TouchTarget)
+                .clip(RoundedCornerShape(RytmRadii.Control))
+                .clickable(role = Role.Switch) { vm.form.setPassthrough(!on) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.passthrough_toggle), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.passthrough_toggle_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Switch(checked = on, onCheckedChange = null)
+        }
+        if (on) {
+            val percentInvalid = vm.form.passthroughPercent == null
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
+                OutlinedTextField(
+                    value = vm.form.passthroughPercentText,
+                    onValueChange = vm.form::onPassthroughPercentChange,
+                    label = { Text(stringResource(R.string.passthrough_percent)) },
+                    isError = percentInvalid,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    modifier = Modifier.width(168.dp),
+                )
+                val currency = currencySymbol(vm.formWalletCurrency)
+                val text = vm.formPassthroughSplit?.let { (mine, rest) ->
+                    stringResource(
+                        R.string.passthrough_preview,
+                        ua.rytm.app.ui.maskedAmount("${formatMoney(mine)} $currency"),
+                        ua.rytm.app.ui.maskedAmount("${formatMoney(rest)} $currency"),
+                    )
+                } ?: if (percentInvalid) stringResource(R.string.passthrough_invalid_percent) else null
+                text?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (percentInvalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f)) }
+            }
+            val hold = vm.formHoldWallet
+            Text(
+                if (hold != null) stringResource(R.string.passthrough_hold) + ": " + hold.name
+                else stringResource(R.string.passthrough_hold_new, vm.holdWalletName),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
