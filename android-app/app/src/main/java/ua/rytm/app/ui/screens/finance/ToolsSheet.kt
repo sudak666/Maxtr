@@ -711,8 +711,10 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
  * місяцем раніше» on another, and neither said it compared the same days.
  */
 @Composable
-internal fun spendingVsMonthText(pct: Int, previous: java.time.YearMonth, partial: Boolean, withYear: Boolean = false): String {
-    val amount = formatPercent(kotlin.math.abs(pct))
+internal fun spendingVsMonthText(pct: Int, previous: java.time.YearMonth, partial: Boolean, withYear: Boolean = false, money: String? = null): String {
+    // With [money] the change reads «на 2 140 ₴ (45 %)»: a bare percent left
+    // the user to work out whether it was a lot (outside review, 2026-12-09).
+    val amount = formatPercent(kotlin.math.abs(pct)).let { if (money != null) "$money ($it)" else it }
     val year = if (withYear) " " + previous.year else ""
     return if (partial) {
         val month = monthGenitive(previous) + year
