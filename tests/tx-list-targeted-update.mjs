@@ -158,9 +158,15 @@ async function main() {
   // Without this, Windows Hello makes the page offer biometric unlock over everything (audit A-10).
   const browser = await chromium.launch({ ...(CHROMIUM_PATH ? { executablePath: CHROMIUM_PATH } : {}), args: ['--disable-features=WebAuthenticationUseNativeWinApi'] });
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    // No service worker: on dist/ its clients.claim() can take the page over
+    // mid-test, and its fetch handler then serves requests page.route() never
+    // sees (same reason as tests/receipt-scan-ui.mjs). Not what this test checks.
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    const page = await context.newPage();
     const pageErrors = [];
+    const consoleErrors = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
 
     await page.route('**/firebasejs/**firebase-app.js', (r) => r.fulfill({ contentType: 'application/javascript', body: STUB_APP }));
     await page.route('**/firebasejs/**firebase-app-check.js', (r) => r.fulfill({ contentType: 'application/javascript', body: STUB_APP_CHECK }));
@@ -202,11 +208,28 @@ async function main() {
     // view). ──
     await page.click('.fin-fab');
     await page.waitForSelector('#tx-form-modal', { state: 'visible' });
+    // The form is ready once it has a wallet and a date: clicking «Додати»
+    // before that fails validation and leaves the sheet open (the 30 s
+    // timeouts on main, 2026-12-09, gave no clue which field it was).
+    await page.waitForFunction(() => document.getElementById('fin-wallet')?.value && document.getElementById('fin-date')?.value, null, { timeout: 10000 });
     await page.fill('#fin-amount', '77.77');
     const marker = `targeted-update-new-${Date.now()}`;
     await page.fill('#fin-comment', marker);
     await page.click('#fin-submit-btn');
-    await page.waitForSelector('#tx-form-modal', { state: 'hidden' });
+    try {
+      await page.waitForSelector('#tx-form-modal', { state: 'hidden', timeout: 10000 });
+    } catch (e) {
+      const state = await page.evaluate(() => ({
+        toast: document.getElementById('toast')?.textContent?.trim() || '',
+        amount: document.getElementById('fin-amount')?.value,
+        wallet: document.getElementById('fin-wallet')?.value,
+        date: document.getElementById('fin-date')?.value,
+        category: document.getElementById('fin-category')?.value,
+        type: window.__RYTM_TEST_HOOKS__?.AppState?.currentFinanceType,
+        controlled: !!navigator.serviceWorker?.controller,
+      }));
+      throw new Error(`the form stayed open after «Додати»: ${JSON.stringify(state)}; console errors: ${JSON.stringify(consoleErrors.slice(-5))}`);
+    }
     await page.waitForTimeout(150);
 
     const markersAfterAdd = await page.evaluate(() => Array.from(document.querySelectorAll('.tx-item')).map((el) => el.dataset.txId + ':' + el.dataset.testMarker));

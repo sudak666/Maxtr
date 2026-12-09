@@ -371,7 +371,14 @@ const openNewTxModal = function(){
   const m=document.getElementById('tx-form-modal'); if(m) m.style.display='flex';
   // With a mouse and keyboard the amount is what you type first; on a phone
   // the keyboard would cover the form, so touch keeps the old focus.
-  if(window.matchMedia('(pointer:fine)').matches) setTimeout(()=>document.getElementById('fin-amount')?.focus(),60);
+  // Only if nothing in the form has the cursor yet: a field already being
+  // typed into lost its focus mid-word, and the rest of the comment landed
+  // in the amount («77.77e-1796…», CI dist-smoke 2026-12-09).
+  if(window.matchMedia('(pointer:fine)').matches) setTimeout(()=>{
+    const a=document.activeElement;
+    if(m&&a&&m.contains(a)&&a.matches('input,textarea,select,[contenteditable="true"]')) return;
+    document.getElementById('fin-amount')?.focus();
+  },60);
 };
 
 const closeTxModal = function(){
