@@ -632,6 +632,7 @@ internal fun MonthSummaryHost(viewModel: FinanceViewModel) {
             aiKey = { lang -> viewModel.aiKey(viewModel.shownMonthSummary, lang) },
             onAskAi = if (viewModel.aiInsightsAvailable) ({ lang, label -> viewModel.askAiInsight(viewModel.shownMonthSummary, lang, label) }) else null,
             onOpenYear = { viewModel.monthSummaryOpen = false; viewModel.openYearSummary(viewModel.shownMonthSummary.month.year) },
+            categoryIcons = viewModel.categoryIcons,
             onSharePdf = onSharePdf@{
                 if (!app.premiumRepository.isPremium.value) { pdfPaywallOpen = true; return@onSharePdf }
                 runCatching {
@@ -646,6 +647,7 @@ internal fun MonthSummaryHost(viewModel: FinanceViewModel) {
             onDismiss = { viewModel.yearSummaryOpen = false },
             onPrevYear = { viewModel.shiftSummaryYear(-1) },
             onNextYear = if (viewModel.canShowNextSummaryYear) ({ viewModel.shiftSummaryYear(1) }) else null,
+            categoryIcons = viewModel.categoryIcons,
         )
     }
 }

@@ -101,19 +101,23 @@ fun MonthSummarySheet(
     ai: FinanceViewModel.AiInsight? = null,
     aiKey: ((String) -> String)? = null,
     onAskAi: ((lang: String, label: (String) -> String) -> Unit)? = null,
+    categoryIcons: Map<String, String> = emptyMap(),
 ) {
     RytmModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        // The month and its arrows stay put while the figures scroll under
+        // them (outside review, 2026-12-09: scrolled down, the sheet no longer
+        // said which month it showed).
+        Row(Modifier.padding(horizontal = RytmSpacing.xl).padding(top = RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { RytmSheetTitle(stringResource(R.string.month_summary_title, monthName(summary.month))) }
+            if (onPrevMonth != null) {
+                androidx.compose.material3.IconButton(onClick = onPrevMonth) { Icon(RytmIcons.ChevronLeft, contentDescription = stringResource(R.string.month_summary_prev)) }
+                androidx.compose.material3.IconButton(onClick = { onNextMonth?.invoke() }, enabled = onNextMonth != null) { Icon(RytmIcons.ChevronRight, contentDescription = stringResource(R.string.month_summary_next)) }
+            }
+        }
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { RytmSheetTitle(stringResource(R.string.month_summary_title, monthName(summary.month))) }
-                if (onPrevMonth != null) {
-                    androidx.compose.material3.IconButton(onClick = onPrevMonth) { Icon(RytmIcons.ChevronLeft, contentDescription = stringResource(R.string.month_summary_prev)) }
-                    androidx.compose.material3.IconButton(onClick = { onNextMonth?.invoke() }, enabled = onNextMonth != null) { Icon(RytmIcons.ChevronRight, contentDescription = stringResource(R.string.month_summary_next)) }
-                }
-            }
             if (summary.isEmpty) {
                 Text(stringResource(R.string.month_summary_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
@@ -127,7 +131,7 @@ fun MonthSummarySheet(
             // The month-over-month change, in the words Finance and Analytics use.
             summary.expenseChangePercent?.let { pct ->
                 Text(
-                    spendingVsMonthText(pct, summary.month.minusMonths(1), partial = summary.partial),
+                    spendingVsMonthText(pct, summary.month.minusMonths(1), partial = summary.partial, money = uah(kotlin.math.abs(summary.expense - summary.previousExpense))),
                     style = MaterialTheme.typography.bodyMedium,
                     color = when {
                         pct <= -SAME_PACE_BAND -> RytmSemantic.income
@@ -143,6 +147,7 @@ fun MonthSummarySheet(
                 fontWeight = FontWeight.Bold,
                 color = if (net >= 0) RytmSemantic.income else RytmSemantic.expense,
             )
+            SpentShareLine(summary.income, summary.expense)
             MonthStories(summary)
             if (onAskAi != null && aiKey != null) {
                 val lang = if (LocalConfiguration.current.locales[0].language == "en") "en" else "uk"
@@ -152,20 +157,16 @@ fun MonthSummarySheet(
             }
             if (summary.topCategories.isNotEmpty()) {
                 Text(stringResource(R.string.month_summary_top), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                summary.topCategories.forEach { c ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(localizedDomainText(c.category), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(uah(c.amount), fontWeight = FontWeight.SemiBold)
-                            if (c.previousAmount > 0) {
-                                val diff = Math.round((c.amount - c.previousAmount) / c.previousAmount * 100).toInt()
-                                Text(
-                                    stringResource(R.string.month_summary_vs_previous, formatPercent((if (diff >= 0) "+" else "−") + kotlin.math.abs(diff))),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                // Same days as the line above while the month runs, so the two never disagree.
+                val vsLabel = if (summary.partial) R.string.month_summary_vs_same_days else R.string.month_summary_vs_previous
+                Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
+                    summary.topCategories.forEach { c ->
+                        val label = stringResource(vsLabel, "%s")
+                        SummaryCategoryRow(
+                            c.category, categoryIcons[c.category], c.amount,
+                            share = if (summary.expense > 0) (c.amount / summary.expense).toFloat() else 0f,
+                            delta = categoryDelta(c.amount, c.previousAmount, comparable = summary.previousExpense > 0) { label.replace("%s", it) },
+                        )
                     }
                 }
             }
@@ -195,6 +196,17 @@ fun MonthSummarySheet(
             Spacer(Modifier.size(8.dp))
         }
     }
+}
+
+/** «Витрачено 20 % доходу»: how much of the income the spending took, under «Залишилось». */
+@Composable
+internal fun SpentShareLine(income: Double, expense: Double) {
+    if (income <= 0 || expense <= 0) return
+    Text(
+        stringResource(R.string.month_summary_spent_share, formatPercent(Math.round(expense / income * 100).toInt())),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** "Explain the month" by Gemini: asked on tap only, since it sends category totals off the phone. */
@@ -263,7 +275,9 @@ internal data class Story(val label: String, val value: String, val caption: Str
 private fun MonthStories(summary: MonthSummary) {
     val locale = LocalConfiguration.current.locales[0]
     val stories = buildList {
-        if (summary.days > 0) add(Story(
+        // «0 з 9» opened the recap with its gloomiest fact on the biggest card
+        // (outside review, 2026-12-09): the card only shows a day to be glad of.
+        if (summary.days > 0 && summary.noSpendDays > 0) add(Story(
             stringResource(R.string.story_no_spend_days),
             stringResource(R.string.story_no_spend_value, summary.noSpendDays, summary.days),
             if (summary.longestNoSpendRun >= 2) pluralStringResource(R.plurals.story_no_spend_run, summary.longestNoSpendRun, summary.longestNoSpendRun) else null,
@@ -349,7 +363,7 @@ internal fun StoryPager(stories: List<Story>) {
                 androidx.compose.foundation.layout.Box(
                     Modifier
                         .padding(horizontal = 2.dp)
-                        .size(8.dp)
+                        .size(6.dp)
                         .drawBehind {
                             val off = (pager.currentPage - i + pager.currentPageOffsetFraction).let { kotlin.math.abs(it) }.coerceIn(0f, 1f)
                             val t = 1f - off

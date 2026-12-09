@@ -541,10 +541,13 @@
     <string name="month_summary_card_title">Підсумок місяця: %1$s</string>
     <string name="month_summary_card_body">Витрати %1$s — подивитись, куди пішли гроші</string>
     <string name="month_summary_empty">За цей місяць операцій немає.</string>
-    <string name="month_summary_saved">Залишилось +%1$s</string>
+    <string name="month_summary_saved">Залишилось %1$s</string>
     <string name="month_summary_overspent">Витрачено більше, ніж заробили: −%1$s</string>
     <string name="month_summary_top">Найбільші категорії</string>
-    <string name="month_summary_vs_previous">%1$s до попереднього</string>
+    <string name="month_summary_vs_previous">%1$s до минулого місяця</string>
+    <string name="month_summary_vs_same_days">%1$s до тих самих днів</string>
+    <string name="month_summary_spent_share">Витрачено %1$s доходу</string>
+    <string name="summary_category_new">нова</string>
     <string name="month_summary_notification_body">Витрати %1$s · дохід %2$s. Торкнись, щоб подивитись.</string>
     <string name="month_summary_notification_hidden">Торкнись, щоб подивитись, куди пішли гроші.</string>
     <string name="finance_settle_line">Щоб порівну: %1$s → %2$s %3$s</string>
@@ -804,10 +807,10 @@
     <string name="budgets_add_limit">Додати ліміт</string>
     <string name="profile_add_name">Додати ім’я</string>
     <string name="ai_summary_title">ШІ-підсумок</string>
-    <string name="ai_summary_body">Gemini пояснить місяць кількома реченнями: що змінилося і де можна заощадити.</string>
+    <string name="ai_summary_body">Gemini коротко пояснить, що змінилося і де заощадити.</string>
     <string name="ai_summary_ask">Пояснити місяць</string>
     <string name="ai_summary_loading">Готуємо підсумок…</string>
-    <string name="ai_summary_privacy">Надсилаються лише підсумки: суми по категоріях і кількість операцій — без самих операцій, коментарів і гаманців.</string>
+    <string name="ai_summary_privacy">Надсилаються лише суми по категоріях — без операцій і коментарів.</string>
     <string name="ai_summary_disclaimer">Згенеровано ШІ (Gemini) · може помилятися, цифри вище точні</string>
     <string name="ai_summary_failed">Не вдалося підготувати підсумок. Перевір інтернет і спробуй ще раз.</string>
     <string name="ai_summary_limit">На сьогодні ліміт ШІ-підсумків вичерпано. Спробуй завтра.</string>
@@ -1065,7 +1068,6 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="year_summary_less">Витрати на %1$s менші, ніж у %2$d</string>
     <string name="year_summary_same">Витрати майже як у %1$d</string>
     <string name="year_summary_months">Витрати по місяцях</string>
-    <string name="year_summary_share">%1$s усіх витрат</string>
     <string name="year_summary_vs_previous">%1$s до %2$d</string>
     <string name="story_priciest_month">Найдорожчий місяць</string>
     <string name="story_cheapest_month">Найощадливіший місяць</string>

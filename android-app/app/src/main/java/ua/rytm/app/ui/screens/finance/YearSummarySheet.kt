@@ -92,17 +92,19 @@ fun YearSummarySheet(
     onDismiss: () -> Unit,
     onPrevYear: () -> Unit,
     onNextYear: (() -> Unit)?,
+    categoryIcons: Map<String, String> = emptyMap(),
 ) {
     RytmModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        // The year and its arrows stay put while the figures scroll, as in the month recap.
+        Row(Modifier.padding(horizontal = RytmSpacing.xl).padding(top = RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { RytmSheetTitle(stringResource(R.string.year_summary_title, summary.year)) }
+            IconButton(onClick = onPrevYear) { Icon(RytmIcons.ChevronLeft, contentDescription = stringResource(R.string.action_previous_year)) }
+            IconButton(onClick = { onNextYear?.invoke() }, enabled = onNextYear != null) { Icon(RytmIcons.ChevronRight, contentDescription = stringResource(R.string.action_next_year)) }
+        }
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { RytmSheetTitle(stringResource(R.string.year_summary_title, summary.year)) }
-                IconButton(onClick = onPrevYear) { Icon(RytmIcons.ChevronLeft, contentDescription = stringResource(R.string.action_previous_year)) }
-                IconButton(onClick = { onNextYear?.invoke() }, enabled = onNextYear != null) { Icon(RytmIcons.ChevronRight, contentDescription = stringResource(R.string.action_next_year)) }
-            }
             if (summary.isEmpty) {
                 Text(stringResource(R.string.year_summary_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
@@ -137,31 +139,20 @@ fun YearSummarySheet(
                 fontWeight = FontWeight.Bold,
                 color = if (net >= 0) RytmSemantic.income else RytmSemantic.expense,
             )
+            SpentShareLine(summary.income, summary.expense)
             YearStories(summary)
             Text(stringResource(R.string.year_summary_months), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             MonthBars(summary)
             if (summary.topCategories.isNotEmpty()) {
                 Text(stringResource(R.string.month_summary_top), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                summary.topCategories.forEach { c ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(localizedDomainText(c.category), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (summary.expense > 0) Text(
-                                stringResource(R.string.year_summary_share, formatPercent(Math.round(c.amount / summary.expense * 100).toInt())),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(uah(c.amount), fontWeight = FontWeight.SemiBold)
-                            if (c.previousAmount > 0) {
-                                val diff = Math.round((c.amount - c.previousAmount) / c.previousAmount * 100).toInt()
-                                Text(
-                                    stringResource(R.string.year_summary_vs_previous, formatPercent((if (diff >= 0) "+" else "−") + kotlin.math.abs(diff)), summary.year - 1),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                val label = stringResource(R.string.year_summary_vs_previous, "%s", summary.year - 1)
+                Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
+                    summary.topCategories.forEach { c ->
+                        SummaryCategoryRow(
+                            c.category, categoryIcons[c.category], c.amount,
+                            share = if (summary.expense > 0) (c.amount / summary.expense).toFloat() else 0f,
+                            delta = categoryDelta(c.amount, c.previousAmount, comparable = summary.previousExpense > 0) { label.replace("%s", it) },
+                        )
                     }
                 }
             }
@@ -182,7 +173,7 @@ private fun YearStories(summary: YearSummary) {
         summary.favouritePlace?.let { p ->
             add(Story(stringResource(R.string.story_favourite_place), p.name, pluralStringResource(R.plurals.story_place_visits, p.count, p.count, uah(p.amount))))
         }
-        if (summary.days > 0) add(Story(
+        if (summary.days > 0 && summary.noSpendDays > 0) add(Story(
             stringResource(R.string.story_no_spend_days),
             stringResource(R.string.story_no_spend_value, summary.noSpendDays, summary.days),
             null,
