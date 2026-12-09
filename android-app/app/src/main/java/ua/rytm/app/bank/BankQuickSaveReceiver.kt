@@ -93,6 +93,8 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
             amount = prefill.amount, currency = wallet.currency, date = today,
             walletId = wallet.id, category = category, subcategory = subcategoryFor(app, prefill.isIncome, prefill.comment, category),
             comment = prefill.comment?.takeIf { it.isNotBlank() },
+            // The push's time, not the tap's: an income tapped after a later purchase still came first.
+            createdAt = BankNotificationListener.createdAtFor(prefill.at),
             createdBy = me?.uid, createdByName = me?.displayName?.takeIf { it.isNotBlank() } ?: me?.email?.substringBefore('@'),
         )
         app.transactionsSyncRepository.saveTransaction(path.first, path.second, tx.toEntity())
