@@ -545,6 +545,15 @@
     <string name="split_remove">Remove part</string>
     <string name="split_remainder">Rest in “%1$s”: %2$s</string>
     <string name="split_invalid">Parts must be above 0 and add up to less than the total</string>
+    <string name="passthrough_toggle">Part of this is not mine</string>
+    <string name="passthrough_toggle_hint">Pass-through: you keep a share, the rest goes on</string>
+    <string name="passthrough_percent" formatted="false">My share, %</string>
+    <string name="passthrough_preview">Yours: %1$s · to pass on: %2$s</string>
+    <string name="passthrough_hold">Keep the debt in</string>
+    <string name="passthrough_hold_new">A new «%1$s» wallet (Credit): it shows how much is still to pass on.</string>
+    <string name="passthrough_hold_name">To pass on</string>
+    <string name="passthrough_invalid_percent" formatted="false">Share must be 0 to 99 %</string>
+    <string name="passthrough_saved">Yours %1$s, to pass on %2$s («%3$s»)</string>
     <string name="split_saved">Transactions saved: %1$d</string>
     <string name="month_report_title">Financial report · %1$s</string>
     <string name="month_report_net">Net</string>

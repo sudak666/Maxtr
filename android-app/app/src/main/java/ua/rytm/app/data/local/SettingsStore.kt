@@ -40,6 +40,7 @@ class SettingsStore(private val context: Context) {
     private val showBalanceAfterKey = booleanPreferencesKey("show_balance_after")
     private val amountCalculatorKey = booleanPreferencesKey("amount_calculator")
     private val bankAutoSaveKey = booleanPreferencesKey("bank_auto_save")
+    private val passthroughKey = stringPreferencesKey("passthrough_last")
     // "uid|validUntilMillis": the old bare boolean had no owner and no end.
     private val premiumCacheKey = stringPreferencesKey("premium_cache")
     private val onboardingCompleteKey = booleanPreferencesKey("onboarding_complete")
@@ -76,6 +77,9 @@ class SettingsStore(private val context: Context) {
     /** «+ − × ÷» over the keyboard in the amount field (on by default, like mono). */
     val amountCalculator: Flow<Boolean> = context.settingsDataStore.data.map { it[amountCalculatorKey] ?: true }
     suspend fun setAmountCalculator(on: Boolean) { context.settingsDataStore.edit { it[amountCalculatorKey] = on } }
+    /** «percent|walletId» of the last income with someone else's share, so the next one starts there. */
+    val passthroughLast: Flow<String> = context.settingsDataStore.data.map { it[passthroughKey].orEmpty() }
+    suspend fun setPassthroughLast(percent: String, walletId: String) { context.settingsDataStore.edit { it[passthroughKey] = "$percent|$walletId" } }
 
     /** The last server "yes": whose it was and until when it may stand offline. */
     val premiumCache: Flow<PremiumCache?> = context.settingsDataStore.data.map { prefs ->

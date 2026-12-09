@@ -27,6 +27,8 @@ class TransactionFormState(
     private val frequentOf: (TxType) -> List<String>,
     private val autoRules: () -> List<AutoRuleEntity>,
     private val onMessage: (FinanceMessage) -> Unit,
+    /** «percent|walletId» of the last pass-through income (Passthrough.parseLast). */
+    private val passthroughLast: () -> String = { "" },
 ) {
     var sheetVisible by mutableStateOf(false)
         private set
@@ -69,6 +71,36 @@ class TransactionFormState(
 
     val canSplit: Boolean get() = editingTxId == null && type != TxType.TRANSFER
 
+    /** Part of a new income is someone else's money (Passthrough). */
+    var passthroughOn by mutableStateOf(false)
+        private set
+    /** The user's own share, in percent. */
+    var passthroughPercentText by mutableStateOf(Passthrough.DEFAULT_PERCENT)
+        private set
+    /** The credit wallet that holds what is owed; blank = create «До віддачі» on save. */
+    var holdWalletId by mutableStateOf("")
+        private set
+    val canPassthrough: Boolean get() = editingTxId == null && type == TxType.INCOME
+    val passthroughPercent: Double? get() = Passthrough.parsePercent(passthroughPercentText)
+
+    fun setPassthrough(on: Boolean) {
+        passthroughOn = on && canPassthrough
+        if (passthroughOn) {
+            splits = emptyList()
+            val (percent, wallet) = Passthrough.parseLast(passthroughLast())
+            passthroughPercentText = percent
+            if (holdWalletId.isEmpty()) holdWalletId = wallet
+        }
+        clearError()
+        persist()
+    }
+    fun onPassthroughPercentChange(text: String) {
+        passthroughPercentText = text.filter { it.isDigit() || it == ',' || it == '.' }.take(5)
+        clearError()
+        persist()
+    }
+    fun onHoldWalletChange(id: String) { holdWalletId = id; persist() }
+
     /** What stays in the form's own category: total minus the parts; null without a split. */
     val splitRemainder: Double? by derivedStateOf {
         if (splits.isEmpty()) null
@@ -94,6 +126,8 @@ class TransactionFormState(
         comment = ""
         selectedTagIds = emptyList()
         splits = emptyList()
+        passthroughOn = false
+        holdWalletId = ""
         clearError()
         sheetVisible = true
         persist()
@@ -112,6 +146,7 @@ class TransactionFormState(
         comment = tx.comment.orEmpty()
         selectedTagIds = tx.tags
         splits = emptyList()
+        passthroughOn = false
         clearError()
         sheetVisible = true
         persist()
@@ -120,7 +155,7 @@ class TransactionFormState(
     fun close() { sheetVisible = false; persist() }
 
     /** After a successful save. */
-    fun finishSaved() { splits = emptyList(); sheetVisible = false; persist() }
+    fun finishSaved() { splits = emptyList(); passthroughOn = false; sheetVisible = false; persist() }
 
     fun onTypeChange(type: TxType) {
         this.type = type
@@ -128,6 +163,7 @@ class TransactionFormState(
         subcategory = null
         // Parts were picked from the other type's categories.
         splits = emptyList()
+        if (type != TxType.INCOME) passthroughOn = false
         persist()
     }
 
@@ -184,6 +220,7 @@ class TransactionFormState(
 
     fun addSplitPart() {
         val cats = categoriesOf(type)
+        passthroughOn = false
         val used = splits.map { it.category }.toSet() + listOfNotNull(category)
         splits = splits + SplitPart(cats.firstOrNull { it !in used } ?: cats.firstOrNull().orEmpty(), "")
         clearError()
@@ -233,6 +270,9 @@ class TransactionFormState(
             selectedTagIds.joinToString("\u001f"),
             splits.joinToString("\u001d") { it.category + "\u001e" + it.amountText },
             receivedText,
+            if (passthroughOn) "1" else "0",
+            passthroughPercentText,
+            holdWalletId,
         )
     }
 
@@ -253,6 +293,9 @@ class TransactionFormState(
         splits = saved.getOrNull(11).orEmpty().split("\u001d").filter { it.isNotEmpty() }
             .map { it.split("\u001e").let { p -> SplitPart(p[0], p.getOrElse(1) { "" }) } }
         receivedText = saved.getOrNull(12).orEmpty()
+        passthroughOn = saved.getOrNull(13) == "1"
+        passthroughPercentText = saved.getOrNull(14)?.takeIf { it.isNotEmpty() } ?: Passthrough.DEFAULT_PERCENT
+        holdWalletId = saved.getOrNull(15).orEmpty()
     }
 
     private companion object { const val DRAFT_KEY = "tx_draft" }

@@ -365,6 +365,7 @@ class FinanceViewModel(
         auth.currentUser?.uid?.let { uid ->
             settingsStore?.dismissedSubscriptions(uid)?.onEach { dismissedSubscriptions = it }?.catch { }?.launchIn(viewModelScope)
             settingsStore?.monthSummarySeen(uid)?.onEach { monthSummarySeen = it }?.catch { }?.launchIn(viewModelScope)
+            settingsStore?.passthroughLast?.onEach { passthroughLast = it }?.catch { }?.launchIn(viewModelScope)
             if (settingsStore != null) viewModelScope.launch {
                 val (ownerUid, profileId) = runCatching { activeProfilePath() }.getOrNull() ?: return@launch
                 settingsStore.bankBalances(ownerUid, profileId).catch { }.collect { bankBalances = it }
@@ -620,7 +621,28 @@ class FinanceViewModel(
         frequentOf = { frequentCategoriesOf(it) },
         autoRules = { autoRules },
         onMessage = { pendingMessage = it },
+        passthroughLast = { passthroughLast },
     )
+
+    /** «percent|walletId» of the last pass-through income. */
+    private var passthroughLast = ""
+
+    /** Credit wallets in the form wallet's currency: where someone else's money is held until it goes on. */
+    val formHoldWallets: List<Wallet> get() = wallets.filter { it.kind == "credit" && it.currency == formWalletCurrency && it.id != form.walletId }
+
+    /**
+     * The wallet used last time, else one named «До віддачі»; null = it is
+     * created on save. Never just any credit wallet: on the A51's test account
+     * that picked a real credit card and would have parked the debt there.
+     */
+    val formHoldWallet: Wallet? get() = formHoldWallets.let { list -> list.firstOrNull { it.id == form.holdWalletId } ?: list.firstOrNull { it.name.equals(holdWalletName, ignoreCase = true) } }
+
+    /** (mine, to give back) for the pass-through line under the percent. */
+    val formPassthroughSplit: Pair<Double, Double>? get() {
+        val amount = form.amountValue?.takeIf { it > 0 } ?: return null
+        val percent = form.passthroughPercent ?: return null
+        return Passthrough.split(amount, percent)
+    }
 
     var isSaving by mutableStateOf(false)
         private set
@@ -814,6 +836,13 @@ class FinanceViewModel(
             form.showError(TxFormField.AMOUNT, R.string.split_invalid)
             return
         }
+        val passthrough = form.passthroughOn && form.canPassthrough
+        if (passthrough) {
+            val percent = form.passthroughPercent
+            if (percent == null) { form.showError(null, R.string.passthrough_invalid_percent); return }
+            savePassthrough(amount, percent, draft)
+            return
+        }
 
         val srcCur = formWalletCurrency
         var targetAmount: Double? = null
@@ -902,6 +931,78 @@ class FinanceViewModel(
             isSaving = false
         }
     }
+
+    /**
+     * Income of the user's share plus a transfer of the rest from the «до
+     * віддачі» credit wallet (created here on first use) into the receiving
+     * wallet. See [Passthrough].
+     */
+    private fun savePassthrough(amount: Double, percent: Double, draft: TransactionDraft) {
+        val (mine, rest) = Passthrough.split(amount, percent)
+        val currency = formWalletCurrency
+        val receiving = form.walletId
+        val me = auth.currentUser
+        val by = me?.uid
+        val byName = me?.displayName?.takeIf { it.isNotBlank() } ?: me?.email?.substringBefore('@')
+        val now = System.currentTimeMillis()
+        val existingHold = formHoldWallet
+        val percentText = form.passthroughPercentText.trim()
+        isSaving = true
+        viewModelScope.launch {
+            runCatching {
+                val (ownerUid, profileId) = activeProfilePath()
+                val hold = existingHold ?: Wallet(
+                    id = java.util.UUID.randomUUID().toString(),
+                    name = holdWalletName,
+                    colorHex = PALETTE[wallets.size % PALETTE.size],
+                    currency = currency,
+                    icon = "card",
+                    kind = "credit",
+                ).also { w ->
+                    val before = repository.walletSnapshot()
+                    try {
+                        repository.addWallet(w)
+                        walletsSync?.saveWalletsSnapshot(ownerUid, profileId)
+                    } catch (e: Exception) {
+                        repository.replaceWallets(before)
+                        throw e
+                    }
+                }
+                if (mine > 0) {
+                    val income = Transaction(
+                        id = java.util.UUID.randomUUID().toString(), type = TxType.INCOME, amount = mine, currency = currency,
+                        date = form.date, walletId = receiving, category = draft.category ?: BuiltinCategories.OTHER,
+                        subcategory = draft.subcategory, comment = draft.comment.ifBlank { null }, tags = form.selectedTagIds,
+                        createdAt = now, createdBy = by, createdByName = byName,
+                    )
+                    syncRepository.saveTransaction(ownerUid, profileId, income.toEntity())
+                    repository.upsertTransaction(income)
+                }
+                if (rest > 0) {
+                    val transfer = Transaction(
+                        id = java.util.UUID.randomUUID().toString(), type = TxType.TRANSFER, amount = rest, currency = currency,
+                        date = form.date, walletId = hold.id, targetWalletId = receiving, targetAmount = rest, targetCurrency = currency,
+                        category = BuiltinCategories.TRANSFER, comment = draft.comment.ifBlank { null }, tags = form.selectedTagIds,
+                        createdAt = now + 1, createdBy = by, createdByName = byName,
+                    )
+                    syncRepository.saveTransaction(ownerUid, profileId, transfer.toEntity())
+                    repository.upsertTransaction(transfer)
+                }
+                runCatching { settingsStore?.setPassthroughLast(percentText, hold.id) }
+                passthroughLast = "$percentText|${hold.id}"
+                hold.name
+            }.onSuccess { name ->
+                pendingMessage = FinanceMessage(R.string.passthrough_saved, listOf(formatMoney(mine), formatMoney(rest), name))
+                form.finishSaved()
+            }.onFailure {
+                form.showError(null, R.string.transaction_save_failed)
+            }
+            isSaving = false
+        }
+    }
+
+    /** Name of the credit wallet made on the first pass-through income; set by the screen in the app's language. */
+    var holdWalletName = "До віддачі"
 
     private suspend fun activeProfilePath(): Pair<String, String> {
         val accountUid = checkNotNull(auth.currentUser?.uid) { "Потрібна авторизація" }

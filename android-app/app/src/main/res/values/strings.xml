@@ -555,6 +555,15 @@
     <string name="split_remove">Прибрати частину</string>
     <string name="split_remainder">Решта в «%1$s»: %2$s</string>
     <string name="split_invalid">Частини мають бути більші за 0 і разом менші за суму</string>
+    <string name="passthrough_toggle">Частина грошей не моя</string>
+    <string name="passthrough_toggle_hint">Транзит: тобі лише відсоток, решту віддаси</string>
+    <string name="passthrough_percent" formatted="false">Моя частка, %</string>
+    <string name="passthrough_preview">Тобі: %1$s · віддати: %2$s</string>
+    <string name="passthrough_hold">Борг тримати в</string>
+    <string name="passthrough_hold_new">Створю гаманець «%1$s» (тип «Кредит»): у ньому буде видно, скільки ще віддати.</string>
+    <string name="passthrough_hold_name">До віддачі</string>
+    <string name="passthrough_invalid_percent" formatted="false">Частка — від 0 до 99 %</string>
+    <string name="passthrough_saved">Тобі %1$s, до віддачі %2$s («%3$s»)</string>
     <string name="split_saved">Збережено операцій: %1$d</string>
     <string name="month_report_title">Фінансовий звіт · %1$s</string>
     <string name="month_report_net">Різниця</string>
