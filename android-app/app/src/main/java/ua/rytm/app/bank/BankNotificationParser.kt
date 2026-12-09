@@ -40,6 +40,16 @@ object BankNotificationParser {
         "com.izibank.app",                 // izibank
     )
 
+    /**
+     * Google Pay's tap-to-pay pushes come from Play services, which posts much
+     * else too: only its payment channels are read ([isPaymentNotification]).
+     */
+    const val GPAY_PACKAGE = "com.google.android.gms"
+
+    /** A bank app's push, or Google Pay's payment one; nothing else is ever read. */
+    fun isPaymentNotification(packageName: String, channelId: String?): Boolean =
+        packageName in BANK_PACKAGES || (packageName == GPAY_PACKAGE && channelId?.startsWith("gms.pay") == true)
+
     /** Words a user is likely to put in a wallet's name for each bank ("monobank", "Картка ПУМБ"). */
     private val bankNameWords = mapOf(
         "com.ftband.mono" to listOf("mono", "моно"),
@@ -57,18 +67,23 @@ object BankNotificationParser {
     private val currencyMap = mapOf("₴" to "UAH", "грн" to "UAH", "uah" to "UAH", "$" to "USD", "usd" to "USD", "€" to "EUR", "eur" to "EUR")
     private const val CUR = "(₴|грн\\.?|uah|usd|eur|\\$|€)"
     // sign? number (spaces/nbsp as thousands, , or . decimals) currency — or currency before the number.
-    private val amountAfter = Regex("([−\\-+]?)\\s*(\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)\\s*$CUR", RegexOption.IGNORE_CASE)
-    private val amountBefore = Regex("([−\\-+]?)\\s*$CUR\\s*(\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)", RegexOption.IGNORE_CASE)
+    private val amountAfter = Regex("([−\\-+]?)\\s*(\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)[ \\u00A0\\u202F]*$CUR", RegexOption.IGNORE_CASE)
+    // Number and currency on one line: «MAHAZYN 257⏎UAH 474.67» read 257 (Google Pay, 2026-12-09).
+    private val amountBefore = Regex("([−\\-+]?)\\s*$CUR[ \\u00A0\\u202F]*(\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)", RegexOption.IGNORE_CASE)
     private val balanceWords = Regex("(баланс|залишок|доступно|ліміт|balance|available|limit)\\s*:?\\s*$", RegexOption.IGNORE_CASE)
     private val limitWords = Regex("(ліміт|limit)\\s*:?\\s*$", RegexOption.IGNORE_CASE)
     private val expenseWords =Regex("списан|оплат|покупк|купівл|платіж|зняття|переказ на|withdraw|purchase|payment", RegexOption.IGNORE_CASE)
     private val incomeWords = Regex("зарахуван|поповнен|надходжен|переказ від|повернен|refund|received", RegexOption.IGNORE_CASE)
     private val senderLine = Regex("(^|\\n)\\s*від\\s*:", RegexOption.IGNORE_CASE)
-    private val cashbackWords = Regex("кешбек|cashback", RegexOption.IGNORE_CASE)
-    private val cardMask = Regex("\\*{1,4}\\d{2,4}|\\d{4}\\s?\\*{2,}")
+    private val declinedWords = Regex("відхилен|не вдалося|не пройш|недостатньо коштів|declined|failed|unsuccessful|insufficient", RegexOption.IGNORE_CASE)
+    private val cashbackWords =Regex("кешбек|cashback", RegexOption.IGNORE_CASE)
+    private val cardMask = Regex("\\*{1,4}\\d{2,4}|\\d{4}\\s?\\*{2,}|[•∙]{2,}\\s?\\d{2,4}")
+    // Banks write «*5536»; Google Pay «Mastercard •••• 5536».
+    private val accountMask = Regex("\\*(\\d{2,4})|[•∙]{2,}\\s?(\\d{4})")
+    private val cardBrand = Regex("^(visa|mastercard|maestro|google pay|гаманець|wallet)\\b.*", RegexOption.IGNORE_CASE)
 
     fun parse(packageName: String, title: String?, text: String?): BankSuggestion? {
-        if (packageName !in BANK_PACKAGES) return null
+        if (packageName !in BANK_PACKAGES && packageName != GPAY_PACKAGE) return null
         val full = listOfNotNull(title, text).joinToString("\n").trim()
         if (full.isEmpty()) return null
 
@@ -89,6 +104,8 @@ object BankNotificationParser {
         }
         val amount = number?.let(::toNumber)?.takeIf { it > 0 } ?: return null
         val currency = currencyOf(cur)
+        // A declined payment moved no money.
+        if (declinedWords.containsMatchIn(full)) return null
 
         val isIncome = when {
             sign == "+" -> true
@@ -99,6 +116,8 @@ object BankNotificationParser {
             // "Кешбек 1.50₴" under a purchase is not income; only a push that leads with cashback is.
             cashbackWords.containsMatchIn(full.substring(0, end)) -> true
             expenseWords.containsMatchIn(full) -> false
+            // Google Pay pushes only what the phone paid: «KOLO · 260,50 грн».
+            packageName == GPAY_PACKAGE -> false
             else -> return null
         }
 
@@ -111,10 +130,11 @@ object BankNotificationParser {
                     !line.contains(Regex("баланс|залишок|доступно|ліміт|кешбек|cashback|balance|available", RegexOption.IGNORE_CASE)) &&
                     !amountAfter.containsMatchIn(line) && !amountBefore.containsMatchIn(line) &&
                     !cardMask.containsMatchIn(line) && !line.startsWith("Картка", ignoreCase = true) &&
+                    !cardBrand.matches(line) &&
                     line.any { it.isLetter() }
             }
         // Card/account mask ("*5536"), shown on transfer suggestions as "*5536 → *3924".
-        val account = Regex("\\*\\d{2,4}").find(full)?.value
+        val account = accountMask.find(full)?.let { m -> "*" + m.groupValues[1].ifEmpty { m.groupValues[2] } }
         // A balance in another currency than the payment can't be checked against one wallet.
         val bal = balance?.takeIf { currencyOf(it.second) == currency }?.first
         return BankSuggestion(isIncome, amount, currency, merchant, account, bal)

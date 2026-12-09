@@ -215,6 +215,11 @@ class SettingsStore(private val context: Context) {
     fun monthSummarySeen(uid: String): Flow<String?> = context.settingsDataStore.data.map { it[summarySeenKey(uid)] }
     suspend fun setMonthSummarySeen(uid: String, month: String) { context.settingsDataStore.edit { it[summarySeenKey(uid)] = month } }
 
+    // Last year whose recap (YearSummary) card was opened or closed, "yyyy", per account.
+    private fun yearSummarySeenKey(uid: String) = stringPreferencesKey("year_summary_seen_$uid")
+    fun yearSummarySeen(uid: String): Flow<String?> = context.settingsDataStore.data.map { it[yearSummarySeenKey(uid)] }
+    suspend fun setYearSummarySeen(uid: String, year: String) { context.settingsDataStore.edit { it[yearSummarySeenKey(uid)] = year } }
+
     private fun summaryNotifiedKey(uid: String) = stringPreferencesKey("month_summary_notified_$uid")
     fun monthSummaryNotified(uid: String): Flow<String?> = context.settingsDataStore.data.map { it[summaryNotifiedKey(uid)] }
     suspend fun setMonthSummaryNotified(uid: String, month: String) { context.settingsDataStore.edit { it[summaryNotifiedKey(uid)] = month } }

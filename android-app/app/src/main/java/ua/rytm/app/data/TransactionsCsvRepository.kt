@@ -73,8 +73,62 @@ class TransactionsCsvRepository(
         return "\uFEFF" + (listOf(dialect.header) + rows).joinToString("\r\n") { row -> row.joinToString(";") { csvEscape(it) } }
     }
 
-    suspend fun parse(text: String): CsvImportPreview {
-        val rows = parseCsv(text)
+    /**
+     * The same columns as [export] in a real Excel file: dates and sums as
+     * numbers (sortable, summable), plus a sheet of totals per month and currency.
+     */
+    suspend fun exportXlsx(language: String): ByteArray {
+        val wallets = db.walletDao().getAllOnce().associateBy { it.id }
+        val transactions = db.transactionDao().getAllOnce()
+        require(transactions.isNotEmpty()) { "Немає транзакцій для експорту" }
+        val dialect = csvDialect(language)
+        val sorted = transactions.sortedWith(compareBy({ it.date }, { it.createdAt }))
+        val rows = sorted.map { tx ->
+            val date = runCatching { LocalDate.parse(tx.date.take(10)) }.getOrNull()
+            listOf(
+                date?.let { XlsxWriter.Day(it) } ?: XlsxWriter.Text(tx.date),
+                XlsxWriter.Text(when (tx.type.uppercase()) { "INCOME" -> dialect.income; "EXPENSE" -> dialect.expense; else -> dialect.transfer }),
+                XlsxWriter.Text(tx.category),
+                XlsxWriter.Text(tx.subcategory.orEmpty()),
+                XlsxWriter.Text(wallets[tx.walletId]?.name.orEmpty()),
+                XlsxWriter.Money(tx.amount),
+                XlsxWriter.Text(tx.currency),
+                XlsxWriter.Text(tx.targetWalletId?.let { wallets[it]?.name }.orEmpty()),
+                tx.targetAmount?.let { XlsxWriter.Money(it) } ?: XlsxWriter.Empty,
+                XlsxWriter.Text(tx.targetCurrency.orEmpty()),
+                XlsxWriter.Text(tx.comment.orEmpty()),
+            )
+        }
+        val en = language == "en"
+        val monthly = sorted.filter { it.type.uppercase() != "TRANSFER" }
+            .groupBy { it.date.take(7) to it.currency }
+            .toSortedMap(compareBy<Pair<String, String>>({ it.first }, { it.second }))
+            .map { (key, list) ->
+                val income = list.filter { it.type.uppercase() == "INCOME" }.sumOf { it.amount }
+                val expense = list.filter { it.type.uppercase() == "EXPENSE" }.sumOf { it.amount }
+                listOf(XlsxWriter.Text(key.first), XlsxWriter.Text(key.second), XlsxWriter.Money(income), XlsxWriter.Money(expense), XlsxWriter.Money(income - expense))
+            }
+        return XlsxWriter.write(listOf(
+            XlsxWriter.Sheet(if (en) "Transactions" else "Операції", dialect.header, rows, listOf(12, 10, 18, 18, 16, 12, 8, 16, 14, 10, 36)),
+            XlsxWriter.Sheet(
+                if (en) "By month" else "По місяцях",
+                if (en) listOf("Month", "Currency", "Income", "Expense", "Balance") else listOf("Місяць", "Валюта", "Дохід", "Витрати", "Різниця"),
+                monthly, listOf(10, 8, 14, 14, 14),
+            ),
+        ))
+    }
+
+    suspend fun parse(text: String): CsvImportPreview = parseRows(parseCsv(text))
+
+    /** Rytm's own xlsx export: its first sheet starts with the same header as the CSV. */
+    fun isOwnTable(rows: List<List<String>>): Boolean {
+        val header = rows.firstOrNull()?.map { it.trim() } ?: return false
+        return header == csvDialect("uk").header || header == csvDialect("en").header
+    }
+
+    suspend fun parseRows(table: List<List<String>>): CsvImportPreview {
+        // xlsx leaves empty trailing cells out; a row without a comment is still a row.
+        val rows = table.mapIndexed { i, r -> if (i > 0 && r.size in 6 until 11) r + List(11 - r.size) { "" } else r }
         require(rows.isNotEmpty()) { "Файл порожній" }
         require(rows.first().size == 11) { "Невірний формат CSV: очікується 11 колонок" }
         val wallets = db.walletDao().getAllOnce()
@@ -95,7 +149,8 @@ class TransactionsCsvRepository(
             if (wallet == null) { reject(CsvImportErrorReason.UNKNOWN_WALLET, row[4]); return@forEachIndexed }
             val amount = row[5].csvNumber()
             if (amount == null || amount <= 0.0) { reject(CsvImportErrorReason.INVALID_AMOUNT); return@forEachIndexed }
-            val date = runCatching { LocalDate.parse(row[0].trim()) }.getOrNull()
+            // An xlsx cell holds the day number (46000), a CSV the ISO date.
+            val date = runCatching { LocalDate.parse(row[0].trim()) }.getOrNull() ?: XlsxWriter.dateOf(row[0])
             if (date == null) { reject(CsvImportErrorReason.INVALID_DATE); return@forEachIndexed }
             val targetWallet = if (type == "TRANSFER") walletByName[row[7].trim()] else null
             if (type == "TRANSFER" && targetWallet == null) { reject(CsvImportErrorReason.UNKNOWN_WALLET, row[7]); return@forEachIndexed }

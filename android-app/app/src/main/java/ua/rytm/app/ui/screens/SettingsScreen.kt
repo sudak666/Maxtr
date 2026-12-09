@@ -258,6 +258,29 @@ fun SettingsScreen(onBack: () -> Unit, authViewModel: AuthViewModel = viewModel(
     val csvExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) settingsViewModel.exportCsv(uri, language)
     }
+    val xlsxExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        if (uri != null) settingsViewModel.exportXlsx(uri, language)
+    }
+    var exportChoiceOpen by rememberSaveable { mutableStateOf(false) }
+    if (exportChoiceOpen) {
+        AlertDialog(
+            onDismissRequest = { exportChoiceOpen = false },
+            title = { Text(stringResource(R.string.settings_csv_export)) },
+            text = { Text(stringResource(R.string.settings_export_choice_body)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    exportChoiceOpen = false
+                    xlsxExportLauncher.launch("rytm-finansy-${java.time.LocalDate.now()}.xlsx")
+                }) { Text(stringResource(R.string.settings_export_xlsx)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    exportChoiceOpen = false
+                    csvExportLauncher.launch("rytm-finansy-${java.time.LocalDate.now()}.csv")
+                }) { Text(stringResource(R.string.settings_export_csv)) }
+            },
+        )
+    }
     var monobankSheetOpen by rememberSaveable { mutableStateOf(false) }
     var paywallOpen by rememberSaveable { mutableStateOf(false) }
     if (paywallOpen) PremiumDialog(onDismiss = { paywallOpen = false })
@@ -427,7 +450,7 @@ fun SettingsScreen(onBack: () -> Unit, authViewModel: AuthViewModel = viewModel(
                             if (!csvBusy) csvImportLauncher.launch(arrayOf("*/*"))
                         })
                         add(link("csv-export", RytmIcons.Download, R.string.settings_csv_export, null, R.string.settings_csv_export_subtitle) {
-                            if (!csvBusy) csvExportLauncher.launch("rytm-finansy-${java.time.LocalDate.now()}.csv")
+                            if (!csvBusy) exportChoiceOpen = true
                         })
                     }
                 })

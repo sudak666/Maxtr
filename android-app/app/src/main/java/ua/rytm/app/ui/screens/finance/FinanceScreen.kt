@@ -291,6 +291,8 @@ fun FinanceScreen(
     val historyHeaderIndex = 2 + (if (viewModel.loading) 1 else 0) + (if (viewModel.loadFailed) 1 else 0) +
         (if (viewModel.showPulse) 1 else 0) +
         (if (viewModel.showMonthSummaryCard) 1 else 0) +
+        (if (viewModel.showYearSummaryCard) 1 else 0) +
+        (if (canEdit && viewModel.balanceMismatches.isNotEmpty()) 1 else 0) +
         (if (canEdit && viewModel.subscriptionCandidates.isNotEmpty()) 1 else 0)
 
     LaunchedEffect(historyJumps) {
@@ -388,6 +390,13 @@ fun FinanceScreen(
             if (viewModel.showMonthSummaryCard) {
                 item(key = "month-summary") {
                     MonthSummaryCard(viewModel.lastMonthSummary, onOpen = { viewModel.openMonthSummary(lastMonth = true) }, onClose = viewModel::markMonthSummarySeen)
+                }
+            }
+            if (viewModel.showYearSummaryCard) {
+                viewModel.yearSummaryForCard?.let { year ->
+                    item(key = "year-summary") {
+                        YearSummaryCard(year, onOpen = { viewModel.openYearSummary(year.year) }, onClose = viewModel::markYearSummarySeen)
+                    }
                 }
             }
             if (canEdit && viewModel.balanceMismatches.isNotEmpty()) {
@@ -622,12 +631,21 @@ internal fun MonthSummaryHost(viewModel: FinanceViewModel) {
             ai = viewModel.aiInsight,
             aiKey = { lang -> viewModel.aiKey(viewModel.shownMonthSummary, lang) },
             onAskAi = if (viewModel.aiInsightsAvailable) ({ lang, label -> viewModel.askAiInsight(viewModel.shownMonthSummary, lang, label) }) else null,
+            onOpenYear = { viewModel.monthSummaryOpen = false; viewModel.openYearSummary(viewModel.shownMonthSummary.month.year) },
             onSharePdf = onSharePdf@{
                 if (!app.premiumRepository.isPremium.value) { pdfPaywallOpen = true; return@onSharePdf }
                 runCatching {
                     shareMonthReportPdf(reportContext, viewModel.monthReport(viewModel.shownMonthSummary.month), viewModel::walletDisplayName, shareTitle)
                 }.onFailure { viewModel.reportExportFailed() }
             },
+        )
+    }
+    if (viewModel.yearSummaryOpen) {
+        YearSummarySheet(
+            viewModel.shownYearSummary,
+            onDismiss = { viewModel.yearSummaryOpen = false },
+            onPrevYear = { viewModel.shiftSummaryYear(-1) },
+            onNextYear = if (viewModel.canShowNextSummaryYear) ({ viewModel.shiftSummaryYear(1) }) else null,
         )
     }
 }

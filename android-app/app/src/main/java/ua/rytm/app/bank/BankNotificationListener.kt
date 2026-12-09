@@ -41,7 +41,7 @@ class BankNotificationListener : NotificationListenerService() {
     private val seen = LinkedHashSet<String>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName !in BankNotificationParser.BANK_PACKAGES) return
+        if (!BankNotificationParser.isPaymentNotification(sbn.packageName, sbn.notification?.channelId)) return
         // The QA build sits next to the Play one; when both read bank pushes, let only Play suggest.
         if (packageName.endsWith(".qa") &&
             NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName.removeSuffix(".qa"))) return
@@ -54,6 +54,14 @@ class BankNotificationListener : NotificationListenerService() {
         if (seen.size > 50) seen.remove(seen.first())
         val suggestion = BankNotificationParser.parse(sbn.packageName, title, text) ?: return
         val now = System.currentTimeMillis()
+        if (sbn.packageName == BankNotificationParser.GPAY_PACKAGE) {
+            suggestPhonePay(suggestion, dedupeKey.hashCode(), now)
+            return
+        }
+        if (!suggestion.isIncome) {
+            bankPushes.removeAll { now - it.at > PhonePayDedupe.WINDOW_MS }
+            bankPushes += PhonePayDedupe.Push(suggestion.amount, suggestion.currency, now)
+        }
         if (suggestion.balance != null) (applicationContext as? RytmApplication)?.let { app ->
             scope.launch { runCatching { recordBalance(app, sbn.packageName, suggestion, now) } }
         }
@@ -79,11 +87,45 @@ class BankNotificationListener : NotificationListenerService() {
         }
         val id = dedupeKey.hashCode()
         recent += Recent(sbn.packageName, suggestion, now, id)
+        // Google Pay got there first (its push came over 90 s before the bank's):
+        // the bank's suggestion replaces it, unless it was already saved.
+        val phonePay = PhonePayDedupe.shownFor(suggestion, now, phonePayShown.toList())
+        if (phonePay != null) {
+            phonePayShown.remove(phonePay)
+            NotificationManagerCompat.from(this).cancel(BankQuickSaveReceiver.TAG, phonePay.id)
+            val app = applicationContext as? RytmApplication
+            scope.launch {
+                val saved = app?.let { a ->
+                    runCatching { a.financeRepository.transactions.first().any { it.createdAt == phonePay.at && kotlin.math.abs(it.amount - phonePay.amount) < 0.005 } }.getOrDefault(false)
+                } ?: false
+                if (!saved) suggest(this@BankNotificationListener, suggestion, id, now, bank = sbn.packageName)
+            }
+            return
+        }
         suggest(this, suggestion, id, now, bank = sbn.packageName)
+    }
+
+    /**
+     * A Google Pay push waits for the bank's own push of the same payment
+     * (PhonePayDedupe); only a payment no bank pushed is suggested.
+     */
+    private fun suggestPhonePay(suggestion: BankSuggestion, id: Int, at: Long) {
+        val app = applicationContext as? RytmApplication
+        scope.launch {
+            kotlinx.coroutines.delay(PhonePayDedupe.HOLD_MS)
+            val saved = app?.let { a -> runCatching { a.financeRepository.transactions.first() }.getOrNull() }.orEmpty()
+            if (PhonePayDedupe.isDuplicate(suggestion, at, bankPushes.toList(), saved)) return@launch
+            phonePayShown.removeAll { System.currentTimeMillis() - it.at > PhonePayDedupe.WINDOW_MS }
+            phonePayShown += PhonePayDedupe.Push(suggestion.amount, suggestion.currency, at, id)
+            suggest(this@BankNotificationListener, suggestion, id, at, bank = BankNotificationParser.GPAY_PACKAGE)
+        }
     }
 
     private data class Recent(val pkg: String, val s: BankSuggestion, val at: Long, val id: Int)
     private val recent = mutableListOf<Recent>()
+    // Read from the Google Pay hold's coroutine, written on the main thread.
+    private val bankPushes = java.util.concurrent.CopyOnWriteArrayList<PhonePayDedupe.Push>()
+    private val phonePayShown = java.util.concurrent.CopyOnWriteArrayList<PhonePayDedupe.Push>()
 
     companion object {
         const val EXTRA_PREFILL_INCOME = "ua.rytm.app.PREFILL_INCOME"

@@ -206,6 +206,48 @@ class FinanceViewModel(
     val showMonthSummaryCard: Boolean
         get() = monthDay <= 7 && !lastMonthSummary.isEmpty && monthSummarySeen != lastMonthSummary.month.toString()
 
+    private var yearSummarySeen by mutableStateOf<String?>(null)
+
+    /** The year the Finance card offers: this one from 15 December, last one through January. */
+    private val seasonYear: Int?
+        get() = when {
+            today.monthValue == 12 && today.dayOfMonth >= 15 -> today.year
+            today.monthValue == 1 -> today.year - 1
+            else -> null
+        }
+
+    var yearSummaryOpen by mutableStateOf(false)
+    var summaryYear by mutableStateOf(LocalDate.now().year)
+        private set
+    val shownYearSummary: YearSummary by derivedStateOf {
+        YearSummary.compute(transactions.forStats(wallets), summaryYear, today, recurring) { toUah(it.amount, it.currency) }
+    }
+    private val seasonYearSummary: YearSummary? by derivedStateOf {
+        seasonYear?.let { y -> if (y == summaryYear) shownYearSummary else YearSummary.compute(transactions.forStats(wallets), y, today, recurring) { toUah(it.amount, it.currency) } }
+    }
+    val canShowNextSummaryYear: Boolean get() = summaryYear < YearSummary.yearOf(today)
+    fun shiftSummaryYear(by: Int) {
+        summaryYear = (summaryYear + by).coerceAtMost(YearSummary.yearOf(today))
+    }
+
+    val showYearSummaryCard: Boolean
+        get() = seasonYear?.let { y -> yearSummarySeen != y.toString() && seasonYearSummary?.isEmpty == false } ?: false
+    val yearSummaryForCard: YearSummary? get() = seasonYearSummary
+
+    /** Opens the year recap: the season's year around New Year, otherwise the running one. */
+    fun openYearSummary(year: Int = seasonYear ?: YearSummary.yearOf(today)) {
+        summaryYear = year
+        yearSummaryOpen = true
+        if (year == seasonYear) markYearSummarySeen()
+    }
+
+    fun markYearSummarySeen() {
+        val year = seasonYear?.toString() ?: return
+        yearSummarySeen = year
+        val uid = auth.currentUser?.uid ?: return
+        viewModelScope.launch { runCatching { settingsStore?.setYearSummarySeen(uid, year) } }
+    }
+
     /** Everything the month's PDF report needs (MonthReport). */
     fun monthReport(month: YearMonth): MonthReport = MonthReport.build(transactions.forStats(wallets), month) { toUah(it.amount, it.currency) }
 
@@ -365,6 +407,7 @@ class FinanceViewModel(
         auth.currentUser?.uid?.let { uid ->
             settingsStore?.dismissedSubscriptions(uid)?.onEach { dismissedSubscriptions = it }?.catch { }?.launchIn(viewModelScope)
             settingsStore?.monthSummarySeen(uid)?.onEach { monthSummarySeen = it }?.catch { }?.launchIn(viewModelScope)
+            settingsStore?.yearSummarySeen(uid)?.onEach { yearSummarySeen = it }?.catch { }?.launchIn(viewModelScope)
             settingsStore?.passthroughLast?.onEach { passthroughLast = it }?.catch { }?.launchIn(viewModelScope)
             if (settingsStore != null) viewModelScope.launch {
                 val (ownerUid, profileId) = runCatching { activeProfilePath() }.getOrNull() ?: return@launch
