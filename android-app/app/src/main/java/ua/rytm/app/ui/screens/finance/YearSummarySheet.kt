@@ -227,10 +227,12 @@ private fun MonthBars(summary: YearSummary) {
         Row(Modifier.fillMaxWidth().padding(top = RytmSpacing.xs)) {
             summary.months.forEach { m ->
                 Text(
-                    m.month.month.getDisplayName(TextStyle.NARROW_STANDALONE, locale).uppercase(locale),
+                    // «лип», «сер»: one letter repeated (Л, Л, С, С) said nothing.
+                    m.month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale).trimEnd('.').take(3),
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
                     color = if (m.month == top) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

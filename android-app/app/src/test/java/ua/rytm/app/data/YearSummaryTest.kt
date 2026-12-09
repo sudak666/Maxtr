@@ -42,7 +42,7 @@ class YearSummaryTest {
         assertEquals("Ноутбук", s.biggestExpense!!.comment)
         assertEquals(63, s.savedPercent)
         assertEquals("Техніка", s.categories.first().category)
-        assertEquals(365, s.days)
+        assertEquals(365, s.days) // counted from 1 Jan: the 2024 entry is earlier
         assertEquals(360, s.noSpendDays)
         assertEquals(6, s.transactionCount) // the 2024 one and the transfer are left out
     }
@@ -58,6 +58,12 @@ class YearSummaryTest {
         assertEquals(800.0, s.previousExpense, 0.001)
         assertEquals(25, s.expenseChangePercent)
         assertEquals(343, s.days)
+        // December is still running: never «the thriftiest month».
+        val run = compute(listOf(tx("2026-07-01", 900.0), tx("2026-08-01", 800.0), tx("2026-12-02", 10.0)), 2026, LocalDate.of(2026, 12, 9))
+        assertEquals(YearMonth.of(2026, 8), run.cheapestMonth!!.month)
+        // Days start at the first entry ever (1 July): 162 days to 9 Dec, 3 with spending.
+        assertEquals(162, run.days)
+        assertEquals(159, run.noSpendDays)
     }
 
     @Test fun aPlaceNeedsThreeVisitsAndOneMonthHasNoCheapest() {

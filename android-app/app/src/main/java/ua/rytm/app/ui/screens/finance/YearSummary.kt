@@ -29,7 +29,8 @@ data class YearSummary(
     val noSpendDays: Int,
     val partial: Boolean,
 ) {
-    data class MonthTotal(val month: YearMonth, val income: Double, val expense: Double)
+    /** [finished]: the month is over (a running one would always look thrifty). */
+    data class MonthTotal(val month: YearMonth, val income: Double, val expense: Double, val finished: Boolean = true)
     data class Place(val name: String, val count: Int, val amount: Double)
 
     val net: Double get() = income - expense
@@ -40,7 +41,7 @@ data class YearSummary(
     val priciestMonth: MonthTotal? get() = months.filter { it.expense > 0 }.maxByOrNull { it.expense }
 
     /** The month with the least spending, among those with any (a month not started yet has none). */
-    val cheapestMonth: MonthTotal? get() = months.filter { it.expense > 0 }.takeIf { it.size >= 2 }?.minByOrNull { it.expense }
+    val cheapestMonth: MonthTotal? get() = months.filter { it.expense > 0 && it.finished }.takeIf { it.size >= 2 }?.minByOrNull { it.expense }
 
     /** Share of income kept, 0–100; null without income or when nothing was kept. */
     val savedPercent: Int? get() = if (income <= 0 || net <= 0) null else Math.round(net / income * 100).toInt()
@@ -81,7 +82,7 @@ data class YearSummary(
             val months = (1..12).map { m ->
                 val ym = YearMonth.of(year, m)
                 val inMonth = current.filter { FinancialMonth.contains(ym, it.date) }
-                MonthTotal(ym, inMonth.filter { it.type == TxType.INCOME }.sumOf(toUah), inMonth.filter { it.type == TxType.EXPENSE }.sumOf(toUah))
+                MonthTotal(ym, inMonth.filter { it.type == TxType.INCOME }.sumOf(toUah), inMonth.filter { it.type == TxType.EXPENSE }.sumOf(toUah), FinancialMonth.lastDay(ym) <= last && (!partial || FinancialMonth.lastDay(ym) < today))
             }
             val habit = CashForecast.habitSpending(expenses, planned)
             // «Коло» and «коло » are one place; a place needs a few visits to be a habit.
@@ -90,8 +91,12 @@ data class YearSummary(
                 .filterValues { it.size >= 3 }
                 .maxWithOrNull(compareBy({ it.value.size }, { it.value.sumOf(toUah) }))
                 ?.let { (_, l) -> Place(l.groupingBy { it.comment!!.trim() }.eachCount().maxBy { it.value }.key, l.size, l.sumOf(toUah)) }
-            val days = (ChronoUnit.DAYS.between(first, last) + 1).toInt().coerceAtLeast(0)
-            val spendDays = expenses.mapTo(HashSet()) { it.date.take(10) }.size
+            // Days are counted from the first entry ever: months before the user
+            // started with Rytm are not «days without spending» (owner's 2026: 201 of 343).
+            val firstEntry = transactions.minOfOrNull { it.date.take(10) }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val countFrom = maxOf(first, firstEntry ?: first)
+            val days = (ChronoUnit.DAYS.between(countFrom, last) + 1).toInt().coerceAtLeast(0)
+            val spendDays = expenses.mapTo(HashSet()) { it.date.take(10) }.count { it >= countFrom.toString() }
             return YearSummary(
                 year = year,
                 income = current.filter { it.type == TxType.INCOME }.sumOf(toUah),
