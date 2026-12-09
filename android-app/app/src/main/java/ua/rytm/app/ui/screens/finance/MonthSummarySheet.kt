@@ -2,6 +2,8 @@ package ua.rytm.app.ui.screens.finance
 
 import ua.rytm.app.ui.theme.RytmSpacing
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -273,7 +275,24 @@ private fun MonthStories(summary: MonthSummary) {
     if (stories.isEmpty()) return
     val pager = androidx.compose.foundation.pager.rememberPagerState { stories.size }
     Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
-        androidx.compose.foundation.pager.HorizontalPager(state = pager, pageSpacing = RytmSpacing.sm) { page ->
+        // Full bleed: the sheet pads its content by RytmSpacing.xl, so a pager
+        // inside it cut the sliding cards off on a hard vertical line 20dp in
+        // from the screen edge (read as a hitch on the owner's phone,
+        // 2026-12-09). The pager spans the screen and contentPadding keeps the
+        // card at rest where it was. The neighbour is kept composed, so the
+        // first frame of a swipe doesn't build a page.
+        val bleed = RytmSpacing.xl
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pager,
+            pageSpacing = bleed, // no less than the padding, or the next card peeks in at rest
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = bleed),
+            beyondViewportPageCount = 1,
+            modifier = Modifier.layout { measurable, constraints ->
+                val extra = bleed.roundToPx() * 2
+                val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra))
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+            },
+        ) { page ->
             val st = stories[page]
             Column(
                 Modifier
@@ -291,16 +310,22 @@ private fun MonthStories(summary: MonthSummary) {
                 st.caption?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f), maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        // Every dot sits in a fixed 8dp slot, centred, and only its scale and
+        // colour follow the swipe: before, the current dot was 8dp, top-aligned,
+        // and the size swap halfway through a swipe nudged the whole row.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            val active = MaterialTheme.colorScheme.primary
+            val idle = MaterialTheme.colorScheme.outlineVariant
             repeat(stories.size) { i ->
                 androidx.compose.foundation.layout.Box(
                     Modifier
-                        .padding(horizontal = 3.dp)
-                        .size(if (i == pager.currentPage) 8.dp else 6.dp)
-                        .background(
-                            if (i == pager.currentPage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                            androidx.compose.foundation.shape.CircleShape,
-                        ),
+                        .padding(horizontal = 2.dp)
+                        .size(8.dp)
+                        .drawBehind {
+                            val off = (pager.currentPage - i + pager.currentPageOffsetFraction).let { kotlin.math.abs(it) }.coerceIn(0f, 1f)
+                            val t = 1f - off
+                            drawCircle(androidx.compose.ui.graphics.lerp(idle, active, t), radius = size.minDimension / 2f * (0.75f + 0.25f * t))
+                        },
                 )
             }
         }
