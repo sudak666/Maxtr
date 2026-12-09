@@ -39,6 +39,10 @@ class TagsManagerViewModel(private val repository: FinanceRepository, private va
         private set
     fun consumeError() { errorMessageRes = null }
     private val mutationMutex = Mutex()
+    /** The latest add/rename/delete; tests join it instead of polling Room. */
+    @androidx.annotation.VisibleForTesting
+    internal var lastMutation: kotlinx.coroutines.Job? = null
+        private set
 
     init {
         repository.tags.onEach { tags = it }.launchIn(viewModelScope)
@@ -70,7 +74,7 @@ class TagsManagerViewModel(private val repository: FinanceRepository, private va
     fun cancelDelete() { pendingDeleteId = null }
 
     private fun mutateAndSync(mutation: suspend () -> Unit) {
-        viewModelScope.launch { mutationMutex.withLock {
+        lastMutation = viewModelScope.launch { mutationMutex.withLock {
             val before = repository.tagsRollbackSnapshot()
             try {
                 mutation()

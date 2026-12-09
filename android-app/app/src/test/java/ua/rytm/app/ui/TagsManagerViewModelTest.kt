@@ -42,24 +42,24 @@ class TagsManagerViewModelTest {
 
     @After fun tearDown() { db.close(); Dispatchers.resetMain() }
 
-    // 3 s, not 1 s: a loaded CI runner missed the rename within 1 s (flaky on main, 2026-10-06).
-    private fun waitUntil(cond: () -> Boolean) { repeat(500) { if (cond()) return; Thread.sleep(20) } }
-
-    private suspend fun awaitTags(expected: Int) = waitUntil { kotlinx.coroutines.runBlocking { db.tagDao().getAllOnce().size == expected } }
+    // Joins the ViewModel's own write instead of polling Room with a timeout:
+    // polling (1 s, then 10 s) still failed now and then on a loaded CI runner
+    // (#589; again on #1026, 2026-12-09).
+    private suspend fun TagsManagerViewModel.settle() { lastMutation?.join() }
 
     @Test fun addRenameDeleteSyncEachTime() = runTest {
         val vm = TagsManagerViewModel(repo, sync, "u", "default")
         vm.addTag("  trip  ")
-        awaitTags(1)
+        vm.settle()
         val tag = db.tagDao().getAllOnce().single()
         assertEquals("trip", tag.name)
 
         vm.renameTag(ua.rytm.app.ui.screens.finance.Tag(tag.id, tag.name, tag.colorHex), "travel")
-        waitUntil { kotlinx.coroutines.runBlocking { db.tagDao().getAllOnce().single().name == "travel" } }
+        vm.settle()
         assertEquals("travel", db.tagDao().getAllOnce().single().name)
 
         vm.requestDelete(tag.id); vm.confirmDelete()
-        awaitTags(0)
+        vm.settle()
         assertTrue(db.tagDao().getAllOnce().isEmpty())
         coVerify(atLeast = 3) { sync.saveTagsSnapshot("u", "default") }
     }
@@ -68,7 +68,7 @@ class TagsManagerViewModelTest {
         coEvery { sync.saveTagsSnapshot(any(), any()) } throws RuntimeException("offline")
         val vm = TagsManagerViewModel(repo, sync, "u", "default")
         vm.addTag("trip")
-        waitUntil { vm.errorMessageRes != null }
+        vm.settle()
         assertEquals(R.string.tags_save_failed, vm.errorMessageRes)
         assertTrue(db.tagDao().getAllOnce().isEmpty())
     }
