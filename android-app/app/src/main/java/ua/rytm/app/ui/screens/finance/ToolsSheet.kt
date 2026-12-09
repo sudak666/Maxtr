@@ -714,7 +714,12 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
 internal fun spendingVsMonthText(pct: Int, previous: java.time.YearMonth, partial: Boolean, withYear: Boolean = false, money: String? = null): String {
     // With [money] the change reads «на 2 140 ₴ (45 %)»: a bare percent left
     // the user to work out whether it was a lot (outside review, 2026-12-09).
-    val amount = formatPercent(kotlin.math.abs(pct)).let { if (money != null) "$money ($it)" else it }
+    // Past double, «у 3,9 раза» like the category list below it, not «293 %» (phone check, 2026-12-10).
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val ratio = (100 + pct) / 100.0
+    val figure = if (money != null && ratio >= 2) timesText(ratio, locale)
+    else formatPercent(kotlin.math.abs(pct))
+    val amount = if (money != null) "$money ($figure)" else figure
     val year = if (withYear) " " + previous.year else ""
     return if (partial) {
         val month = monthGenitive(previous) + year

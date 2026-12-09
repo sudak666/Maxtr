@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -44,7 +46,10 @@ import java.time.format.TextStyle
  * of figure). The chosen month's sum stands above the bars — the last one
  * first, a tap picks another. A month still running is a dashed, hollow bar:
  * a part, not a result. Negative values hang below a zero line in the error
- * tone («Різниця» of a month in deficit).
+ * tone («Різниця» of a month in deficit). An optional [reference] (a goal)
+ * is a dashed line across the bars, named on the right of the sum: months
+ * of much the same pay read as five equal blocks without it (outside review
+ * of Shifts, 2026-12-10).
  */
 @Composable
 fun MonthBarsChart(
@@ -57,6 +62,8 @@ fun MonthBarsChart(
     valueText: @Composable (Double) -> String,
     modifier: Modifier = Modifier,
     chartHeight: Dp = 96.dp,
+    reference: Double? = null,
+    referenceLabel: String? = null,
 ) {
     if (months.isEmpty() || values.size != months.size) return
     val locale = LocalConfiguration.current.locales[0]
@@ -65,16 +72,32 @@ fun MonthBarsChart(
     val primary = MaterialTheme.colorScheme.primary
     val negative = MaterialTheme.colorScheme.error
     val zeroColor = MaterialTheme.colorScheme.outline
+    val referenceColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val ref = reference?.takeIf { it > 0 }
     Column(modifier) {
         months.getOrNull(selected)?.let { m ->
-            Text(
-                m.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) } + " · " + valueText(values[selected]),
-                style = MaterialTheme.typography.titleSmall.tabularNums(),
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = RytmSpacing.sm).clearAndSetSemantics {},
-            )
+            Row(Modifier.padding(bottom = RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    m.month.getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) } + " · " + valueText(values[selected]),
+                    style = MaterialTheme.typography.titleSmall.tabularNums(),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f).clearAndSetSemantics {},
+                )
+                if (ref != null && referenceLabel != null) {
+                    Canvas(Modifier.width(14.dp).height(2.dp)) {
+                        drawLine(
+                            referenceColor, Offset(0f, size.height / 2), Offset(size.width, size.height / 2),
+                            strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
+                        )
+                    }
+                    Text(
+                        referenceLabel, Modifier.padding(start = 6.dp),
+                        style = MaterialTheme.typography.labelMedium.tabularNums(), color = referenceColor, maxLines = 1,
+                    )
+                }
+            }
         }
-        val top = maxOf(values.max(), 0.0)
+        val top = maxOf(values.max(), ref ?: 0.0, 0.0)
         val bottom = minOf(values.min(), 0.0)
         val span = (top - bottom).takeIf { it > 0 } ?: 1.0
         Canvas(
@@ -111,6 +134,14 @@ fun MonthBarsChart(
                 } else {
                     drawRoundRect(base.copy(alpha = if (isSelected) 1f else 0.35f), Offset(x, y), Size(barW, h), radius)
                 }
+            }
+            // Over the bars, so a month that passed the goal shows it crossing the line.
+            ref?.let { r ->
+                val y = zeroY - ((r / span) * size.height).toFloat() * progress
+                drawLine(
+                    referenceColor, Offset(0f, y), Offset(size.width, y),
+                    strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
+                )
             }
         }
         Row(

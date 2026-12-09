@@ -32,6 +32,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -114,8 +115,17 @@ fun MonthSummarySheet(
                 androidx.compose.material3.IconButton(onClick = { onNextMonth?.invoke() }, enabled = onNextMonth != null) { Icon(RytmIcons.ChevronRight, contentDescription = stringResource(R.string.month_summary_next)) }
             }
         }
+        // A hairline under the pinned header once the content scrolls under it
+        // (phone check, 2026-12-10: text slid under the title with no edge).
+        // Always laid out, only shown, so nothing shifts by a pixel.
+        val scroll = rememberScrollState()
+        androidx.compose.material3.HorizontalDivider(
+            Modifier.padding(top = RytmSpacing.xs)
+                .alpha(if (scroll.canScrollBackward) 1f else 0f),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
         Column(
-            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
+            Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll).navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (summary.isEmpty) {
@@ -156,16 +166,18 @@ fun MonthSummarySheet(
                 AiSummaryCard(ai?.takeIf { it.key == aiKey(lang) }) { onAskAi(lang) { labels[it] ?: it } }
             }
             if (summary.topCategories.isNotEmpty()) {
-                Text(stringResource(R.string.month_summary_top), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 // Same days as the line above while the month runs, so the two never disagree.
-                val vsLabel = if (summary.partial) R.string.month_summary_vs_same_days else R.string.month_summary_vs_previous
+                val comparable = summary.previousExpense > 0
+                SummaryCategoriesHeader(
+                    if (!comparable) null
+                    else stringResource(if (summary.partial) R.string.month_summary_vs_same_days else R.string.month_summary_vs_previous),
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
                     summary.topCategories.forEach { c ->
-                        val label = stringResource(vsLabel, "%s")
                         SummaryCategoryRow(
                             c.category, categoryIcons[c.category], c.amount,
                             share = if (summary.expense > 0) (c.amount / summary.expense).toFloat() else 0f,
-                            delta = categoryDelta(c.amount, c.previousAmount, comparable = summary.previousExpense > 0) { label.replace("%s", it) },
+                            delta = categoryDelta(c.amount, c.previousAmount, comparable),
                         )
                     }
                 }
