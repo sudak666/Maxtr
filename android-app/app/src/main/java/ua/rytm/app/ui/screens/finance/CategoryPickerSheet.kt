@@ -46,6 +46,7 @@ import ua.rytm.app.ui.icons.Add
 import ua.rytm.app.ui.icons.ArrowBack
 import ua.rytm.app.ui.icons.ChevronRight
 import ua.rytm.app.ui.icons.RytmIcons
+import ua.rytm.app.ui.icons.Search
 import ua.rytm.app.ui.localizedDomainText
 import ua.rytm.app.ui.theme.RytmDimens
 import ua.rytm.app.ui.theme.RytmRadii
@@ -65,6 +66,9 @@ fun CategoryPickerSheet(vm: FinanceViewModel, onDismiss: () -> Unit) {
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf("") }
+    // Search over categories and their subcategories (A51 audit 2026-12-10:
+    // 30 categories with no way but scrolling; the history filters had one).
+    var query by rememberSaveable { mutableStateOf("") }
 
     fun pick(category: String, sub: String?) {
         vm.form.onCategoryChange(category)
@@ -108,8 +112,38 @@ fun CategoryPickerSheet(vm: FinanceViewModel, onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().padding(bottom = RytmSpacing.sm),
                 )
             }
+            if (parent == null && !adding && categories.size > CATEGORY_GRID_TILES) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.category_search)) },
+                    leadingIcon = { Icon(RytmIcons.Search, contentDescription = null) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = RytmSpacing.sm),
+                )
+            }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                if (parent == null) {
+                val q = query.trim()
+                if (parent == null && q.isNotEmpty()) {
+                    // Matching categories, then subcategories as «Категорія › Підкатегорія», picked in one tap.
+                    val hits = categories.filter { localizedDomainText(it).contains(q, ignoreCase = true) }.map { it to null } +
+                        categories.flatMap { cat -> vm.subcategoriesOf(type, cat).filter { localizedDomainText(it).contains(q, ignoreCase = true) }.map { cat to it } }
+                    if (hits.isEmpty()) {
+                        Text(stringResource(R.string.category_search_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = RytmSpacing.md))
+                    }
+                    hits.forEachIndexed { i, (cat, sub) ->
+                        val subs = if (sub == null) vm.subcategoriesOf(type, cat) else emptyList()
+                        PickerRow(
+                            leading = { CategoryIconBadge(cat, vm.categoryIcons[cat], size = 32.dp) },
+                            text = localizedDomainText(cat) + (sub?.let { " › " + localizedDomainText(it) } ?: ""),
+                            selected = vm.form.category == cat && vm.form.subcategory == sub && (sub != null || subs.isEmpty()),
+                            hasChildren = subs.isNotEmpty(),
+                            onClick = { if (sub != null || subs.isEmpty()) pick(cat, sub) else { opened = cat; adding = false; query = "" } },
+                        )
+                        if (i < hits.lastIndex) HorizontalDivider()
+                    }
+                } else if (parent == null) {
                     categories.forEachIndexed { i, cat ->
                         val subs = vm.subcategoriesOf(type, cat)
                         PickerRow(

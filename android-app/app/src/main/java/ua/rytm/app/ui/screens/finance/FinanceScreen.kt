@@ -434,7 +434,12 @@ fun FinanceScreen(
                         if (searchOpen) scope.launch { listState.animateScrollToItem(historyHeaderIndex) }
                     },
                     onOpenFilters = { filtersOpen = true },
-                    onViewAll = if (!viewModel.listExpanded && collapsed.size < filtered.size) viewModel::toggleListExpanded else null,
+                    // Expanding also brings the history's header up: with «Пульс» above it the
+                    // tap only hid the button (A51 audit 2026-12-10).
+                    onViewAll = if (!viewModel.listExpanded && collapsed.size < filtered.size) ({
+                        viewModel.toggleListExpanded()
+                        scope.launch { listState.animateScrollToItem(historyHeaderIndex) }
+                    }) else null,
                 )
             }
             if (hasHistory && searchOpen) item(key = "search") {

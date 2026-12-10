@@ -67,7 +67,13 @@
     <string name="profile_upload_photo">Upload photo</string>
     <string name="profile_open">Open profile</string>
     <string name="profile_edit_avatar">Change avatar</string>
-    <string name="profile_avatar_preset">Avatar preset</string>
+    <string name="profile_avatar_preset">Avatar: %1$s</string>
+    <string name="avatar_sun">sun</string>
+    <string name="avatar_moon">moon</string>
+    <string name="avatar_bolt">lightning</string>
+    <string name="avatar_person">person</string>
+    <string name="avatar_diamond">diamond</string>
+    <string name="avatar_heart">heart</string>
     <string name="goals_title">Goals</string><string name="goals_description">Track savings for the things that matter</string><string name="goals_empty">No goals</string><string name="goals_add">Add goal</string>
     <string name="goals_delete_title">Delete goal</string><string name="goals_delete_body">Delete this goal?</string>
     <string name="goals_summary">%1$s / %2$s %3$s</string><string name="goals_left">%1$s %2$s to go</string><string name="goals_summary_done">%1$s / %2$s %3$s · Reached</string>
@@ -177,6 +183,11 @@
     <string name="field_currency">Currency</string>
     <string name="sync_status_offline">Offline · showing cache</string>
     <string name="sync_status_error">Synchronization error</string>
+    <string name="filters_amount_invalid">Enter a number, such as 250 or 2.50</string>
+    <string name="category_search">Search categories</string>
+    <string name="category_search_empty">Nothing found</string>
+    <string name="sync_status_updating">updating…</string>
+    <string name="sync_status_updating_full">Data is still updating from the cloud</string>
     <string name="action_delete">Delete</string>
     <string name="profile_read_only">This profile is read-only</string>
     <string name="action_ok">OK</string>
@@ -613,9 +624,9 @@
     <string name="monobank_disconnected">Monobank disconnected</string>
     <string name="monobank_disconnect_title">Disconnect Monobank</string>
     <string name="monobank_disconnect_body">Wallets and imported transactions will remain, but automatic import of new transactions will stop.</string>
-    <string name="settings_monobank">Connect Monobank</string>
-    <string name="settings_monobank_subtitle">Import card and jar transactions automatically</string>
-    <string name="premium_body">Tracking is free. Premium takes over the manual work.</string><string name="premium_active">Premium is active, everything below is unlocked.</string><string name="premium_sync_title">Monobank sync</string><string name="premium_sync_body">Operations arrive from the bank on their own.</string><string name="premium_import_title">Statement import</string><string name="premium_import_body">monobank and PUMB, plus CSV or Excel tables from other banks.</string><string name="premium_auto_title">Auto-save</string><string name="premium_auto_body">Familiar purchases record themselves.</string><string name="premium_pdf_title">PDF report</string><string name="premium_pdf_body">Your month in one file.</string><string name="premium_unavailable">The subscription is unavailable now. Try again later.</string><string name="premium_monthly">%1$s a month</string><string name="premium_yearly">%1$s a year</string><string name="premium_trial">14 days free, then %1$s</string><string name="premium_required">Statement import is part of Premium</string><string name="premium_plan_active">All unlocked</string>
+    <string name="settings_monobank">Monobank</string>
+    <string name="settings_monobank_subtitle">Cards and jars, operations with the Sync button</string>
+    <string name="premium_body">Tracking is free. Premium takes over the manual work.</string><string name="premium_active">Premium is active, everything below is unlocked.</string><string name="premium_sync_title">Monobank sync</string><string name="premium_sync_body">Card and jar operations in one tap.</string><string name="premium_import_title">Statement import</string><string name="premium_import_body">monobank and PUMB, plus CSV or Excel tables from other banks.</string><string name="premium_auto_title">Auto-save</string><string name="premium_auto_body">Familiar purchases record themselves.</string><string name="premium_pdf_title">PDF report</string><string name="premium_pdf_body">Your month in one file.</string><string name="premium_unavailable">The subscription is unavailable now. Try again later.</string><string name="premium_monthly">%1$s a month</string><string name="premium_yearly">%1$s a year</string><string name="premium_trial">14 days free, then %1$s</string><string name="premium_required">Statement import is part of Premium</string><string name="premium_plan_active">All unlocked</string>
     <string name="debt_repayment">Repayment</string><string name="debt_new_repayment">New repayment</string><string name="debt_repayment_amount">Repayment amount</string><string name="debt_totals">I owe: %1$s · Owed to me: %2$s</string>
     <string name="wallet_kind_hint">This account counts in your capital but not in the daily allowance or the forecast.</string>
     <string name="cash_forecast_main">Forecast for %1$s: %2$s\u00A0₴</string>
@@ -632,7 +643,7 @@
     <string name="cash_forecast_habit_capped">The priciest day (%1$s ₴) counts as the next one (%2$s ₴), so one big purchase does not inflate the forecast.</string>
     <string name="cash_forecast_habit_top">Most: %1$s</string>
     <string name="cash_forecast_shifts_title">Shifts</string>
-    <string name="cash_forecast_shifts_paid">Shifts bring ≈ %1$s\u00A0₴ more. It arrives with your salary, so it is already counted.</string>
+    <string name="cash_forecast_shifts_paid">Shifts bring ≈ %1$s\u00A0₴ more. They are not added to the forecast on their own: if your salary is among the recurring income above, it is already counted.</string>
     <string name="cash_forecast_shifts">Shifts bring ≈ %1$s\u00A0₴ more. Add your salary as recurring income to count it.</string>
     <string name="cash_forecast_after_hint">Daily balances are after usual spending.</string>
     <string name="cash_forecast_how">How it is calculated</string>
@@ -653,7 +664,7 @@
     <string name="goals_create_hint">Progress follows the chosen wallet balance.</string>
     <string name="monobank_card_label">Card •%1$s · %2$s</string>
     <string name="monobank_into_wallet">into the wallet “%1$s”</string>
-    <string name="monobank_balance_note">Each sync matches wallet balances to the bank: the difference is kept as the wallet’s opening balance.</string>
+    <string name="monobank_balance_note">The first sync matches wallet balances to the bank: the difference is kept as the wallet’s opening balance. After that, the «Balance differs from the bank» card on Finance shows any gap.</string>
     <string name="auth_error_password_empty">Enter your password.</string>
     <string name="debt_also_finance">Also record in Finance</string>
     <string name="debt_also_finance_hint_owe">A filled-in expense opens: pick the wallet and save.</string>

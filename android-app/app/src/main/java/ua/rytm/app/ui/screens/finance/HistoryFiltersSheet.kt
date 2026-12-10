@@ -192,13 +192,18 @@ fun HistoryFiltersSheet(vm: FinanceViewModel, onDismiss: () -> Unit) {
                 }
 
                 Text(stringResource(R.string.filters_amount), style = MaterialTheme.typography.titleSmall)
+                // A bound that does not parse keeps the sheet open with a reason
+                // instead of being dropped (A51 audit 2026-12-10: «2..» showed red,
+                // then the history opened with no limit at all).
+                val minInvalid = minText.isNotBlank() && parseMoneyInput(minText) == null
+                val maxInvalid = maxText.isNotBlank() && parseMoneyInput(maxText) == null
                 Row(horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                     OutlinedTextField(
                         value = minText, onValueChange = { minText = it.filter(AmountExpression::isAllowed) },
                         label = { Text(stringResource(R.string.filters_from)) }, singleLine = true,
                         suffix = { Text("₴") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        isError = minText.isNotBlank() && parseMoneyInput(minText) == null,
+                        isError = minInvalid,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -206,9 +211,12 @@ fun HistoryFiltersSheet(vm: FinanceViewModel, onDismiss: () -> Unit) {
                         label = { Text(stringResource(R.string.filters_to)) }, singleLine = true,
                         suffix = { Text("₴") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        isError = maxText.isNotBlank() && parseMoneyInput(maxText) == null,
+                        isError = maxInvalid,
                         modifier = Modifier.weight(1f),
                     )
+                }
+                if (minInvalid || maxInvalid) {
+                    Text(stringResource(R.string.filters_amount_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
 
                 Section(stringResource(R.string.filters_period)) {
@@ -233,7 +241,8 @@ fun HistoryFiltersSheet(vm: FinanceViewModel, onDismiss: () -> Unit) {
                     shape = RoundedCornerShape(RytmRadii.Row),
                 ) { Text(stringResource(R.string.filters_reset)) }
                 Button(
-                    onClick = {
+                    onClick = onApply@{
+                        if ((minText.isNotBlank() && parseMoneyInput(minText) == null) || (maxText.isNotBlank() && parseMoneyInput(maxText) == null)) return@onApply
                         val lo = parseMoneyInput(minText)
                         val hi = parseMoneyInput(maxText)
                         val (a, b) = if (lo != null && hi != null && lo > hi) hi to lo else lo to hi

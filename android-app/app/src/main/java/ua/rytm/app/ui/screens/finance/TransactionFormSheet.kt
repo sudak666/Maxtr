@@ -270,7 +270,9 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
                                         Text(
                                             "0${decimalSeparator}00$currencySuffix",
                                             style = amountStyle,
-                                            color = (if (amountInvalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.5f),
+                                            // 0.8, not 0.5: 2.7:1 on the dark sheet was below the 3:1 large-text
+                                            // floor (A51 audit 2026-12-10); now 4.6:1 dark, 3.5:1 light.
+                                            color = (if (amountInvalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.8f),
                                         )
                                     }
                                 }
@@ -466,7 +468,16 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
                     }
                 }
             } else {
-                ua.rytm.app.ui.components.RytmTextButton(onClick = { moreOpen = true }, modifier = Modifier.fillMaxWidth().heightIn(min = RytmDimens.TouchTarget)) {
+                ua.rytm.app.ui.components.RytmTextButton(onClick = {
+                    moreOpen = true
+                    // The new fields open below the fold; one tap now shows them
+                    // (A51 audit 2026-12-10: it took a second tap on the pinned button).
+                    scope.launch {
+                        androidx.compose.runtime.withFrameNanos { }
+                        androidx.compose.runtime.withFrameNanos { }
+                        formScroll.animateScrollTo(formScroll.maxValue)
+                    }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = RytmDimens.TouchTarget)) {
                     Text(stringResource(R.string.transaction_more_fields))
                 }
             }

@@ -117,6 +117,10 @@ fun CashForecastScreen(forecast: CashForecast, shiftsLeft: Double, onBack: () ->
                 Text(stringResource(R.string.cash_forecast_enough, formatDayMonth(forecast.end)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        // Same readiness as the balance: until the server answers the sums come from the cache.
+        if (ua.rytm.app.ui.rememberSyncPending()) {
+            Text(stringResource(R.string.sync_status_updating_full), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
 
         if (forecast.path.size >= 2) ForecastChart(forecast)
 
