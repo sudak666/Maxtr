@@ -3,6 +3,8 @@ package ua.rytm.app.ui.screens.finance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -215,8 +219,18 @@ fun HistoryFiltersSheet(vm: FinanceViewModel, onDismiss: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (minInvalid || maxInvalid) {
-                    Text(stringResource(R.string.filters_amount_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                // Scrolled into view when it appears: with the keyboard open it sat
+                // under the pinned buttons (seen on the A51, 2026-12-10).
+                val invalidRequester = remember { BringIntoViewRequester() }
+                val anyInvalid = minInvalid || maxInvalid
+                LaunchedEffect(anyInvalid) { if (anyInvalid) { androidx.compose.runtime.withFrameNanos { }; invalidRequester.bringIntoView() } }
+                if (anyInvalid) {
+                    Text(
+                        stringResource(R.string.filters_amount_invalid),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.bringIntoViewRequester(invalidRequester),
+                    )
                 }
 
                 Section(stringResource(R.string.filters_period)) {
