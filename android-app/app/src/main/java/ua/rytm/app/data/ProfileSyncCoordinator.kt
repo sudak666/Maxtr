@@ -177,6 +177,10 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
         // used to crash the app on every launch until the network came back.
         // Room already holds the last synced state; the listeners below re-sync
         // each domain once the server answers.
+        // Room's cached balance is on screen meanwhile; Syncing lets the
+        // balance and the forecast say so until the server answers (A51
+        // audit 2026-12-10: a stale row's sum changed with no visible sign).
+        _realtimeState.value = RealtimeState.Syncing
         try {
             dropCacheIfRemoteWiped(uid, dataOwnerUid, profileId)
             syncAllDomains(dataOwnerUid, profileId)

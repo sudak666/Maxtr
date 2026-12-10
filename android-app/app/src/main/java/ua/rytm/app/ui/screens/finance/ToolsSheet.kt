@@ -47,6 +47,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,7 +114,7 @@ fun ToolsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     RytmModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(RytmSpacing.lg),
         ) {
             RytmSheetTitle(stringResource(R.string.tools_title))
@@ -172,7 +175,14 @@ fun AnalyticsScreen(financeViewModel: FinanceViewModel, onOpenFinance: () -> Uni
         Row(verticalAlignment = Alignment.CenterVertically) {
             ua.rytm.app.ui.components.RytmScreenTitle(stringResource(R.string.nav_analytics), Modifier.weight(1f))
             androidx.compose.material3.FilledTonalButton(
-                onClick = { financeViewModel.openMonthSummary() },
+                // The period on screen: a month opens that month, a year its year recap.
+                onClick = {
+                    when (viewModel.period) {
+                        AnalyticsPeriod.MONTH -> financeViewModel.openMonthSummaryFor(viewModel.selectedMonth)
+                        AnalyticsPeriod.YEAR -> financeViewModel.openYearSummary(viewModel.selectedYear)
+                        else -> financeViewModel.openMonthSummary()
+                    }
+                },
                 modifier = Modifier.heightIn(min = ua.rytm.app.ui.theme.RytmDimens.TouchTarget).padding(top = RytmSpacing.sm),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = RytmSpacing.md),
             ) {
@@ -360,8 +370,10 @@ private fun ExpenseDonut(byCategory: List<Pair<String, Double>>, total: Double, 
         contentAlignment = Alignment.Center,
     ) {
         // Canvas charts carry no semantics of their own — spoken summary added.
+        // Sums hidden for TalkBack too when «Приховувати суми» is on (A51 audit 2026-12-10).
+        val hideAmounts = ua.rytm.app.ui.LocalHideAmounts.current
         val donutSummary = stringResource(R.string.analytics_title) + ": " +
-            slices.joinToString(", ") { sl -> sl.label + " " + formatMoney(sl.amount) + " (" + formatPercent(sharePercent(sl.amount, total)) + ")" }
+            slices.joinToString(", ") { sl -> sl.label + " " + (if (hideAmounts) "••••" else formatMoney(sl.amount)) + " (" + formatPercent(sharePercent(sl.amount, total)) + ")" }
         Canvas(
             Modifier
                 .size(184.dp)
@@ -582,6 +594,15 @@ private fun FxRatesSection(vm: ToolsViewModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConverterSection(vm: ToolsViewModel) {
+    // While typing, the answer stays above the keyboard (it sat under it).
+    val resultInView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    var amountFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(amountFocused, vm.converterAmount) {
+        if (amountFocused) {
+            kotlinx.coroutines.delay(300) // the keyboard's own animation first
+            resultInView.bringIntoView()
+        }
+    }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
     Column(Modifier.fillMaxWidth().padding(RytmSpacing.lg), verticalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
         Text(stringResource(R.string.converter_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -589,9 +610,12 @@ private fun ConverterSection(vm: ToolsViewModel) {
             OutlinedTextField(
                 value = vm.converterAmount,
                 onValueChange = vm::onConverterAmountChange,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).onFocusChanged { amountFocused = it.isFocused },
                 singleLine = true,
                 placeholder = { Text(stringResource(R.string.amount_label)) },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                isError = vm.converterInvalid,
+                supportingText = if (vm.converterInvalid) ({ Text(stringResource(R.string.filters_amount_invalid)) }) else null,
             )
             CurrencyDropdown(vm.availableCurrencies, vm.converterFrom, vm::onConverterFromChange, Modifier.weight(0.72f))
         }
@@ -600,13 +624,14 @@ private fun ConverterSection(vm: ToolsViewModel) {
                 Icon(RytmIcons.SwapHoriz, contentDescription = stringResource(R.string.converter_swap), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().bringIntoViewRequester(resultInView), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
             // The result is an answer, not a field: a label and a large number,
             // no filled box (a grey box read as a disabled input).
             Column(Modifier.weight(1f).heightIn(min = 56.dp).padding(start = RytmSpacing.xs), verticalArrangement = Arrangement.Center) {
                 Text(stringResource(R.string.converter_result), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // With its sign («45,11 ₴»): the bare number left the currency to the picker beside it.
-                Text(maskedAmount(formatMoney(vm.converterResult) + "\u00A0" + currencySymbol(vm.converterTo)), style = MaterialTheme.typography.headlineSmall.tabularNums(), fontWeight = FontWeight.Bold, maxLines = 1)
+                val result = vm.converterResult
+                Text(if (result == null) "—" else maskedAmount(formatMoney(result) + "\u00A0" + currencySymbol(vm.converterTo)), style = MaterialTheme.typography.headlineSmall.tabularNums(), fontWeight = FontWeight.Bold, maxLines = 1)
             }
             CurrencyDropdown(vm.availableCurrencies, vm.converterTo, vm::onConverterToChange, Modifier.weight(0.72f))
         }
@@ -618,17 +643,23 @@ private fun ConverterSection(vm: ToolsViewModel) {
 @Composable
 private fun CurrencyDropdown(options: List<String>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
+    // Typing filters by code or name (A51 audit 2026-12-10: only codes, in no clear order).
+    var query by rememberSaveable { mutableStateOf("") }
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    fun name(code: String) = runCatching { java.util.Currency.getInstance(code).getDisplayName(locale) }.getOrDefault(code)
+    val shown = options.filter { query.isBlank() || it.contains(query.trim(), ignoreCase = true) || name(it).contains(query.trim(), ignoreCase = true) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it; if (!it) query = "" }, modifier = modifier) {
         OutlinedTextField(
-            value = selected,
-            onValueChange = {},
-            readOnly = true,
+            value = if (expanded) query else selected,
+            onValueChange = { query = it; expanded = true },
+            singleLine = true,
+            placeholder = { Text(selected) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { code ->
-                DropdownMenuItem(text = { Text(code) }, onClick = { onSelect(code); expanded = false })
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false; query = "" }, matchAnchorWidth = false) {
+            shown.forEach { code ->
+                DropdownMenuItem(text = { Text("$code · ${name(code)}", maxLines = 1) }, onClick = { onSelect(code); expanded = false; query = "" })
             }
         }
     }
@@ -670,7 +701,7 @@ private fun SixMonthChartSection(vm: ToolsViewModel) {
         val maxVal = values.maxOrNull() ?: 0.0
         val chartLocale = LocalConfiguration.current.locales[0]
         val summary = title + ": " + months.mapIndexed { i, m ->
-            m.yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, chartLocale) + " " + formatMoney(values[i])
+            m.yearMonth.month.getDisplayName(TextStyle.FULL_STANDALONE, chartLocale) + " " + maskedAmount(formatMoney(values[i]))
         }.joinToString(", ")
         // UI audit 2026-12-05: bars, like the Shifts chart, instead of a
         // glowing line; the running month is a dashed, hollow bar.

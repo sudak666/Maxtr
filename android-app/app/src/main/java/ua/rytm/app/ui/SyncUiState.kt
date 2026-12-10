@@ -55,6 +55,26 @@ val LocalRealtimeState = staticCompositionLocalOf<ProfileSyncCoordinator.Realtim
 val LocalRetryLoad = staticCompositionLocalOf<() -> Unit> { {} }
 
 /**
+ * True while the shown figures may still change: a sync has run for a moment
+ * (a quick realtime update never flashes it). The balance and the forecast
+ * add «оновлюємо…» to their label instead of a banner that pushed the screen.
+ */
+@Composable
+fun rememberSyncPending(): Boolean {
+    val current = LocalRealtimeState.current
+    var pending by remember { mutableStateOf(false) }
+    LaunchedEffect(current) {
+        if (current is ProfileSyncCoordinator.RealtimeState.Syncing) {
+            delay(400)
+            pending = true
+        } else {
+            pending = false
+        }
+    }
+    return pending
+}
+
+/**
  * Offline/error banner. Was a plain Card with `onSurfaceVariant` text — among
  * the other cards on the screen it did not read as a system state at all.
  * Now icon + accent container, so it is recognisably a status strip.

@@ -247,15 +247,26 @@ class ToolsViewModel(private val repository: FinanceRepository) : ViewModel() {
     fun onConverterToChange(value: String) { converterTo = value }
     fun swapConverter() { val f = converterFrom; converterFrom = converterTo; converterTo = f }
 
-    val converterResult: Double
-        get() = repository.convertCurrency(parseMoneyInput(converterAmount) ?: 0.0, converterFrom, converterTo, currencyRates)
+    /** Null for input that is not a number: a «0» read as the conversion's answer (A51 audit 2026-12-10). */
+    val converterResult: Double?
+        get() = parseMoneyInput(converterAmount)?.let { repository.convertCurrency(it, converterFrom, converterTo, currencyRates) }
+
+    val converterInvalid: Boolean get() = converterAmount.isNotBlank() && parseMoneyInput(converterAmount) == null
 
     // Real synced rates take priority; SEED_RATES-backed currencies are
     // offered too so the converter/FX list aren't empty on a fresh account
     // that never opened Settings → FX rates.
+    // The everyday ones first, the rest by code (it followed the rates map's own order).
     val availableCurrencies: List<String>
-        get() = (listOf("UAH") + currencyRates.keys + SEED_RATES.keys).distinct()
+        get() {
+            val all = (listOf("UAH") + currencyRates.keys + SEED_RATES.keys).distinct()
+            val common = COMMON_CURRENCIES.filter { it in all }
+            return common + (all - common.toSet()).sorted()
+        }
 }
+
+/** Shown first in the currency pickers, in this order. */
+internal val COMMON_CURRENCIES = listOf("UAH", "USD", "EUR", "PLN", "GBP")
 
 /** The category whose spending grew the most: [increase] in hryvnias, [percent] against the previous period. */
 data class CategoryGrowth(val category: String, val increase: Double, val percent: Int)

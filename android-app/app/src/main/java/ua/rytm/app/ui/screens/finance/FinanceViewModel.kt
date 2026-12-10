@@ -255,6 +255,13 @@ class FinanceViewModel(
 
     fun reportExportFailed() { pendingMessage = FinanceMessage(R.string.common_save_failed) }
 
+    /** The month picked in Analytics (A51 audit 2026-12-10: the button opened the current one). */
+    fun openMonthSummaryFor(month: YearMonth) {
+        summaryMonth = if (month > currentMonth) currentMonth else month
+        monthSummaryOpen = true
+        if (summaryMonth == currentMonth.minusMonths(1)) markMonthSummarySeen()
+    }
+
     fun openMonthSummary(lastMonth: Boolean = monthDay <= 7) {
         summaryMonth = if (lastMonth) currentMonth.minusMonths(1) else currentMonth
         monthSummaryOpen = true

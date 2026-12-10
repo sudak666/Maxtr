@@ -154,7 +154,7 @@ private fun CapitalChart(series: List<CapitalHistory.Point>) {
     val values = series.map { it.uah }
     val min = values.min()
     val max = values.max()
-    val description = stringResource(R.string.capital_chart_description, formatMoney(min), formatMoney(max))
+    val description = stringResource(R.string.capital_chart_description, maskedAmount(formatMoney(min)), maskedAmount(formatMoney(max)))
     // Touch or drag across the chart to read one day; tap the same day again to let go.
     var selected by remember(series) { mutableStateOf<Int?>(null) }
     fun indexAt(px: Float, width: Int) = ((px / width.coerceAtLeast(1)) * (values.size - 1)).roundToInt().coerceIn(0, values.size - 1)

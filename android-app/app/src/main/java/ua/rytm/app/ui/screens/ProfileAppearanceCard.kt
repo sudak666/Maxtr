@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -81,15 +82,16 @@ import ua.rytm.app.ui.icons.Favorite
 import ua.rytm.app.ui.icons.LightMode
 import ua.rytm.app.ui.icons.Person
 
-private data class BuiltinAvatar(val id: String, val icon: ImageVector, val colors: List<Color>)
+// [label] names the picture for TalkBack: six «Варіант аватара» could not be told apart (A51 audit 2026-12-10).
+private data class BuiltinAvatar(val id: String, val icon: ImageVector, val colors: List<Color>, @androidx.annotation.StringRes val label: Int)
 
 private val builtinAvatars = listOf(
-    BuiltinAvatar("fox", RytmIcons.LightMode, listOf(AvatarTintBlue, PurpleLight2)),
-    BuiltinAvatar("panda", RytmIcons.DarkMode, listOf(AvatarTintGray, Slate)),
-    BuiltinAvatar("robot", RytmIcons.Bolt, listOf(AvatarTintGreen, GreenLight2)),
-    BuiltinAvatar("rocket", RytmIcons.Person, listOf(AvatarTintPurple, PurpleDark)),
-    BuiltinAvatar("gem", RytmIcons.Diamond, listOf(AvatarTintSky, BlueLight2)),
-    BuiltinAvatar("lion", RytmIcons.Favorite, listOf(AvatarTintPink, PinkDeep)),
+    BuiltinAvatar("fox", RytmIcons.LightMode, listOf(AvatarTintBlue, PurpleLight2), R.string.avatar_sun),
+    BuiltinAvatar("panda", RytmIcons.DarkMode, listOf(AvatarTintGray, Slate), R.string.avatar_moon),
+    BuiltinAvatar("robot", RytmIcons.Bolt, listOf(AvatarTintGreen, GreenLight2), R.string.avatar_bolt),
+    BuiltinAvatar("rocket", RytmIcons.Person, listOf(AvatarTintPurple, PurpleDark), R.string.avatar_person),
+    BuiltinAvatar("gem", RytmIcons.Diamond, listOf(AvatarTintSky, BlueLight2), R.string.avatar_diamond),
+    BuiltinAvatar("lion", RytmIcons.Favorite, listOf(AvatarTintPink, PinkDeep), R.string.avatar_heart),
 )
 
 @Composable
@@ -117,7 +119,6 @@ fun ProfileAppearanceCard(
     val avatarUpdated = stringResource(R.string.profile_avatar_updated)
     val nicknameSaved = stringResource(R.string.profile_nickname_saved)
     val avatarDescription = stringResource(R.string.profile_edit_avatar)
-    val presetDescription = stringResource(R.string.profile_avatar_preset)
 
     LaunchedEffect(uid, dataOwnerUid, profileId) {
         runCatching { repository.load(dataOwnerUid, profileId) }
@@ -234,10 +235,10 @@ fun ProfileAppearanceCard(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        builtinAvatars.take(3).forEach { avatar -> AvatarOption(avatar, presetDescription) { avatarDialog = false; save(appearance.copy(avatar = "builtin:${avatar.id}"), avatarUpdated) } }
+                        builtinAvatars.take(3).forEach { avatar -> AvatarOption(avatar, appearance.avatar == "builtin:${avatar.id}") { avatarDialog = false; save(appearance.copy(avatar = "builtin:${avatar.id}"), avatarUpdated) } }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        builtinAvatars.drop(3).forEach { avatar -> AvatarOption(avatar, presetDescription) { avatarDialog = false; save(appearance.copy(avatar = "builtin:${avatar.id}"), avatarUpdated) } }
+                        builtinAvatars.drop(3).forEach { avatar -> AvatarOption(avatar, appearance.avatar == "builtin:${avatar.id}") { avatarDialog = false; save(appearance.copy(avatar = "builtin:${avatar.id}"), avatarUpdated) } }
                     }
                     Button(onClick = { avatarDialog = false; imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(RytmRadii.Row)) { Text(stringResource(R.string.profile_upload_photo)) }
                 }
@@ -271,9 +272,12 @@ internal fun ProfileAvatar(appearance: ProfileAppearance, fallback: String, desc
 }
 
 @Composable
-private fun AvatarOption(avatar: BuiltinAvatar, description: String, onClick: () -> Unit) {
+private fun AvatarOption(avatar: BuiltinAvatar, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(RytmRadii.Input)
     Box(
-        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(RytmRadii.Input)).background(Brush.linearGradient(avatar.colors)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
+        modifier = Modifier.size(48.dp).clip(shape).background(Brush.linearGradient(avatar.colors))
+            .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, shape) else Modifier)
+            .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(avatar.icon, contentDescription = description, tint = Color.White) }
+    ) { Icon(avatar.icon, contentDescription = stringResource(R.string.profile_avatar_preset, stringResource(avatar.label)), tint = Color.White) }
 }
