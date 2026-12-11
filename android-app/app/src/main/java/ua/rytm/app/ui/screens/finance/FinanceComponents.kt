@@ -180,12 +180,16 @@ internal fun HeroBalanceCard(
             Column(Modifier.padding(vertical = RytmSpacing.xs)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val balanceLabel = stringResource(if (vm.isMultiCurrency) R.string.finance_estimated_balance else R.string.finance_total_balance)
-                    Text(
-                        text = if (ua.rytm.app.ui.rememberSyncPending()) balanceLabel + " · " + stringResource(R.string.sync_status_updating) else balanceLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(Modifier.weight(1f)) {
+                        // Owner 2026-12-11: a greeting by the time of day, beside
+                        // the avatar so the hero grows by a few dp at most.
+                        HeroGreeting()
+                        Text(
+                            text = if (ua.rytm.app.ui.rememberSyncPending()) balanceLabel + " · " + stringResource(R.string.sync_status_updating) else balanceLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     ua.rytm.app.ui.screens.ProfileEntryAvatar()
                 }
                 Text(
