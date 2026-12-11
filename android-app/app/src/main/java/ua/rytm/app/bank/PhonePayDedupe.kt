@@ -14,7 +14,10 @@ import kotlin.math.abs
  */
 object PhonePayDedupe {
     const val HOLD_MS = 90_000L
-    const val WINDOW_MS = 5 * 60_000L
+    // Was 5 min: on the owner's A51 (2026-12-11) Google Wallet pushed a
+    // purchase 7.6 min after ПУМБ did. Two real purchases of the exact same
+    // sum to the kopeck within 15 min are rare enough to accept.
+    const val WINDOW_MS = 15 * 60_000L
 
     data class Push(val amount: Double, val currency: String, val at: Long, val id: Int = 0)
 

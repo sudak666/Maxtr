@@ -46,9 +46,22 @@ object BankNotificationParser {
      */
     const val GPAY_PACKAGE = "com.google.android.gms"
 
+    /**
+     * The Google Wallet app posts the same purchase itself on newer phones
+     * («MAHAZYN 257» / «1 023,37 грн – PUMB Visa ••7343», channel
+     * `tapandpay.transactions.low`, seen on the owner's A51 2026-12-11);
+     * Play services' `gms.pay` channel stayed silent there.
+     */
+    const val WALLET_PACKAGE = "com.google.android.apps.walletnfcrel"
+
+    /** Google Pay / Wallet: pushes only what the phone itself paid. */
+    fun isPhonePay(packageName: String): Boolean = packageName == GPAY_PACKAGE || packageName == WALLET_PACKAGE
+
     /** A bank app's push, or Google Pay's payment one; nothing else is ever read. */
     fun isPaymentNotification(packageName: String, channelId: String?): Boolean =
-        packageName in BANK_PACKAGES || (packageName == GPAY_PACKAGE && channelId?.startsWith("gms.pay") == true)
+        packageName in BANK_PACKAGES ||
+            (packageName == GPAY_PACKAGE && channelId?.startsWith("gms.pay") == true) ||
+            (packageName == WALLET_PACKAGE && channelId?.startsWith("tapandpay.transactions") == true)
 
     /** Words a user is likely to put in a wallet's name for each bank ("monobank", "Картка ПУМБ"). */
     private val bankNameWords = mapOf(
@@ -83,7 +96,7 @@ object BankNotificationParser {
     private val cardBrand = Regex("^(visa|mastercard|maestro|google pay|гаманець|wallet)\\b.*", RegexOption.IGNORE_CASE)
 
     fun parse(packageName: String, title: String?, text: String?): BankSuggestion? {
-        if (packageName !in BANK_PACKAGES && packageName != GPAY_PACKAGE) return null
+        if (packageName !in BANK_PACKAGES && !isPhonePay(packageName)) return null
         val full = listOfNotNull(title, text).joinToString("\n").trim()
         if (full.isEmpty()) return null
 
@@ -117,7 +130,7 @@ object BankNotificationParser {
             cashbackWords.containsMatchIn(full.substring(0, end)) -> true
             expenseWords.containsMatchIn(full) -> false
             // Google Pay pushes only what the phone paid: «KOLO · 260,50 грн».
-            packageName == GPAY_PACKAGE -> false
+            isPhonePay(packageName) -> false
             else -> return null
         }
 

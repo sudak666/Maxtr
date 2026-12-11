@@ -16,6 +16,8 @@ class PhonePayDedupeTest {
         assertTrue(PhonePayDedupe.isDuplicate(kolo, at, listOf(PhonePayDedupe.Push(260.50, "UAH", at + 4_000)), emptyList()))
         assertFalse(PhonePayDedupe.isDuplicate(kolo, at, listOf(PhonePayDedupe.Push(201.0, "UAH", at + 4_000)), emptyList()))
         assertFalse(PhonePayDedupe.isDuplicate(kolo, at, listOf(PhonePayDedupe.Push(260.50, "UAH", at - 3_600_000)), emptyList()))
+        // Google Wallet 7.6 min after the bank, as seen live on the A51.
+        assertTrue(PhonePayDedupe.isDuplicate(kolo, at, listOf(PhonePayDedupe.Push(260.50, "UAH", at - 454_000)), emptyList()))
     }
 
     @Test fun savedOperationDropsGooglePay() {
