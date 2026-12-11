@@ -54,7 +54,7 @@ class BankNotificationListener : NotificationListenerService() {
         if (seen.size > 50) seen.remove(seen.first())
         val suggestion = BankNotificationParser.parse(sbn.packageName, title, text) ?: return
         val now = System.currentTimeMillis()
-        if (sbn.packageName == BankNotificationParser.GPAY_PACKAGE) {
+        if (BankNotificationParser.isPhonePay(sbn.packageName)) {
             suggestPhonePay(suggestion, dedupeKey.hashCode(), now)
             return
         }

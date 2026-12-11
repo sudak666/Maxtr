@@ -144,6 +144,19 @@ class BankNotificationParserTest {
         assertEquals("MAHAZYN 257", en.merchant)
     }
 
+    @Test fun googleWalletAppPurchaseIsRead() {
+        // Exact text from the owner's A51 (2026-12-11): NBSP thousands and before «грн», en dash, bullets.
+        val wallet = BankNotificationParser.WALLET_PACKAGE
+        assertTrue(BankNotificationParser.isPaymentNotification(wallet, "tapandpay.transactions.low"))
+        assertFalse(BankNotificationParser.isPaymentNotification(wallet, "tapandpay.promotions"))
+        val s = BankNotificationParser.parse(wallet, "MAHAZYN 257", "1\u00a0023,37\u00a0грн \u2013 PUMB Visa \u2022\u20227343")!!
+        assertFalse(s.isIncome)
+        assertEquals(1023.37, s.amount, 0.001)
+        assertEquals("UAH", s.currency)
+        assertEquals("MAHAZYN 257", s.merchant)
+        assertEquals("*7343", s.account)
+    }
+
     @Test fun onlyGooglePayPaymentChannelsAreRead() {
         assertTrue(BankNotificationParser.isPaymentNotification(gpay, "gms.pay_default"))
         assertFalse(BankNotificationParser.isPaymentNotification(gpay, "gms.something_else"))
