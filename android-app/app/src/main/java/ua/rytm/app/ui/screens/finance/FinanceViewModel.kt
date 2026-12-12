@@ -60,7 +60,7 @@ class FinanceViewModel(
     private val insights: ua.rytm.app.data.InsightsRepository? = null,
     debtsFlow: kotlinx.coroutines.flow.Flow<List<ua.rytm.app.ui.screens.debt.Debt>> = kotlinx.coroutines.flow.emptyFlow(),
     /** Bank suggestions still unanswered in the shade (PendingBankSuggestions). */
-    private val pendingBankOps: (List<Wallet>) -> List<ua.rytm.app.bank.PendingBankOp> = { emptyList() },
+    private val pendingBankOps: (List<Wallet>, Map<String, String>) -> List<ua.rytm.app.bank.PendingBankOp> = { _, _ -> emptyList() },
 ) : ViewModel() {
 
     companion object {
@@ -101,7 +101,7 @@ class FinanceViewModel(
                     app.financeSyncRepository,
                     app.insightsRepository,
                     app.debtRepository.debts,
-                    { wallets -> ua.rytm.app.bank.PendingBankSuggestions.read(app, wallets) },
+                    { wallets, learned -> ua.rytm.app.bank.PendingBankSuggestions.read(app, wallets, learned) },
                 )
             }
         }
@@ -332,6 +332,8 @@ class FinanceViewModel(
 
     /** The last balance each wallet's bank push reported (this profile, this device). */
     private var bankBalances by mutableStateOf<List<ua.rytm.app.bank.BankBalance>>(emptyList())
+    /** Bank card -> wallet the user saved its operations to (WalletMatcher); declared before init reads it. */
+    private var bankCards by mutableStateOf<Map<String, String>>(emptyMap())
 
     /** «Баланс не збігається з банком»: wallets whose Rytm balance drifted from the bank's own figure. */
     val balanceMismatches: List<ua.rytm.app.bank.BalanceMismatch> by derivedStateOf {
@@ -350,7 +352,7 @@ class FinanceViewModel(
     private var pendingBank by mutableStateOf<List<ua.rytm.app.bank.PendingBankOp>>(emptyList())
 
     fun refreshPendingBank() {
-        val now = runCatching { pendingBankOps(wallets) }.getOrDefault(emptyList())
+        val now = runCatching { pendingBankOps(wallets, bankCards) }.getOrDefault(emptyList())
         if (now != pendingBank) pendingBank = now
     }
 
@@ -421,7 +423,7 @@ class FinanceViewModel(
         debtsFlow.onEach { debts = it }.catch { }.launchIn(viewModelScope)
         repository.goals.onEach { goals = it }.catch { }.launchIn(viewModelScope)
         // Only while some bank figure is there to compare with.
-        androidx.compose.runtime.snapshotFlow { Triple(transactions, wallets, bankBalances) }
+        androidx.compose.runtime.snapshotFlow { listOf(transactions, wallets, bankBalances, bankCards) }
             .onEach { refreshPendingBank() }.catch { }.launchIn(viewModelScope)
         viewModelScope.launch {
             while (true) {
@@ -443,6 +445,10 @@ class FinanceViewModel(
             if (settingsStore != null) viewModelScope.launch {
                 val (ownerUid, profileId) = runCatching { activeProfilePath() }.getOrNull() ?: return@launch
                 settingsStore.bankBalances(ownerUid, profileId).catch { }.collect { bankBalances = it }
+            }
+            if (settingsStore != null) viewModelScope.launch {
+                val (ownerUid, profileId) = runCatching { activeProfilePath() }.getOrNull() ?: return@launch
+                settingsStore.bankCardWallets(ownerUid, profileId).catch { }.collect { bankCards = it }
             }
         }
     }
@@ -733,9 +739,27 @@ class FinanceViewModel(
 
     /** A new operation opened from a bank push keeps the push's time (BankBalanceCheck orders by it). */
     private var newTxPushAt: Long? = null
+    /** The push behind the open form: saving it teaches Rytm the card's wallet. */
+    private var newTxPrefill: ua.rytm.app.bank.TxPrefill? = null
+
+
+    private fun rememberBankCards(prefill: ua.rytm.app.bank.TxPrefill, tx: Transaction) {
+        val learned = listOfNotNull(
+            ua.rytm.app.bank.WalletMatcher.cardKey(prefill.bank, prefill.account)?.let { it to tx.walletId },
+            tx.targetWalletId?.let { target -> ua.rytm.app.bank.WalletMatcher.cardKey(prefill.targetBank, prefill.targetAccount)?.let { it to target } },
+        ).filter { (key, id) -> bankCards[key] != id }
+        if (learned.isEmpty() || settingsStore == null) return
+        viewModelScope.launch {
+            runCatching {
+                val (ownerUid, profileId) = activeProfilePath()
+                learned.forEach { (key, id) -> settingsStore.rememberBankCard(ownerUid, profileId, key, id) }
+            }
+        }
+    }
 
     fun openNewTransactionSheet(prefill: ua.rytm.app.bank.TxPrefill? = null, type: TxType? = null) {
         newTxPushAt = prefill?.at
+        newTxPrefill = prefill?.takeIf { it.bank != null }
         val txType = type ?: when { prefill?.isTransfer == true -> TxType.TRANSFER; prefill?.isIncome == true -> TxType.INCOME; else -> TxType.EXPENSE }
         // A bank suggestion lands in a wallet of the same currency when there is one.
         // A wallet named with the card's last digits ("ПУМБ 5536") wins; then same currency; then the first.
@@ -783,7 +807,7 @@ class FinanceViewModel(
     }
 
     private fun walletForCard(mask: String?, bankPackage: String? = null): Wallet? =
-        ua.rytm.app.bank.WalletMatcher.forCard(wallets, mask, bankPackage)
+        ua.rytm.app.bank.WalletMatcher.forCard(wallets, mask, bankPackage, bankCards)
 
     fun openEditTransactionSheet(tx: Transaction) = form.openEdit(tx, wallets.getOrNull(1)?.id.orEmpty())
 
@@ -962,6 +986,8 @@ class FinanceViewModel(
                     repository.upsertTransaction(extra)
                 }
             }.onSuccess {
+                if (existing == null) newTxPrefill?.let { rememberBankCards(it, toSave) }
+                newTxPrefill = null
                 val budgetFeedback = if (toSave.type == TxType.EXPENSE) {
                     budgetExceededFeedback(
                         category = toSave.category,

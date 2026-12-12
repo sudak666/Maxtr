@@ -287,6 +287,23 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    // Which wallet the user saved a bank card's operations to, on this device:
+    // "dataUid|profileId|bankPackage|digits=walletId" (bank/WalletMatcher.kt).
+    private val bankCardsKey = stringSetPreferencesKey("bank_card_wallets")
+    fun bankCardWallets(dataUid: String, profileId: String): Flow<Map<String, String>> = context.settingsDataStore.data.map { prefs ->
+        val prefix = "$dataUid|$profileId|"
+        (prefs[bankCardsKey] ?: emptySet()).filter { it.startsWith(prefix) }.associate { entry ->
+            entry.removePrefix(prefix).substringBeforeLast('=') to entry.substringAfterLast('=')
+        }
+    }
+    suspend fun rememberBankCard(dataUid: String, profileId: String, cardKey: String, walletId: String) {
+        val prefix = "$dataUid|$profileId|$cardKey="
+        context.settingsDataStore.edit { prefs ->
+            val kept = (prefs[bankCardsKey] ?: emptySet()).filterNot { it.startsWith(prefix) }.toSet()
+            prefs[bankCardsKey] = kept + "$prefix$walletId"
+        }
+    }
+
     val cryptoCache: Flow<CryptoCache?> = context.settingsDataStore.data.map { prefs ->
         prefs[cryptoCacheKey]?.let { CryptoCache(it, prefs[cryptoCacheAtKey] ?: 0L) }
     }
