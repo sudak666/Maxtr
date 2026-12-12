@@ -48,7 +48,13 @@ object BankBalanceCheck {
     /** Up to this share of the operation, the gap reads as a rate or fee on it. */
     private const val FIX_SHARE = 0.05
 
-    fun mismatch(snapshot: BankBalance, transactions: List<Transaction>, opening: Double, now: Long): BalanceMismatch? {
+    fun mismatch(
+        snapshot: BankBalance,
+        transactions: List<Transaction>,
+        opening: Double,
+        now: Long,
+        pending: List<PendingBankOp> = emptyList(),
+    ): BalanceMismatch? {
         if (now - snapshot.at > MAX_AGE_MS) return null
         val w = snapshot.walletId
         if (snapshot.complete) {
@@ -67,7 +73,11 @@ object BankBalanceCheck {
         val exact = since.firstOrNull { it.createdAt == snapshot.at }
         val anchor = exact ?: since.firstOrNull() ?: return null
         val later = if (exact != null) since.filter { it !== exact && it.createdAt > snapshot.at } else since.drop(1)
-        val rytmNow = FinanceRepository.walletBalance(transactions, w, opening)
+        // Suggestions pushed before this figure and still in the shade: the
+        // bank counts them, Rytm will once they are tapped. Counted as saved,
+        // so «Додати різницю» never adds one a second time.
+        val waiting = pending.filter { it.walletId == w && it.at <= snapshot.at + LEAD_MS }.sumOf { it.signed }
+        val rytmNow = FinanceRepository.walletBalance(transactions, w, opening) + waiting
         // Everything adds up now: whatever was saved after the push (an income
         // tapped late, a.k.a. 2026-12-09's ПУМБ +388) was already in the bank's figure.
         if (abs(rytmNow - snapshot.amount) < 0.01) return null

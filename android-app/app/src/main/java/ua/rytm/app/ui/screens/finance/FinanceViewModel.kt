@@ -59,6 +59,8 @@ class FinanceViewModel(
     private val walletsSync: ua.rytm.app.data.FinanceSyncRepository? = null,
     private val insights: ua.rytm.app.data.InsightsRepository? = null,
     debtsFlow: kotlinx.coroutines.flow.Flow<List<ua.rytm.app.ui.screens.debt.Debt>> = kotlinx.coroutines.flow.emptyFlow(),
+    /** Bank suggestions still unanswered in the shade (PendingBankSuggestions). */
+    private val pendingBankOps: (List<Wallet>) -> List<ua.rytm.app.bank.PendingBankOp> = { emptyList() },
 ) : ViewModel() {
 
     companion object {
@@ -99,6 +101,7 @@ class FinanceViewModel(
                     app.financeSyncRepository,
                     app.insightsRepository,
                     app.debtRepository.debts,
+                    { wallets -> ua.rytm.app.bank.PendingBankSuggestions.read(app, wallets) },
                 )
             }
         }
@@ -335,8 +338,20 @@ class FinanceViewModel(
         val now = System.currentTimeMillis()
         bankBalances.mapNotNull { b ->
             if (wallets.none { it.id == b.walletId }) return@mapNotNull null
-            ua.rytm.app.bank.BankBalanceCheck.mismatch(b, transactions, openingOf(b.walletId), now)
+            ua.rytm.app.bank.BankBalanceCheck.mismatch(b, transactions, openingOf(b.walletId), now, pendingBank)
         }
+    }
+
+    /**
+     * Read again when the operations change (a tapped suggestion leaves the
+     * shade as it is saved) and every few seconds while Finance is alive (a
+     * suggestion swiped away, or a new one).
+     */
+    private var pendingBank by mutableStateOf<List<ua.rytm.app.bank.PendingBankOp>>(emptyList())
+
+    fun refreshPendingBank() {
+        val now = runCatching { pendingBankOps(wallets) }.getOrDefault(emptyList())
+        if (now != pendingBank) pendingBank = now
     }
 
     private fun forgetBankBalance(walletId: String) {
@@ -405,6 +420,15 @@ class FinanceViewModel(
         repository.recurring.onEach { recurring = it }.catch { }.launchIn(viewModelScope)
         debtsFlow.onEach { debts = it }.catch { }.launchIn(viewModelScope)
         repository.goals.onEach { goals = it }.catch { }.launchIn(viewModelScope)
+        // Only while some bank figure is there to compare with.
+        androidx.compose.runtime.snapshotFlow { Triple(transactions, wallets, bankBalances) }
+            .onEach { refreshPendingBank() }.catch { }.launchIn(viewModelScope)
+        viewModelScope.launch {
+            while (true) {
+                delay(5_000)
+                if (bankBalances.isNotEmpty()) refreshPendingBank()
+            }
+        }
         viewModelScope.launch {
             while (true) {
                 delay(60_000)

@@ -250,6 +250,8 @@ class BankNotificationListener : NotificationListenerService() {
                     .setContentText(s.merchant ?: s.account?.let { context.getString(R.string.bank_suggest_account, it) } ?: context.getString(R.string.bank_suggest_tap))
                     .setContentIntent(formPending(context, app, s, id, data, quick.firstOrNull()))
                     .setAutoCancel(true)
+                    // Read back by PendingBankSuggestions while it waits unanswered.
+                    .addExtras(android.os.Bundle(data.extras))
                 quick.forEachIndexed { i, category ->
                     val save = Intent(context, BankQuickSaveReceiver::class.java).apply {
                         action = BankQuickSaveReceiver.ACTION_SAVE
