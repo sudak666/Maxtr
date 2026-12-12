@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -20,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,6 +37,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +58,7 @@ import ua.rytm.app.ui.theme.RytmRadii
 import ua.rytm.app.ui.theme.RytmSemantic
 import ua.rytm.app.ui.theme.RytmSpacing
 import ua.rytm.app.ui.theme.tabularNums
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -155,9 +161,17 @@ fun CashForecastScreen(forecast: CashForecast, shiftsLeft: Double, onBack: () ->
 
         // The method on request, on a card like the sum above it (a bare row
         // hung in the air under the list).
+        // It is the last thing on the page, so it opens below the screen's
+        // edge: follow it while it grows (owner, 2026-12-12: tapping it seemed
+        // to do nothing until he scrolled down by hand).
         var howOpen by rememberSaveable { mutableStateOf(false) }
+        val howInView = remember { BringIntoViewRequester() }
+        val scope = rememberCoroutineScope()
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewRequester(howInView)
+                .onSizeChanged { if (howOpen) scope.launch { howInView.bringIntoView() } },
             shape = RoundedCornerShape(RytmRadii.Input),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
