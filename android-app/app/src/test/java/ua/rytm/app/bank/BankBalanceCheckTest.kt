@@ -88,4 +88,39 @@ class BankBalanceCheckTest {
         assertEquals(now, BankNotificationListener.createdAtFor(now + 5_000, now))
         assertEquals(now, BankNotificationListener.createdAtFor(now - 4L * 24 * 3600 * 1000, now))
     }
+
+    @Test fun incomeWaitingInTheShadeIsNotADifference() {
+        // A51, 2026-12-12: +4 850 pushed 18:40 and not tapped yet, KOLO −206,50
+        // saved from the 18:43 push whose «Доступно» (4 687,19) counts both.
+        val purchase = tx(206.50, push)
+        val open = 43.69
+        val m = BankBalanceCheck.mismatch(BankBalance("pumb", 4687.19, push), listOf(purchase), open, push + 60_000)!!
+        assertEquals(-4850.0, m.diff, 0.001)
+        val income = PendingBankOp("pumb", 4850.0, push - 162_000)
+        assertNull(BankBalanceCheck.mismatch(BankBalance("pumb", 4687.19, push), listOf(purchase), open, push + 60_000, listOf(income)))
+        // Another wallet's suggestion, or one pushed after this figure, changes nothing.
+        val elsewhere = listOf(income.copy(walletId = "mono"), income.copy(at = push + 600_000))
+        assertEquals(-4850.0, BankBalanceCheck.mismatch(BankBalance("pumb", 4687.19, push), listOf(purchase), open, push + 700_000, elsewhere)!!.diff, 0.001)
+        // A real gap beside it is still shown, without the waiting income.
+        val rest = BankBalanceCheck.mismatch(BankBalance("pumb", 4680.0, push), listOf(purchase), open, push + 60_000, listOf(income))!!
+        assertEquals(7.19, rest.diff, 0.001)
+    }
+
+    @Test fun pendingSuggestionFindsItsWallet() {
+        val pumb = ua.rytm.app.ui.screens.finance.Wallet("pumb", "ПУМБ", 0L)
+        val cash = ua.rytm.app.ui.screens.finance.Wallet("cash", "Готівка", 0L)
+        val usd = ua.rytm.app.ui.screens.finance.Wallet("usd", "ПУМБ USD", 0L, currency = "USD")
+        val fuib = "com.fuib.android.spot.online"
+        val wallets = listOf(cash, pumb, usd)
+        assertEquals(listOf(PendingBankOp("pumb", 4850.0, push)), PendingBankSuggestions.ops(4850.0, true, false, "UAH", "*5536", fuib, null, null, push, wallets))
+        assertEquals(listOf(PendingBankOp("pumb", -206.5, push)), PendingBankSuggestions.ops(206.5, false, false, "UAH", "*7343", fuib, null, null, push, wallets))
+        // No confident match: nothing is assumed.
+        assertEquals(emptyList<PendingBankOp>(), PendingBankSuggestions.ops(100.0, false, false, "UAH", "*1111", "com.unknown", null, null, push, wallets))
+        // A transfer takes from one wallet and adds to the other.
+        val mono = ua.rytm.app.ui.screens.finance.Wallet("mono", "monobank", 0L)
+        assertEquals(
+            listOf(PendingBankOp("pumb", -500.0, push), PendingBankOp("mono", 500.0, push)),
+            PendingBankSuggestions.ops(500.0, false, true, "UAH", "*5536", fuib, "*0001", "com.ftband.mono", push, wallets + mono),
+        )
+    }
 }
