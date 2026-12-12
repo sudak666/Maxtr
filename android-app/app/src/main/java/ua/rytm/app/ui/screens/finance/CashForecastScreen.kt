@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -167,11 +171,18 @@ fun CashForecastScreen(forecast: CashForecast, shiftsLeft: Double, onBack: () ->
         var howOpen by rememberSaveable { mutableStateOf(false) }
         val howInView = remember { BringIntoViewRequester() }
         val scope = rememberCoroutineScope()
+        // The scroll area runs under the system buttons, so «in view» alone
+        // left the last lines behind them (A51, 2026-12-12): ask for the
+        // card plus the buttons' height and the page's bottom gap.
+        val density = LocalDensity.current
+        val below = WindowInsets.navigationBars.getBottom(density) + with(density) { RytmSpacing.lg.toPx() }
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(howInView)
-                .onSizeChanged { if (howOpen) scope.launch { howInView.bringIntoView() } },
+                .onSizeChanged { size ->
+                    if (howOpen) scope.launch { howInView.bringIntoView(Rect(0f, 0f, size.width.toFloat(), size.height + below)) }
+                },
             shape = RoundedCornerShape(RytmRadii.Input),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
