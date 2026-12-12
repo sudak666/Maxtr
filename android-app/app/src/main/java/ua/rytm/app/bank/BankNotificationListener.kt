@@ -231,7 +231,10 @@ class BankNotificationListener : NotificationListenerService() {
             scope.launch {
                 // One-tap categories only where saving here can work: not for a
                 // transfer (two wallets to confirm), signed in, editable profile.
-                val quick = if (transfer || app == null) emptyList() else runCatching { quickCategoriesFor(app, s.isIncome, s.merchant) }.getOrDefault(emptyList())
+                // Nor when two wallets fit the bank and this card is not learned
+                // yet: the form asks, and saving there teaches the card.
+                val quick = if (transfer || app == null || runCatching { walletUnsure(app, s, bank) }.getOrDefault(true)) emptyList()
+                    else runCatching { quickCategoriesFor(app, s.isIncome, s.merchant) }.getOrDefault(emptyList())
                 // Saved through the same receiver, so it ends in the «Скасувати» notification.
                 val auto = if (quick.isEmpty() || app == null) null else runCatching { autoSaveCategory(app, s) }.getOrNull()
                 if (auto != null) {
@@ -282,7 +285,9 @@ class BankNotificationListener : NotificationListenerService() {
             val profileId = app.activeProfileStore.getActiveProfileId(uid)
             val owner = app.activeProfileStore.getActiveProfileOwnerUid(uid)
             if (!app.profilesRepository.canEditProfile(uid, owner, profileId)) return
-            val wallet = WalletMatcher.forCard(app.financeRepository.wallets.first(), s.account, bank) ?: return
+            val learned = app.settingsStore.bankCardWallets(owner ?: uid, profileId).first()
+            // Only a wallet Rytm is sure of: a guess put a credit card's balance on the main card.
+            val wallet = WalletMatcher.confident(app.financeRepository.wallets.first(), s.account, bank, learned, s.currency) ?: return
             if (wallet.currency != s.currency || wallet.kind == "credit") return
             app.settingsStore.setBankBalance(owner ?: uid, profileId, wallet.id, balance, at)
         }
@@ -304,6 +309,14 @@ class BankNotificationListener : NotificationListenerService() {
                 sub?.let { extras.putExtra(EXTRA_PREFILL_SUBCATEGORY, it) }
             }
             return PendingIntent.getActivity(context, id, formIntent(context, extras), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
+        private suspend fun walletUnsure(app: RytmApplication, s: BankSuggestion, bank: String?): Boolean {
+            val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return false
+            val profileId = app.activeProfileStore.getActiveProfileId(uid)
+            val owner = app.activeProfileStore.getActiveProfileOwnerUid(uid)
+            val learned = app.settingsStore.bankCardWallets(owner ?: uid, profileId).first()
+            return WalletMatcher.ambiguous(app.financeRepository.wallets.first(), s.account, bank, learned, s.currency)
         }
 
         private suspend fun autoSaveCategory(app: RytmApplication, s: BankSuggestion): String? {

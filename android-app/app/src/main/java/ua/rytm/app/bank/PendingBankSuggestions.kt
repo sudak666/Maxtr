@@ -16,13 +16,13 @@ data class PendingBankOp(val walletId: String, val signed: Double, val at: Long)
  * income tapped later, would have counted it twice.
  */
 object PendingBankSuggestions {
-    fun read(context: Context, wallets: List<Wallet>): List<PendingBankOp> {
+    fun read(context: Context, wallets: List<Wallet>, learned: Map<String, String> = emptyMap()): List<PendingBankOp> {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return emptyList()
         val active = runCatching { manager.activeNotifications }.getOrNull() ?: return emptyList()
-        return active.filter { it.tag == BankQuickSaveReceiver.TAG }.flatMap { fromExtras(it.notification.extras, wallets) }
+        return active.filter { it.tag == BankQuickSaveReceiver.TAG }.flatMap { fromExtras(it.notification.extras, wallets, learned) }
     }
 
-    private fun fromExtras(e: Bundle?, wallets: List<Wallet>): List<PendingBankOp> {
+    private fun fromExtras(e: Bundle?, wallets: List<Wallet>, learned: Map<String, String>): List<PendingBankOp> {
         // Only suggestions carry the amount; the «Скасувати» notification does not.
         if (e == null || !e.containsKey(BankNotificationListener.EXTRA_PREFILL_AMOUNT)) return emptyList()
         return ops(
@@ -36,6 +36,7 @@ object PendingBankSuggestions {
             targetBank = e.getString(BankNotificationListener.EXTRA_PREFILL_TARGET_BANK),
             at = e.getLong(BankNotificationListener.EXTRA_PREFILL_AT),
             wallets = wallets,
+            learned = learned,
         )
     }
 
@@ -43,9 +44,9 @@ object PendingBankSuggestions {
     fun ops(
         amount: Double, isIncome: Boolean, transfer: Boolean, currency: String?,
         account: String?, bank: String?, targetAccount: String?, targetBank: String?,
-        at: Long, wallets: List<Wallet>,
+        at: Long, wallets: List<Wallet>, learned: Map<String, String> = emptyMap(),
     ): List<PendingBankOp> {
-        fun wallet(mask: String?, pkg: String?) = WalletMatcher.forCard(wallets, mask, pkg)?.takeIf { it.currency == currency }
+        fun wallet(mask: String?, pkg: String?) = WalletMatcher.confident(wallets, mask, pkg, learned, currency)?.takeIf { it.currency == currency }
         if (amount <= 0 || at <= 0) return emptyList()
         if (transfer) {
             val from = wallet(account, bank)

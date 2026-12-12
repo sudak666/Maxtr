@@ -68,7 +68,8 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
         val prefill = BankNotificationListener.prefillFrom(intent) ?: return
         val category = intent.getStringExtra(EXTRA_CATEGORY) ?: return
         val path = profilePath(app) ?: return openForm(context, intent)
-        val wallet = WalletMatcher.pick(app.financeRepository.wallets.first(), prefill.account, prefill.bank, prefill.currency)
+        val learned = app.settingsStore.bankCardWallets(path.first, path.second).first()
+        val wallet = WalletMatcher.pick(app.financeRepository.wallets.first(), prefill.account, prefill.bank, prefill.currency, learned)
             ?: return openForm(context, intent)
         val type = if (prefill.isIncome) TxType.INCOME else TxType.EXPENSE
         val today = LocalDate.now().toString()
