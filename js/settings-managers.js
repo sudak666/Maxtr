@@ -5,7 +5,7 @@
 // AST-based free-variable analysis (eslint-scope), not manual tracing.
 import { AppState, financialMonth, inStats } from './state.js';
 import { isOverBudget, isValidRecurringAmount } from './tx-validation.js';
-import { renderFinance } from './analytics-csv.js';
+import { computeWalletBalances, renderFinance } from './analytics-csv.js';
 import { switchTab } from './app-init.js';
 import { renderCalendar, renderFinanceChart, renderIncomeChart } from './calendar.js';
 import { openColorPicker, saveConfigLocal, saveDebtLocal, saveLocal, saveRecurringLocal, scheduleSave } from './color-picker.js';
@@ -105,7 +105,12 @@ export function setupModalAccessibility(){
         // so assistive tech already announces it as modal; focus has to
         // actually move into it to match, not just claim to.
         const card=/** @type {HTMLElement | null} */ (overlay.querySelector('.modal-card, .dlg-card'));
-        if(card) setTimeout(()=>{ (/** @type {HTMLElement} */ (focusableIn(card)[0]||card)).focus(); },0);
+        // A sheet takes focus itself (no ring on its first control, owner
+        // 2026-12-13); a small #ui-dialog still focuses its first button.
+        if(card) setTimeout(()=>{
+          if(card.classList.contains('modal-card') && !card.querySelector('[autofocus]')){ card.tabIndex=-1; card.focus({preventScroll:true}); }
+          else (/** @type {HTMLElement} */ (focusableIn(card)[0]||card)).focus();
+        },0);
       }else if(!isOpen && stackIdx!==-1){
         AppState.openModalStack.splice(stackIdx,1);
         syncBackgroundInert();
@@ -127,7 +132,7 @@ export function setupModalAccessibility(){
       const items=card?focusableIn(card):[];
       if(!items.length) return;
       const first=items[0], last=items[items.length-1];
-      if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
+      if(e.shiftKey && (document.activeElement===first||document.activeElement===card)){ e.preventDefault(); last.focus(); }
       else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); }
     }
   });
@@ -217,6 +222,7 @@ const deleteShiftType = async function(id){
 };
 
 const openWalletsManager = function(){
+  AppState.expandedWalletId=null;
   renderWalletsList();
   const modal=document.getElementById('wallets-modal'); if(modal) modal.style.display='flex';
 };
@@ -233,16 +239,32 @@ function renderWalletsList(){
   const box=document.getElementById('wallets-list'); if(!box) return;
   box.innerHTML='';
   if(!AppState.wallets.length){ box.innerHTML=`<div class="mgr-empty">${tr('wallets_empty')}</div>`; return; }
+  const balances=computeWalletBalances();
   AppState.wallets.forEach(w=>{
     const row=document.createElement('div');
-    row.className='mgr-row';
-    row.innerHTML=`
-      <button type="button" class="mgr-color" style="background:${escapeHtml(w.color||'#8b5cf6')}" data-action="open-color-picker" data-kind="wallet" data-id="${escapeHtml(w.id)}"></button>
-      <input type="text" class="mgr-name-inline" value="${escapeHtml(w.name)}" placeholder="${tr('common_name')}" data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="name">
+    const open=AppState.expandedWalletId===w.id;
+    const cur=w.currency||'UAH';
+    row.className='mgr-row wallet-row'+(open?' open':'');
+    // A row reads like a list entry (owner review 2026-12-13); its fields
+    // open behind the pencil, the same lock the rules and recurring rows use.
+    const head=`
+      <div class="wallet-row-head">
+        <button type="button" class="wallet-row-color" style="background:${safeColor(w.color||'#8b5cf6')}" data-action="open-color-picker" data-kind="wallet" data-id="${escapeHtml(w.id)}" aria-label="${tr('color_pick_title')}"></button>
+        <button type="button" class="wallet-row-body" data-action="toggle-wallet-edit" data-id="${escapeHtml(w.id)}" aria-expanded="${open}">
+          <span class="cat-row-name">${escapeHtml(w.name)}</span>
+          <span class="cat-row-sub">${escapeHtml(cur)} · ${tr('wallet_kind_'+(w.kind||'card'))}</span>
+        </button>
+        <span class="wallet-row-bal">${money(balances[w.id]||0)} ${currencySymbol(cur)}</span>
+        <button type="button" class="mgr-edit${open?' active':''}" data-action="toggle-wallet-edit" data-id="${escapeHtml(w.id)}" aria-label="${tr('common_edit')}">${window.Icon(open?'xmark':'pencil')}</button>
+      </div>`;
+    if(!open){ row.innerHTML=head; box.appendChild(row); return; }
+    row.innerHTML=head+`
+      <div class="wallet-row-fields">
+      <input type="text" class="mgr-name-inline" value="${escapeHtml(w.name)}" placeholder="${tr('common_name')}" aria-label="${tr('common_name')}" data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="name">
       <select style="flex:0 0 82px" data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="currency">
         ${CURRENCY_LIST.map(c=>`<option value="${escapeHtml(c)}" ${(w.currency||'UAH')===c?'selected':''}>${c}</option>`).join('')}
       </select>
-      <button class="mgr-del" data-action="delete-wallet" data-id="${escapeHtml(w.id)}">${tr('common_delete')}</button>
+      </div>
       <div class="wallet-accounting">
         <label class="mgr-field"><span class="mgr-field-label">${tr('wallet_opening_balance')}</span>
           <input type="number" class="mgr-num" step="0.01" placeholder="0" value="${escapeHtml(w.openingBalance||'')}" data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="openingBalance"></label>
@@ -251,9 +273,10 @@ function renderWalletsList(){
             ${['cash','card','deposit','credit','receivable'].map(k=>`<option value="${escapeHtml(k)}" ${(w.kind||'card')===k?'selected':''}>${tr('wallet_kind_'+k)}</option>`).join('')}
           </select></label>
         ${walletKindHint(w.kind)}
-        <label class="wallet-switch"><input type="checkbox" ${w.inCapital!==false?'checked':''} data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="inCapital"> ${tr('wallet_in_capital')}</label>
-        <label class="wallet-switch"><input type="checkbox" ${w.inStats!==false?'checked':''} data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="inStats"> ${tr('wallet_in_stats')}</label>
-      </div>`;
+        <label class="wallet-switch"><span>${tr('wallet_in_capital')}</span><span class="toggle"><input type="checkbox" ${w.inCapital!==false?'checked':''} data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="inCapital"><span class="toggle-track"></span></span></label>
+        <label class="wallet-switch"><span>${tr('wallet_in_stats')}</span><span class="toggle"><input type="checkbox" ${w.inStats!==false?'checked':''} data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="inStats"><span class="toggle-track"></span></span></label>
+      </div>
+      <button type="button" class="wallet-row-del" data-action="delete-wallet" data-id="${escapeHtml(w.id)}">${window.Icon('trash')}${tr('common_delete')}</button>`;
     box.appendChild(row);
     row.querySelectorAll('select').forEach(enhanceSelect);
   });
@@ -313,7 +336,9 @@ const confirmAddWallet = function(){
   const currency=val('wallet-create-currency')||'UAH';
   if(currency!=='UAH' && AppState.currencyRates[currency]===undefined) AppState.currencyRates[currency]=SEED_RATES[currency]||1;
   const color=PALETTE[AppState.wallets.length%PALETTE.length];
-  AppState.wallets.push({id:uid('w'), name, color, icon:'card', currency, kind:val('wallet-create-kind')||'card', openingBalance:parseFloat(val('wallet-create-opening'))||0});
+  const id=uid('w');
+  AppState.wallets.push({id, name, color, icon:'card', currency, kind:val('wallet-create-kind')||'card', openingBalance:parseFloat(val('wallet-create-opening'))||0});
+  AppState.expandedWalletId=id;
   saveConfigLocal(); scheduleSave();
   closeWalletCreate();
   renderWalletsList(); renderFinance(); refreshWalletSelects();
@@ -1185,6 +1210,7 @@ const CLICK_ACTIONS = {
   'close-wallet-create': ()=>closeWalletCreate(),
   'confirm-add-wallet': ()=>confirmAddWallet(),
   'delete-wallet': ds=>deleteWallet(ds.id||''),
+  'toggle-wallet-edit': ds=>{ AppState.expandedWalletId=AppState.expandedWalletId===ds.id?null:(ds.id||null); renderWalletsList(); },
   // Color swatches on shiftType/wallet/tag manager rows — one handler for
   // all three (the global delegated listener sees every click regardless of
   // which file rendered the swatch). Was an inline onclick="openColorPicker

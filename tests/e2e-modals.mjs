@@ -230,11 +230,14 @@ async function main() {
     await page.evaluate(() => window.openWalletsManager && window.openWalletsManager());
     await page.waitForSelector('#wallets-modal', { state: 'visible' });
     await page.waitForTimeout(50);
-    const firstFocusableId = await page.evaluate(() => document.activeElement?.id || document.activeElement?.className);
-    await page.evaluate(() => {
+    // A sheet focuses its card on open (no ring on its first control), so the
+    // first focusable element is read from the card, not from activeElement.
+    const firstFocusableId = await page.evaluate(() => {
       const card = document.querySelector('#wallets-modal .modal-card');
       const items = Array.from(card.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter((el) => el.offsetParent !== null);
+      const first = items[0];
       items[items.length - 1].focus();
+      return first.id || first.className;
     });
     await page.keyboard.press('Tab');
     const wrappedToFirst = await page.evaluate((firstId) => {
@@ -273,7 +276,10 @@ async function main() {
     const lastRow = page.locator('#wallets-list .mgr-row').last();
     if (await lastRow.locator('.mgr-name-inline').inputValue() !== 'Депозит тест') throw new Error('new wallet has the wrong name');
     if (await lastRow.locator('.wallet-hint').count() !== 1) throw new Error('expected the daily-allowance hint on a deposit wallet');
+    if (await page.locator('#wallets-list .mgr-row').first().locator('input').count() !== 0) throw new Error('other wallets should stay collapsed rows');
+    await page.click('#wallets-list .mgr-row >> nth=0 >> .wallet-row-body');
     if (await page.locator('#wallets-list .mgr-row').first().locator('.wallet-hint').count() !== 0) throw new Error('the hint must not show on a card wallet');
+    if (await lastRow.locator('input').count() !== 0) throw new Error('opening one wallet should close the other');
     console.log('[ok] confirming the new-wallet form saves name, kind and shows the hint only for deposit/credit');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#wallets-modal', { state: 'hidden' });
