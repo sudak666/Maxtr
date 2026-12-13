@@ -4,11 +4,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDefaults
@@ -16,6 +20,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -103,19 +108,34 @@ fun RytmSnackbar(data: SnackbarData) {
     val seconds = undoSecondsLeft(remainingMs)
     // Reduced motion: the ring steps once a second with the number instead of sweeping.
     val fraction = if (reducedMotion) (seconds * 1000f / totalMs).coerceAtMost(1f) else remainingMs.toFloat() / totalMs
-    Snackbar(
+    // Laid out by hand, not with Snackbar's action slot: that slot lines the
+    // button up with the content's first baseline, which here is the ring's
+    // small digit, so «Скасувати» sat visibly lower than the message (A51).
+    Surface(
         modifier = Modifier.padding(RytmSpacing.md),
-        action = {
-            TextButton(
-                onClick = { data.performAction() },
-                colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor),
-            ) { Text(visuals.actionLabel, fontWeight = FontWeight.Bold) }
-        },
+        shape = SnackbarDefaults.shape,
+        color = SnackbarDefaults.color,
+        contentColor = SnackbarDefaults.contentColor,
+        shadowElevation = 6.dp,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            UndoCountdownRing(fraction = fraction, seconds = seconds)
-            Spacer(Modifier.width(RytmSpacing.md))
-            Text(visuals.message, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = RytmSpacing.lg, end = RytmSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                UndoCountdownRing(fraction = fraction, seconds = seconds)
+                Spacer(Modifier.width(RytmSpacing.md))
+                Text(
+                    visuals.message,
+                    modifier = Modifier.weight(1f).padding(vertical = RytmSpacing.sm),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(
+                    onClick = { data.performAction() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor),
+                ) { Text(visuals.actionLabel, fontWeight = FontWeight.Bold) }
+            }
         }
     }
 }
