@@ -155,6 +155,8 @@ async function main() {
   try {
     // ── a long, rule-free comment gets the stubbed model's suggested category ──
     await withStubbedAI(browser, 'Кафе', async (page) => {
+      // The comment folds under «Коментар, мітки» on a phone-width form.
+      if (await page.locator('#fin-more-btn').isVisible()) await page.click('#fin-more-btn');
       await page.fill('#fin-comment', 'Обідали з колегами в новому закладі біля офісу');
       await page.waitForFunction(() => document.getElementById('fin-category')?.value === 'Кафе', { timeout: 5000 });
       const calls = await page.evaluate(() => window.__aiPromptCalls);
@@ -165,6 +167,8 @@ async function main() {
 
     // ── a short comment never triggers a prompt call ──
     await withStubbedAI(browser, 'Кафе', async (page) => {
+      // The comment folds under «Коментар, мітки» on a phone-width form.
+      if (await page.locator('#fin-more-btn').isVisible()) await page.click('#fin-more-btn');
       await page.fill('#fin-comment', 'кава');
       await page.waitForTimeout(1200);
       const calls = await page.evaluate(() => window.__aiPromptCalls);
@@ -175,6 +179,8 @@ async function main() {
     // ── the model must never invent a category outside the app's list ──
     await withStubbedAI(browser, 'Not a real category', async (page) => {
       const before = await page.locator('#fin-category').inputValue();
+      // The comment folds under «Коментар, мітки» on a phone-width form.
+      if (await page.locator('#fin-more-btn').isVisible()) await page.click('#fin-more-btn');
       await page.fill('#fin-comment', 'Оплатив щось незрозуміле через додаток на телефоні');
       await page.waitForTimeout(1200);
       const after = await page.locator('#fin-category').inputValue();

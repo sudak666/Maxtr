@@ -679,7 +679,7 @@ export function initSheetDrag(card, onDismiss){
 // click that ends it so a chip under the pointer isn't activated. Touch
 // and pen keep their native swipe. Delegated on document because the rows
 // are re-rendered via innerHTML.
-const HSCROLL_ROWS='.wallet-chip-row,.chip-stat-row,.settings-group-row,.fin-cat-chips';
+const HSCROLL_ROWS='.wallet-chip-row,.chip-stat-row,.settings-group-row,.tx-wallet-chips';
 /** @returns {void} */
 function setupHorizontalScrollRows(){
   document.addEventListener('wheel', e=>{

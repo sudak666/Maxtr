@@ -234,6 +234,7 @@
   setIcon('ic-share-profile','people');
   setIcon('ic-join-profile','idCard');
   setIcon('ic-scan-receipt','camera');
+  setIcon('ic-tx-more','chevron');
   setIcon('ic-cat-act-edit','pencil');
   setIcon('ic-cat-act-show','search');
   setIcon('ic-cat-act-del','trash');
@@ -352,7 +353,7 @@
       sync_saved:'Збережено', sync_error:'Помилка', sync_autosave_error:'Помилка автозбереження',
       sync_loading:'Завантажую...', sync_synced:'Синхронізовано', sync_recur_added:'Додано', sync_recur_suffix:'повторюваних операцій',
       sync_offline:'Офлайн', sync_cloud_unavailable:'Хмара недоступна — локальні дані', sync_autosave:'Автозбереження...',
-      finance_day_today:'Сьогодні', finance_day_yesterday:'Вчора',
+      finance_day_today:'Сьогодні', finance_day_yesterday:'Вчора', finance_cat_all:'Усі', finance_cat_less:'Згорнути', finance_more_fields:'Коментар, мітки',
       finance_contributions_title:'Хто скільки цього місяця', finance_contributions_you:'(ти)',
       shifts_brush_hint:'Порада: обери тип зміни вище, щоб проставляти дні одним дотиком', shifts_brush_active_hint:'Режим пензлика: дотик до дня додає або прибирає цю зміну. Торкнись типу ще раз, щоб вийти',
       shifts_export_calendar:'Експорт у календар',
@@ -651,7 +652,7 @@
       sync_saved:'Saved', sync_error:'Error', sync_autosave_error:'Autosave error',
       sync_loading:'Loading...', sync_synced:'Synced', sync_recur_added:'Added', sync_recur_suffix:'recurring transactions',
       sync_offline:'Offline', sync_cloud_unavailable:'Cloud unavailable — local data', sync_autosave:'Autosaving...',
-      finance_day_today:'Today', finance_day_yesterday:'Yesterday',
+      finance_day_today:'Today', finance_day_yesterday:'Yesterday', finance_cat_all:'All', finance_cat_less:'Show less', finance_more_fields:'Comment, tags',
       finance_contributions_title:'Who added what this month', finance_contributions_you:'(you)',
       shifts_brush_hint:'Tip: pick a shift type above to fill days with one tap', shifts_brush_active_hint:'Brush mode: tapping a day adds or removes this shift. Tap the type again to exit',
       shifts_export_calendar:'Export to calendar',

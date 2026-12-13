@@ -160,6 +160,8 @@ async function main() {
     await page.click('.fin-fab');
     await page.waitForSelector('#tx-form-modal', { state: 'visible' });
     await page.fill('#fin-amount', '500');
+    // The comment folds under «Коментар, мітки» on a phone-width form.
+    if (await page.locator('#fin-more-btn').isVisible()) await page.click('#fin-more-btn');
     await page.fill('#fin-comment', 'donut-test-expense');
     await page.click('#fin-submit-btn');
     await page.waitForSelector('#tx-form-modal', { state: 'hidden' });
