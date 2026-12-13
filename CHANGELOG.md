@@ -8,7 +8,7 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
-- **Android undo bar: checked on the A51, button lined up (2026-12-14)** — owner: «проверь всё на телефоне тщательно». QA build from `main` b6918c24 on the A51, with throwaway 1 ₴ operations and 1–2 $ loan payments created and removed:
+- **Android undo bar: checked on the A51, button lined up (2026-12-14, #1054)** — owner: «проверь всё на телефоне тщательно». QA build from `main` b6918c24 on the A51, with throwaway 1 ₴ operations and 1–2 $ loan payments created and removed:
   - Swipe-delete of an operation and «Видалити» in its edit sheet both show «Видалено» with the ring counting 5→4→3→1, and the bar closes by itself.
   - «Скасувати» brings the operation back. A loan payment comes back with its date and balance.
   - Payment delete has no dialog any more, and the balance goes back at once.
@@ -16,6 +16,7 @@ Working log, newest first. Older months are archived per month in `docs/changelo
   - A restored operation and payment showed up in the Play install on the same phone (Firestore round-trip).
   - Afterwards QA and Play showed the same totals (14 030,95 ₴, loan 53 533 $). QA's first screen had shown stale 16 051,69 ₴ while «оновлюємо…».
   - One defect found: M3 `Snackbar`'s action slot lines the button up with the content's first baseline, which is the ring's small digit, so «Скасувати» sat ~20 px below the message. `RytmSnackbar` now lays out its own `Surface` + `Row` (snackbar shape/colors, 6dp shadow, 56dp min height), centred vertically, and the bar is more compact. Re-checked on the A51 with the new APK (delete → undo → delete).
+  - CI: the PWA `smoke` job failed once on `sheet-drag-dismiss` (the point at x=8 did not hit `.sheet-grabber`). The PR touches no PWA file, and it passed on a rerun, so the test is flaky.
   - Not checked on the phone: TalkBack timing and reduced motion. Both are system settings on the owner's phone.
   - Noticed in passing, not fixed: «Записати й у Фінанси» after a loan payment opened an empty Finance form (0,00 ₴, «Продукти»), although `DebtScreen` sets a `TxPrefill` with the amount and category.
 
