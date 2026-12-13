@@ -39,7 +39,8 @@ class PwaSourceParityTest {
             ".tab-content.tab-in{animation:tabContentIn .18s ease-out both}",
             ".chart-bar{width:100%;border-radius:6px 6px 2px 2px;transition:height .5s ease",
             ".analytics-donut.donut-anim{animation:donutIn .6s",
-            "outline:2px solid var(--accent2);outline-offset:3px;box-shadow:0 0 0 4px rgba(var(--accent-rgb),.22)",
+            ".start-step:focus-visible{",
+            "outline:2px solid var(--accent);outline-offset:2px",
         ).forEach { contract -> assertTrue("Missing PWA contract: $contract", html.contains(contract)) }
     }
 
