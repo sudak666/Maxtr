@@ -105,7 +105,12 @@ export function setupModalAccessibility(){
         // so assistive tech already announces it as modal; focus has to
         // actually move into it to match, not just claim to.
         const card=/** @type {HTMLElement | null} */ (overlay.querySelector('.modal-card, .dlg-card'));
-        if(card) setTimeout(()=>{ (/** @type {HTMLElement} */ (focusableIn(card)[0]||card)).focus(); },0);
+        // A sheet takes focus itself (no ring on its first control, owner
+        // 2026-12-13); a small #ui-dialog still focuses its first button.
+        if(card) setTimeout(()=>{
+          if(card.classList.contains('modal-card') && !card.querySelector('[autofocus]')){ card.tabIndex=-1; card.focus({preventScroll:true}); }
+          else (/** @type {HTMLElement} */ (focusableIn(card)[0]||card)).focus();
+        },0);
       }else if(!isOpen && stackIdx!==-1){
         AppState.openModalStack.splice(stackIdx,1);
         syncBackgroundInert();
@@ -127,7 +132,7 @@ export function setupModalAccessibility(){
       const items=card?focusableIn(card):[];
       if(!items.length) return;
       const first=items[0], last=items[items.length-1];
-      if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
+      if(e.shiftKey && (document.activeElement===first||document.activeElement===card)){ e.preventDefault(); last.focus(); }
       else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); }
     }
   });
@@ -268,8 +273,8 @@ function renderWalletsList(){
             ${['cash','card','deposit','credit','receivable'].map(k=>`<option value="${escapeHtml(k)}" ${(w.kind||'card')===k?'selected':''}>${tr('wallet_kind_'+k)}</option>`).join('')}
           </select></label>
         ${walletKindHint(w.kind)}
-        <label class="wallet-switch"><input type="checkbox" ${w.inCapital!==false?'checked':''} data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="inCapital"> ${tr('wallet_in_capital')}</label>
-        <label class="wallet-switch"><input type="checkbox" ${w.inStats!==false?'checked':''} data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="inStats"> ${tr('wallet_in_stats')}</label>
+        <label class="wallet-switch"><span>${tr('wallet_in_capital')}</span><span class="toggle"><input type="checkbox" ${w.inCapital!==false?'checked':''} data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="inCapital"><span class="toggle-track"></span></span></label>
+        <label class="wallet-switch"><span>${tr('wallet_in_stats')}</span><span class="toggle"><input type="checkbox" ${w.inStats!==false?'checked':''} data-action="update-wallet" data-id="${escapeHtml(w.id)}" data-field="inStats"><span class="toggle-track"></span></span></label>
       </div>
       <button type="button" class="wallet-row-del" data-action="delete-wallet" data-id="${escapeHtml(w.id)}">${window.Icon('trash')}${tr('common_delete')}</button>`;
     box.appendChild(row);

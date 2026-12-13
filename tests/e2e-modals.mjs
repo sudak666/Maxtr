@@ -230,11 +230,14 @@ async function main() {
     await page.evaluate(() => window.openWalletsManager && window.openWalletsManager());
     await page.waitForSelector('#wallets-modal', { state: 'visible' });
     await page.waitForTimeout(50);
-    const firstFocusableId = await page.evaluate(() => document.activeElement?.id || document.activeElement?.className);
-    await page.evaluate(() => {
+    // A sheet focuses its card on open (no ring on its first control), so the
+    // first focusable element is read from the card, not from activeElement.
+    const firstFocusableId = await page.evaluate(() => {
       const card = document.querySelector('#wallets-modal .modal-card');
       const items = Array.from(card.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter((el) => el.offsetParent !== null);
+      const first = items[0];
       items[items.length - 1].focus();
+      return first.id || first.className;
     });
     await page.keyboard.press('Tab');
     const wrappedToFirst = await page.evaluate((firstId) => {
