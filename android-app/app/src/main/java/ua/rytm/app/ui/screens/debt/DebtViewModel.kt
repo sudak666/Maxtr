@@ -108,8 +108,17 @@ class DebtViewModel(
     var pendingDeleteDebt by mutableStateOf(false)
         private set
 
+    /**
+     * A payment whose swipe-delete is under way. Its row stays swiped until
+     * Room drops it (cleared in the debts collector) or the delete fails.
+     */
     var pendingDeleteEntryId by mutableStateOf<Long?>(null)
         private set
+
+    /** The payment just deleted, for the screen's undo bar; consumed once shown. */
+    var deletedEntry by mutableStateOf<DeletedEntry?>(null)
+        private set
+    fun consumeDeletedEntry() { deletedEntry = null }
 
     @get:StringRes
     var errorMessageRes by mutableStateOf<Int?>(null)
@@ -135,6 +144,7 @@ class DebtViewModel(
         repository.debts
             .onEach { list ->
                 debts = list
+                pendingDeleteEntryId?.let { id -> if (list.none { d -> d.entries.any { it.id == id } }) pendingDeleteEntryId = null }
                 loading = false
                 loadFailed = false
                 if (currentDebtId == null || list.none { it.id == currentDebtId }) currentDebtId = list.firstOrNull()?.id
@@ -286,14 +296,41 @@ class DebtViewModel(
         mutate(cd.id, dropIfBusy = false) { repository.updateEntry(cd.id, entry.copy(date = normalizeDebtEntryDate(date))) }
     }
 
-    fun requestDeleteEntry(id: Long) { pendingDeleteEntryId = id }
-    fun confirmDeleteEntry() {
-        val id = pendingDeleteEntryId ?: return
-        mutate(currentDebtId) { repository.deleteEntry(id) }
-        pendingDeleteEntryId = null
-        if (entryEditId == id) entryEditId = null
+    /**
+     * Swipe deletes a payment at once and the screen offers undo for
+     * [ua.rytm.app.ui.components.UNDO_SECONDS] (owner 2026-12-13); a confirm
+     * dialog used to come first. Success lands in [deletedEntry].
+     */
+    /** Starts deleting [entry]; false when it is refused up front (no loan, a save or another delete in flight). */
+    fun deleteEntry(entry: DebtEntry): Boolean {
+        val debtId = currentDebt?.id ?: return false
+        if (saving || pendingDeleteEntryId != null) return false
+        pendingDeleteEntryId = entry.id
+        viewModelScope.launch {
+            val deleted = try {
+                saveMutex.lock()
+                try { mutateLocked(currentDebtId, { repository.deleteEntry(entry.id) }) } finally { saveMutex.unlock() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            if (!deleted) pendingDeleteEntryId = null
+            if (deleted) {
+                if (entryEditId == entry.id) entryEditId = null
+                deletedEntry = DeletedEntry(debtId, entry)
+            }
+        }
+        return true
     }
-    fun cancelDeleteEntry() { pendingDeleteEntryId = null }
+
+    /** Puts back a payment [deleteEntry] removed, with the same id, date and balance. */
+    fun restoreEntry(debtId: Long, entry: DebtEntry) {
+        viewModelScope.launch {
+            saveMutex.lock()
+            try { mutateLocked(currentDebtId, { repository.addEntry(debtId, entry) }) } finally { saveMutex.unlock() }
+        }
+    }
 
     // Field edits commit on every keystroke; dropping them while a save was in
     // flight kept only the first character ("1000,5" saved as 1, seen live).
@@ -309,11 +346,12 @@ class DebtViewModel(
     // cloud snapshot goes out once typing pauses.
     private var pendingSave: kotlinx.coroutines.Job? = null
 
-    private suspend fun mutateLocked(nextCurrentDebtId: Long?, change: suspend () -> Unit, debounceSave: Boolean = false) {
+    /** True once the change is in Room and (unless debounced) saved. */
+    private suspend fun mutateLocked(nextCurrentDebtId: Long?, change: suspend () -> Unit, debounceSave: Boolean = false): Boolean {
         val target = when (val t = saver.target()) {
             is DebtSaver.Target.Editable -> t
-            DebtSaver.Target.ReadOnly -> { errorMessageRes = R.string.profile_read_only; return }
-            DebtSaver.Target.SignedOut -> return
+            DebtSaver.Target.ReadOnly -> { errorMessageRes = R.string.profile_read_only; return false }
+            DebtSaver.Target.SignedOut -> return false
         }
         val ownerUid = target.ownerUid
         val profileId = target.profileId
@@ -331,11 +369,13 @@ class DebtViewModel(
             } else {
                 ua.rytm.app.data.LocalWriteLock.mutex.withLock { saver.save(ownerUid, profileId, nextCurrentDebtId) }
             }
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             repository.restore(before)
             errorMessageRes = R.string.common_save_failed
+            return false
         } finally {
             saving = false
         }

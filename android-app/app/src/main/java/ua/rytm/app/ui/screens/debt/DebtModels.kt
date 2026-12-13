@@ -145,3 +145,6 @@ fun rechainedEntries(entries: List<DebtEntry>, oldStart: Double, newStart: Doubl
         e.copy(balance = kotlin.math.round(new * 100) / 100)
     }
 }
+
+/** A payment removed by a swipe, kept until its undo bar closes. */
+data class DeletedEntry(val debtId: Long, val entry: DebtEntry)

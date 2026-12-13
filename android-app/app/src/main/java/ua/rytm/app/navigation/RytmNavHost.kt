@@ -348,6 +348,7 @@ fun RytmNavHost() {
             if (onDetail) Modifier.navigationBarsPadding().padding(bottom = RytmSpacing.lg)
             else Modifier.padding(bottom = RytmDimens.BottomContentClearance + 32.dp),
         ),
+        snackbar = { ua.rytm.app.ui.components.RytmSnackbar(it) },
     )
     androidx.compose.animation.AnimatedVisibility(
         visible = !mediumWidth && !onDetail,

@@ -8,7 +8,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -56,7 +58,15 @@ class FinanceViewModelTest {
         }
     }
 
-    @After fun tearDown() { db.close(); Dispatchers.resetMain(); mainThread.close() }
+    // FinanceViewModel runs endless delay loops in viewModelScope; a VM left
+    // alive keeps them going on whatever Dispatchers.Main a later test class
+    // sets, and that test's runTest then never goes idle.
+    private val created = mutableListOf<FinanceViewModel>()
+
+    @After fun tearDown() {
+        created.forEach { it.viewModelScope.cancel() }
+        db.close(); Dispatchers.resetMain(); mainThread.close()
+    }
 
     // A real single "main" thread, like the app's: the ViewModel's collectors
     // write state there, and waitUntil reads there too. With Unconfined the
@@ -81,6 +91,7 @@ class FinanceViewModelTest {
     }
 
     private fun vm() = FinanceViewModel(repo, sync, auth, ActiveProfileStore(ApplicationProvider.getApplicationContext()))
+        .also { created += it }
         .also { v -> waitUntil { v.wallets.size == 2 } }
 
     private fun FinanceViewModel.addExpense(walletId: String, amount: String, category: String = "Food") {
@@ -111,7 +122,7 @@ class FinanceViewModelTest {
         val v = FinanceViewModel(
             repo, sync, auth, ActiveProfileStore(ApplicationProvider.getApplicationContext()),
             shiftOutlookFlow = kotlinx.coroutines.flow.flowOf(ua.rytm.app.ui.screens.finance.ShiftOutlook(1000.0, 3000.0)),
-        )
+        ).also { created += it }
         waitUntil { v.wallets.size == 2 && v.monthOutlook.recurringOut > 0 }
         val end = java.time.YearMonth.now().atEndOfMonth()
         val weeklyHits = generateSequence(today) { it.plusWeeks(1) }.takeWhile { !it.isAfter(end) }.count()

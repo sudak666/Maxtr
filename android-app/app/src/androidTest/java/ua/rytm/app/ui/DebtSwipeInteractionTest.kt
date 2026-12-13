@@ -16,14 +16,14 @@ class DebtSwipeInteractionTest {
 
     @Test fun editableSwipeTriggersDelete() {
         var deletes = 0
-        compose.setContent { RytmTheme { DebtEntrySwipeContainer(true, { deletes++ }) { Text("Payment") } } }
+        compose.setContent { RytmTheme { DebtEntrySwipeContainer(true, { deletes++; true }) { Text("Payment") } } }
         compose.onNodeWithText("Payment").performTouchInput { swipeLeft() }
         compose.runOnIdle { assertEquals(1, deletes) }
     }
 
     @Test fun viewerSwipeIsDisabled() {
         var deletes = 0
-        compose.setContent { RytmTheme { DebtEntrySwipeContainer(false, { deletes++ }) { Text("Payment") } } }
+        compose.setContent { RytmTheme { DebtEntrySwipeContainer(false, { deletes++; true }) { Text("Payment") } } }
         compose.onNodeWithText("Payment").performTouchInput { swipeLeft() }
         compose.runOnIdle { assertEquals(0, deletes) }
     }

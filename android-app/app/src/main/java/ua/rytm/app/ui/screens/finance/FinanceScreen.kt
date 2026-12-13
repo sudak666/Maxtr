@@ -95,8 +95,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -130,6 +128,7 @@ import ua.rytm.app.ui.RealtimeStateBanner
 import ua.rytm.app.ui.ScreenLoadErrorState
 import ua.rytm.app.ui.ScreenLoadingState
 import ua.rytm.app.ui.LocalSnackbarHost
+import ua.rytm.app.ui.components.showUndo
 import androidx.compose.runtime.saveable.rememberSaveable
 import ua.rytm.app.ui.icons.RytmIcons
 import ua.rytm.app.ui.icons.Add
@@ -317,12 +316,7 @@ fun FinanceScreen(
                 return@deleteTransaction
             }
             scope.launch {
-                val result = snackbarHostState.showSnackbar(
-                    message = transactionDeleted,
-                    actionLabel = undoLabel,
-                    duration = SnackbarDuration.Long,
-                )
-                if (result == SnackbarResult.ActionPerformed) {
+                if (snackbarHostState.showUndo(transactionDeleted, undoLabel)) {
                     viewModel.restoreTransaction(transaction)
                 }
             }
@@ -337,7 +331,7 @@ fun FinanceScreen(
     Scaffold(
         containerColor = Color.Transparent, // background comes from MainActivity's Surface (overdraw)
         // The host itself lives in RytmNavHost now — one per app.
-        snackbarHost = { if (LocalSnackbarHost.current == null) SnackbarHost(ownHost, Modifier.padding(bottom = RytmDimens.BottomContentClearance)) },
+        snackbarHost = { if (LocalSnackbarHost.current == null) SnackbarHost(ownHost, Modifier.padding(bottom = RytmDimens.BottomContentClearance)) { ua.rytm.app.ui.components.RytmSnackbar(it) } },
         // Outside review 2026-11-28: a wide accent pill at the end sat on top
         // of the amounts while reading down the list. Now a small tonal pill in
         // the middle, shown only while scrolling back up — the moment someone
