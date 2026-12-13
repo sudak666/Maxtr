@@ -8,6 +8,13 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **Android: loan payment → Finance form no longer looks empty (2026-12-14)** — follow-up to the A51 check above (owner: «Так, розберись»). After a payment with «Записати й у Фінанси», `DebtScreen` sends a `TxPrefill` (amount, loan currency, comment «Повернення боргу · <loan>», category «Повернення боргу»), but on the A51 the form showed 0,00 ₴ and «Продукти». Two causes:
+  - **Category dropped.** The form applied the category only on an exact name match. The owner has «Борг», not «Повернення боргу», so the frequent pick («Продукти») stayed, one tap from saving a loan payment as groceries. New pure `PrefillCategory.pick`: an exact name (any case) wins, otherwise the first category sharing a word in another case (same stem rule as `DebtWalletCheck`), so «Повернення боргу» → «Борг». The subcategory still needs the exact category.
+  - **Amount blank on purpose, with nothing saying why.** A USD loan paid from a UAH wallet leaves the sum for what the bank charged (#722). Kept. The form now says why under the amount: «1 $ ≈ 45,24 ₴ за курсом. Введи, скільки списав банк» (`FinanceViewModel.formForeignPrefill`/`formForeignHint`, masked under hide-amounts). It is gone once a sum is typed, for a wallet in the loan's currency, when editing, and on any later new form.
+  - The comment was already prefilled, just hidden under «Коментар, мітки». Payment ↔ wallet matching uses it.
+  - Tests: `PrefillCategoryTest`, plus `FinanceViewModelTest.loanPaymentPrefillPicksNearCategoryAndExplainsBlankAmount`.
+  - Checked on the A51 with a QA build: «Борг» is selected, the hint shows and gives way to the shift-cost line after typing 45. The test payment was removed and the loan is back at 53 533 $.
+
 - **Android undo bar: checked on the A51, button lined up (2026-12-14, #1054)** — owner: «проверь всё на телефоне тщательно». QA build from `main` b6918c24 on the A51, with throwaway 1 ₴ operations and 1–2 $ loan payments created and removed:
   - Swipe-delete of an operation and «Видалити» in its edit sheet both show «Видалено» with the ring counting 5→4→3→1, and the bar closes by itself.
   - «Скасувати» brings the operation back. A loan payment comes back with its date and balance.

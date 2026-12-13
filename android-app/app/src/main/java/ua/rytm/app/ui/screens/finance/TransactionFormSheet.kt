@@ -284,6 +284,13 @@ fun TransactionFormSheet(vm: FinanceViewModel, onDelete: (() -> Unit)? = null) {
                 }
                 val supporting: String? = vm.form.errorRes.takeIf { amountInvalid }?.let { stringResource(it) }
                     ?: vm.form.amountText.takeIf { AmountExpression.isExpression(it) && AmountExpression.evaluate(it) == null }?.let { stringResource(R.string.amount_calc_invalid) }
+                    ?: vm.formForeignHint?.let { (foreign, estimate) ->
+                        stringResource(
+                            R.string.prefill_foreign_amount_hint,
+                            ua.rytm.app.ui.maskedAmount("${formatMoney(foreign.amount)}\u00A0${currencySymbol(foreign.currency)}"),
+                            ua.rytm.app.ui.maskedAmount("${formatMoney(estimate)}\u00A0${currencySymbol(vm.formWalletCurrency)}"),
+                        )
+                    }
                     ?: vm.formShiftCost?.let { shifts -> shiftCostText(shifts) }
                     ?: vm.formSalaryMatch?.let { (expected, diff) ->
                         stringResource(

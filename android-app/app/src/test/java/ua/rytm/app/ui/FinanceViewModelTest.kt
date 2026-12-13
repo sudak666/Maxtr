@@ -289,4 +289,28 @@ class FinanceViewModelTest {
         assertTrue(v.form.sheetVisible)
     }
 
+    // A loan payment in USD opened from a hryvnia wallet (A51, 2026-12-14): the
+    // amount stays blank with the dollar sum named under it, and the asked-for
+    // «Повернення боргу» lands on the owner's own «Борг», not the frequent pick.
+    @Test fun loanPaymentPrefillPicksNearCategoryAndExplainsBlankAmount() {
+        val expense = ua.rytm.app.ui.screens.finance.TxType.EXPENSE
+        runBlocking {
+            repo.addCategory(expense, "Продукти")
+            repo.addCategory(expense, "Борг")
+        }
+        val v = vm()
+        waitUntil { v.categoriesByType[expense].orEmpty().containsAll(listOf("Продукти", "Борг")) }
+        v.openNewTransactionSheet(ua.rytm.app.bank.TxPrefill(isIncome = false, amount = 160.0, currency = "USD", comment = "Повернення боргу · Роман", category = "Повернення боргу"))
+        assertEquals("Борг", v.form.category)
+        assertEquals("", v.form.amountText)
+        assertEquals("Повернення боргу · Роман", v.form.comment)
+        val hint = v.formForeignHint
+        assertEquals("USD", hint?.first?.currency)
+        assertEquals(160.0, hint?.first?.amount ?: 0.0, 0.001)
+        v.form.onAmountChange("6600")
+        assertEquals(null, v.formForeignHint)
+        // A form opened afterwards without a prefill carries no hint.
+        v.openNewTransactionSheet()
+        assertEquals(null, v.formForeignPrefill)
+    }
 }
