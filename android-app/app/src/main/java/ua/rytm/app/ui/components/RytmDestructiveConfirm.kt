@@ -27,7 +27,7 @@ import ua.rytm.app.ui.theme.RytmRadii
  *
  * App-wide destructive-action policy (one pattern, no exceptions):
  *  - deleting ONE item from a list → optimistic delete + undo snackbar
- *    (FinanceScreen);
+ *    with a 5…1 countdown ring (RytmUndoSnackbar: operations, loan payments);
  *  - anything bulk or unrecoverable (clear a month of shifts, delete a debt,
  *    reset profile data, delete the account) → this
  *    dialog.

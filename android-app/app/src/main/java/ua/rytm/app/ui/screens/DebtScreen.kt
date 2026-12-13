@@ -125,6 +125,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import ua.rytm.app.ui.components.RytmSheetTitle
 import ua.rytm.app.ui.components.RytmDestructiveConfirm
+import ua.rytm.app.ui.components.showUndo
 import androidx.compose.runtime.LaunchedEffect
 import ua.rytm.app.ui.LocalSnackbarHost
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -288,13 +289,19 @@ fun DebtScreen(
         )
     }
 
-    if (viewModel.pendingDeleteEntryId != null) {
-        RytmDestructiveConfirm(
-            title = stringResource(R.string.debt_payment_delete_title),
-            body = stringResource(R.string.debt_payment_delete_body),
-            onConfirm = viewModel::confirmDeleteEntry,
-            onDismiss = viewModel::cancelDeleteEntry,
-        )
+    // One payment: gone at once, undo for 5 s (owner 2026-12-13). The bar is
+    // launched in this screen's scope: the deleted row's own scope ends with it.
+    val undoHost = LocalSnackbarHost.current
+    val undoScope = rememberCoroutineScope()
+    val paymentDeleted = stringResource(R.string.debt_payment_deleted)
+    val undoLabel = stringResource(R.string.action_undo)
+    val deleted = viewModel.deletedEntry
+    LaunchedEffect(deleted) {
+        if (deleted == null) return@LaunchedEffect
+        viewModel.consumeDeletedEntry()
+        undoScope.launch {
+            if (undoHost?.showUndo(paymentDeleted, undoLabel) == true) viewModel.restoreEntry(deleted.debtId, deleted.entry)
+        }
     }
 
     // Transient save failures are a notification, not a decision — snackbar,
@@ -667,7 +674,7 @@ private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: S
         canEdit = canEdit,
         shape = shape,
         onSwipeChange = onSwipeChange,
-        onDelete = { viewModel.requestDeleteEntry(entry.id) },
+        onDelete = { viewModel.deleteEntry(entry) },
         pendingConfirmation = viewModel.pendingDeleteEntryId == entry.id,
     ) {
         DebtEntryContent(viewModel, entry, currency, owedToMe, canEdit, shape)
@@ -693,22 +700,24 @@ internal fun DebtEntrySwipeContainer(canEdit: Boolean, onDelete: () -> Unit, pen
             } else false
         },
     )
-    // onDelete() above only REQUESTS deletion -- a RytmDestructiveConfirm
-    // dialog decides whether it actually happens. But confirmValueChange
+    // onDelete() above only STARTS deletion -- the write can still be
+    // refused (read-only profile, a save in flight, a failed save). But confirmValueChange
     // already told SwipeToDismissBoxState the EndToStart transition is
     // confirmed the moment the swipe crossed the threshold, so the box
     // itself has already committed to looking "dismissed" regardless of
-    // what the dialog decides. Cancelling the dialog left this row
+    // what happens next. A refused delete used to leave this row
     // permanently stuck in that dismissed-looking state -- blank content,
     // the red reveal frozen open (reported live, screenshot). If the
     // delete actually goes through, this row leaves composition entirely
     // (removed from the entries list) and this effect never runs a
-    // meaningful reset; if it's cancelled, the entry is still there and
+    // meaningful reset; if it's refused, the entry is still there and
     // this snaps the row back to normal.
     val swiping = dismissState.dismissDirection != SwipeToDismissBoxValue.Settled
     LaunchedEffect(swiping) { onSwipeChange(swiping) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onSwipeChange(false) } }
-    LaunchedEffect(pendingConfirmation) {
+    // Keyed on both: a delete refused before it starts never sets
+    // pendingConfirmation, and must still snap the row back.
+    LaunchedEffect(pendingConfirmation, deleteCommitted) {
         if (!pendingConfirmation && deleteCommitted) {
             deleteCommitted = false
             dismissState.reset()
