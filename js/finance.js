@@ -8,7 +8,7 @@ import { typicalShiftPay } from './shift-money.js';
 import { renderFinance } from './analytics-csv.js';
 import { renderFinanceChart } from './calendar.js';
 import { saveConfigLocal, scheduleSave } from './color-picker.js';
-import { PALETTE, canEditActiveProfile, convertCurrency, currencySymbol, localDateStr, subKey, toBase, walletById, walletCurrency } from './core.js';
+import { PALETTE, canEditActiveProfile, categoryColor, categoryIcon, convertCurrency, currencySymbol, localDateStr, subKey, toBase, walletById, walletCurrency } from './core.js';
 import { deleteTransactionDoc, lsKey, saveTransactionDoc, saveTransactionEdit, updateTransactionsFields } from './firebase-sync.js';
 import { setCacheItem } from './privacy-cache.js';
 import { uid } from './settings-managers.js';
@@ -27,8 +27,40 @@ export function refreshWalletSelects(){
     else if(selId==='fin-wallet-target'&&AppState.wallets[1]) sel.value=AppState.wallets[1].id;
     csSync(sel);
   });
+  renderWalletChips();
   updateAmountLabel();
   updateTransferHint();
+}
+
+/**
+ * Wallets as chips over the hidden selects, as on Android (owner review
+ * 2026-12-13). The selects stay the form's source of truth.
+ */
+function renderWalletChips(){
+  /** @type {[string, string, string][]} */
+  const rows=[['fin-wallet-chips','fin-wallet','source'],['fin-wallet-target-chips','fin-wallet-target','target']];
+  rows.forEach(([boxId,selId,which])=>{
+    const box=document.getElementById(boxId);
+    const sel=/** @type {HTMLSelectElement | null} */ (document.getElementById(selId));
+    if(!box||!sel) return;
+    box.innerHTML=AppState.wallets.map(w=>{
+      const on=sel.value===w.id;
+      const cur=w.currency||'UAH';
+      return `<button type="button" class="filter-chip tx-wallet-chip${on?' active':''}" aria-pressed="${on}" data-action="pick-tx-wallet" data-which="${which}" data-id="${escapeHtml(w.id)}"><span class="tx-dot" style="background:${safeColor(w.color)}"></span><span class="tx-chip-text">${escapeHtml(w.name)}</span>${cur!=='UAH'?`<span class="tx-chip-cur">${escapeHtml(cur)}</span>`:''}</button>`;
+    }).join('');
+    const active=/** @type {HTMLElement | null} */ (box.querySelector('.active'));
+    if(active && box.scrollWidth>box.clientWidth) box.scrollLeft=Math.max(0, active.offsetLeft-box.offsetLeft-24);
+  });
+}
+
+/** @param {string} which @param {string} id */
+function pickTxWallet(which, id){
+  const sel=/** @type {HTMLSelectElement | null} */ (document.getElementById(which==='target'?'fin-wallet-target':'fin-wallet'));
+  if(!sel||!id) return;
+  sel.value=id;
+  csSync(sel);
+  sel.dispatchEvent(new Event('change',{bubbles:true}));
+  renderWalletChips();
 }
 
 /** @returns {void} */
@@ -37,6 +69,7 @@ export function updateAmountLabel(){
   const ws=/** @type {HTMLSelectElement | null} */ (document.getElementById('fin-wallet'));
   const cur=ws?walletCurrency(ws.value):'UAH';
   lbl.textContent=`${tr('finance_amount_prefix')} (${currencySymbol(cur)})`;
+  const suffix=document.getElementById('fin-amount-cur'); if(suffix) suffix.textContent=currencySymbol(cur);
   updateTransferHint();
 }
 
@@ -92,7 +125,10 @@ export function updateTransferHint(){
 
 /** @param {string} type */
 export function setFinanceType(type){
+  if(AppState.currentFinanceType!==type) catsExpanded=false;
   AppState.currentFinanceType=type;
+  clearTxErrors();
+  document.getElementById('tx-form-modal')?.classList.toggle('tx-transfer', type==='transfer');
   const btnByType={income:'inc',expense:'exp',transfer:'trn'};
   Object.entries(btnByType).forEach(([btnType,suffix])=>{
     const btn=document.getElementById('btn-'+suffix);
@@ -148,37 +184,82 @@ export function fillCats(type){
   if(prev&&(AppState.categories[type]||[]).includes(prev)) sel.value=prev;
   csSync(sel);
   fillSubcats();
-  renderFrequentCats(type);
+  renderCatChips();
 }
 
+/** Tiles before «Усі»: two rows of four with it, as Android's CATEGORY_GRID_TILES. */
+const CAT_GRID_TILES=7;
+let catsExpanded=false;
+
 /**
- * Up to 6 most-used categories of the type (last 90 days) as one-tap chips
- * above the select — same as Android's formFrequentCategories.
- * @param {string} type
+ * Categories as one grid of icon tiles, the most used (last 90 days) first,
+ * «Усі» last — the only category picker on the form (it used to show
+ * frequent chips and a select of the same list, owner review 2026-12-13).
  */
-function renderFrequentCats(type){
+function renderCatChips(){
+  const type=AppState.currentFinanceType;
   const box=document.getElementById('fin-cat-chips');
   const sel=/** @type {HTMLSelectElement | null} */ (document.getElementById('fin-category'));
   if(!box||!sel) return;
-  const known=new Set(AppState.categories[type]||[]);
+  const all=AppState.categories[type]||[];
+  if(type==='transfer'||!all.length){ box.innerHTML=''; return; }
+  const known=new Set(all);
   const since=new Date(Date.now()-90*86400000).toISOString().slice(0,10);
   /** @type {Record<string, number>} */
   const counts={};
   AppState.transactions.forEach(t=>{ if(t.type===type&&t.date>=since&&known.has(t.category)) counts[t.category]=(counts[t.category]||0)+1; });
-  const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([c])=>c);
-  if(type==='transfer'||top.length<2){ box.innerHTML=''; box.hidden=true; return; }
-  box.hidden=false;
-  box.innerHTML=top.map(c=>`<button type="button" class="filter-chip${sel.value===c?' active':''}" data-action="pick-frequent-cat" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('');
+  const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([c])=>c);
+  const ordered=top.concat(all.filter(c=>!top.includes(c)));
+  const collapsible=all.length>CAT_GRID_TILES+1;
+  let shown=ordered;
+  if(collapsible&&!catsExpanded){
+    shown=ordered.slice(0,CAT_GRID_TILES);
+    // The chosen one always stays in view, or it would vanish after a pick from «Усі».
+    if(sel.value&&!shown.includes(sel.value)) shown=shown.slice(0,CAT_GRID_TILES-1).concat(sel.value);
+  }
+  const sub=/** @type {HTMLSelectElement | null} */ (document.getElementById('fin-subcategory'))?.value||'';
+  let html=shown.map(c=>{
+    const on=sel.value===c;
+    const label=escapeHtml(c)+(on&&sub?` <span class="tx-cat-sub">› ${escapeHtml(sub)}</span>`:'');
+    return `<button type="button" class="tx-cat-tile${on?' active':''}" aria-pressed="${on}" data-action="pick-tx-cat" data-cat="${escapeHtml(c)}"><span class="icon-badge" style="--badge-color:${safeColor(categoryColor(c))}">${window.Icon(categoryIcon(c))}</span><span class="tx-cat-name">${label}</span></button>`;
+  }).join('');
+  if(collapsible){
+    html+=`<button type="button" class="tx-cat-tile tx-cat-all" aria-expanded="${catsExpanded}" data-action="toggle-tx-cats"><span class="icon-badge">${window.Icon(catsExpanded?'chevron':'grid')}</span><span class="tx-cat-name">${tr(catsExpanded?'finance_cat_less':'finance_cat_all')}</span></button>`;
+  }
+  box.innerHTML=html;
 }
 
 /** @param {string} cat */
-function pickFrequentCat(cat){
+function pickTxCat(cat){
   const sel=/** @type {HTMLSelectElement | null} */ (document.getElementById('fin-category'));
   if(!sel||!cat) return;
   sel.value=cat;
   sel.dispatchEvent(new Event('change',{bubbles:true}));
   csSync(sel);
-  renderFrequentCats(AppState.currentFinanceType);
+  renderCatChips();
+}
+
+/** Subcategories as chips; a second tap on the chosen one clears it. */
+function renderSubcatChips(){
+  const box=document.getElementById('fin-subcat-chips');
+  const sel=/** @type {HTMLSelectElement | null} */ (document.getElementById('fin-subcategory'));
+  if(!box||!sel) return;
+  const subs=Array.from(sel.options).map(o=>o.value).filter(Boolean);
+  box.innerHTML=subs.map(s=>{
+    const on=sel.value===s;
+    return `<button type="button" class="filter-chip${on?' active':''}" aria-pressed="${on}" data-action="pick-tx-subcat" data-sub="${escapeHtml(s)}">${escapeHtml(s)}</button>`;
+  }).join('');
+}
+
+/** @param {string} sub */
+function pickTxSubcat(sub){
+  const sel=/** @type {HTMLSelectElement | null} */ (document.getElementById('fin-subcategory'));
+  if(!sel) return;
+  sel.value=sel.value===sub?'':sub;
+  sel.dispatchEvent(new Event('change',{bubbles:true}));
+  csSync(sel);
+  renderSubcatChips();
+  renderCatChips();
 }
 
 /** @returns {void} */
@@ -194,6 +275,7 @@ export function fillSubcats(){
   sel.innerHTML='<option value="">—</option>'+subs.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
   if(prev&&subs.includes(prev)) sel.value=prev;
   group.style.display = subs.length ? 'flex' : 'none';
+  renderSubcatChips();
 }
 
 /** @returns {string} */
@@ -221,14 +303,74 @@ const setTxDateToday = function(){
   input.dispatchEvent(new Event('change',{bubbles:true}));
 };
 
+const setTxDateYesterday = function(){
+  const input=/** @type {HTMLInputElement | null} */ (document.getElementById('fin-date'));
+  if(!input) return;
+  const d=new Date(); d.setDate(d.getDate()-1);
+  input.value=localDateStr(d);
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+};
+
+/** «Сьогодні · Вчора · date»: the chip of the chosen day is lit, else the date itself. */
+function syncDateChips(){
+  const v=/** @type {HTMLInputElement | null} */ (document.getElementById('fin-date'))?.value||'';
+  const y=new Date(); y.setDate(y.getDate()-1);
+  const isToday=v===txToday(), isYesterday=v===localDateStr(y);
+  /** @type {[string, boolean][]} */
+  const chips=[['fin-date-today',isToday],['fin-date-yesterday',isYesterday]];
+  chips.forEach(([id,on])=>{
+    const el=document.getElementById(id); if(!el) return;
+    el.classList.toggle('active',on); el.setAttribute('aria-pressed',String(on));
+  });
+  document.querySelector('#tx-date-group .dp')?.classList.toggle('tx-date-other', !!v&&!isToday&&!isYesterday);
+}
+
 /** @returns {void} */
 export function updateCommentCounter(){
   const input=/** @type {HTMLInputElement | null} */ (document.getElementById('fin-comment'));
   const counter=document.getElementById('fin-comment-counter');
   if(!input||!counter) return;
   const used=input.value.length;
-  counter.textContent=`${used}/${TX_COMMENT_MAX}`;
+  // Only near the limit: an always-on 0/500 is noise on a form opened daily (as on Android).
+  counter.textContent=used>TX_COMMENT_MAX-100?`${used}/${TX_COMMENT_MAX}`:'';
   counter.style.color=used>TX_COMMENT_MAX*0.9?'var(--orange)':'var(--muted)';
+}
+
+/** Comment and tags fold under «Коментар, мітки» on a phone; a wide screen always shows them. */
+function setTxMoreOpen(/** @type {boolean} */ open){
+  document.getElementById('tx-form-modal')?.classList.toggle('tx-more-open', open);
+}
+
+/** Which form group each validation error belongs to. */
+/** @type {Record<string, string>} */
+const TX_ERROR_FIELD={
+  finance_err_amount:'amount', finance_err_amount_large:'amount',
+  finance_err_date:'date', finance_err_date_format:'date',
+  finance_err_wallet:'wallet', finance_err_same_wallet:'wallet',
+  finance_err_comment_long:'comment', finance_err_field_long:'category',
+};
+
+function clearTxErrors(){
+  document.querySelectorAll('#tx-form-modal .tx-field-err').forEach(el=>{ el.textContent=''; el.closest('.fg')?.classList.remove('has-err'); });
+}
+
+/**
+ * The error goes under its own field, which is marked and brought into view;
+ * a toast used to cover the save button instead (owner review 2026-12-13).
+ * @param {string} errKey
+ */
+function showTxError(errKey){
+  clearTxErrors();
+  const field=TX_ERROR_FIELD[errKey]||'amount';
+  if(field==='comment') setTxMoreOpen(true);
+  const el=document.getElementById('tx-err-'+field);
+  if(!el){ showToast(tr(errKey),'xmark'); return; }
+  el.textContent=tr(errKey);
+  const group=/** @type {HTMLElement | null} */ (el.closest('.fg'));
+  group?.classList.add('has-err');
+  group?.scrollIntoView({block:'nearest',behavior:'smooth'});
+  if(field==='amount') document.getElementById('fin-amount')?.focus({preventScroll:true});
+  if(field==='comment') document.getElementById('fin-comment')?.focus({preventScroll:true});
 }
 
 function readTransactionForm(){
@@ -251,7 +393,7 @@ export async function addTransaction(){
   const ai=/** @type {HTMLInputElement | null} */ (document.getElementById('fin-amount'));
   const draft=readTransactionForm();
   const errKey=validateTransactionDraft(draft, AppState.currentFinanceType==='transfer');
-  if(errKey){showToast(tr(errKey),'xmark');return;}
+  if(errKey){showTxError(errKey);return;}
   const {amount,date,ws,wt,cat,sub,comment}=draft;
   const srcCur=walletCurrency(ws);
   let targetAmount=null, targetCurrency=null;
@@ -262,7 +404,7 @@ export async function addTransaction(){
     // really received: re-pricing it at today's rate rewrote old balances.
     const prev=AppState.editingTxId!=null?AppState.transactions.find(x=>sameTxId(x.id,AppState.editingTxId)):null;
     if(prev&&prev.type==='transfer'&&prev.amount===amount&&prev.wallet===ws&&prev.targetWallet===wt&&prev.currency===srcCur&&prev.targetCurrency===targetCurrency&&Number.isFinite(prev.targetAmount)&&prev.targetAmount>0) targetAmount=prev.targetAmount;
-    if(!Number.isFinite(targetAmount)||targetAmount<=0||targetAmount>=TX_AMOUNT_MAX){showToast(tr('finance_err_amount_large'),'xmark');return;}
+    if(!Number.isFinite(targetAmount)||targetAmount<=0||targetAmount>=TX_AMOUNT_MAX){showTxError('finance_err_amount_large');return;}
   }
   if(AppState.editingTxId!=null){
     const t=AppState.transactions.find(x=>sameTxId(x.id,AppState.editingTxId));
@@ -343,10 +485,11 @@ export const editTransaction = function(id){
   const ci=/** @type {HTMLInputElement | null} */ (document.getElementById('fin-comment')); if(ci) ci.value=t.comment||'';
   updateCommentCounter();
   AppState.selectedTagIds=(t.tags||[]).slice(); renderFinTagChips();
+  // Anything already filled stays in view, as on Android.
+  setTxMoreOpen(!!(t.comment||(t.tags&&t.tags.length)));
 
   const titleText=document.getElementById('fin-form-title-text'); if(titleText) titleText.textContent=tr('finance_edit_title');
   const submitBtn=document.getElementById('fin-submit-btn'); if(submitBtn) submitBtn.textContent=tr('finance_save_changes');
-  const cancelBtn=document.getElementById('fin-cancel-edit-btn'); if(cancelBtn) cancelBtn.style.display='inline-block';
   const m=document.getElementById('tx-form-modal'); if(m) m.style.display='flex';
 };
 
@@ -359,11 +502,13 @@ const cancelEditTransaction = function(){
   AppState.selectedTagIds=[]; renderFinTagChips();
   const titleText=document.getElementById('fin-form-title-text'); if(titleText) titleText.textContent=tr('finance_new_tx');
   const submitBtn=document.getElementById('fin-submit-btn'); if(submitBtn) submitBtn.textContent=tr('finance_add_btn');
-  const cancelBtn=document.getElementById('fin-cancel-edit-btn'); if(cancelBtn) cancelBtn.style.display='none';
+  setTxMoreOpen(false);
+  clearTxErrors();
 };
 
 const openNewTxModal = function(){
   cancelEditTransaction();
+  catsExpanded=false;
   // Rebuild wallets and categories from the loaded profile: the form was
   // filled once at start-up with the defaults (Картка/Готівка), so a save
   // went to a wallet that does not exist (2026-12-07).
@@ -722,7 +867,7 @@ const handleReceiptFile = async function(e){
   const btn=/** @type {HTMLButtonElement | null} */ (document.getElementById('fin-scan-receipt-btn'));
   const btnLabel=btn?btn.querySelector('span:last-child'):null;
   const originalLabel=btnLabel?btnLabel.textContent:'';
-  if(btn) btn.disabled=true;
+  if(btn){ btn.disabled=true; btn.classList.add('busy'); }
   // A real phone photo can take well past showToast()'s fixed 2.8s auto-hide
   // to finish recognizing (see js/receipt-ocr.js's downscale/timeout note) —
   // relying on the toast alone as "is it still working?" feedback made a
@@ -757,7 +902,7 @@ const handleReceiptFile = async function(e){
     showToast(timedOut?tr('receipt_scan_timeout'):tr('receipt_scan_fail'),'xmark');
   }finally{
     receiptScanInFlight=false;
-    if(btn) btn.disabled=false;
+    if(btn){ btn.disabled=false; btn.classList.remove('busy'); }
     if(btnLabel) btnLabel.textContent=originalLabel;
   }
 };
@@ -801,7 +946,12 @@ document.getElementById('tx-form-modal')?.addEventListener('keydown',e=>{
 // moved here and converted as part of phase 9, see CLAUDE.md.
 /** @type {Record<string, (ds: DOMStringMap) => void>} */
 const CLICK_ACTIONS = {
-  'pick-frequent-cat': (ds)=>pickFrequentCat(ds.cat||''),
+  'pick-tx-cat': ds=>pickTxCat(ds.cat||''),
+  'toggle-tx-cats': ()=>{ catsExpanded=!catsExpanded; renderCatChips(); },
+  'pick-tx-subcat': ds=>pickTxSubcat(ds.sub||''),
+  'pick-tx-wallet': ds=>pickTxWallet(ds.which||'source', ds.id||''),
+  'set-tx-date-yesterday': ()=>setTxDateYesterday(),
+  'show-tx-more': ()=>{ setTxMoreOpen(true); document.getElementById('fin-comment')?.focus(); },
   'toggle-fin-tag': ds=>toggleFinTag(ds.id||''),
   'open-new-tx-modal': ()=>openNewTxModal(),
   'close-tx-modal': ()=>closeTxModal(),
@@ -844,6 +994,23 @@ document.addEventListener('change', dispatchFinanceFieldAction);
 document.addEventListener('input', e=>{
   dispatchFinanceFieldAction(e);
 });
+
+// The chips mirror the hidden selects: a rule, the AI suggestion, an edit
+// or a receipt can change a select without going through a chip.
+/** @type {[string, () => void][]} */
+const CHIP_SOURCES=[['fin-category',renderCatChips],['fin-subcategory',renderCatChips],['fin-wallet',renderWalletChips],['fin-wallet-target',renderWalletChips],['fin-date',syncDateChips]];
+CHIP_SOURCES.forEach(([id,fn])=>{
+  const el=document.getElementById(id);
+  el?.addEventListener('change',fn);
+  el?.addEventListener('cs-sync',fn);
+});
+syncDateChips();
+// A comment filled from elsewhere (a shared text) stays in view.
+document.getElementById('fin-comment')?.addEventListener('input',e=>{ if(/** @type {HTMLInputElement} */ (e.target).value) setTxMoreOpen(true); });
+// A field the user touches again loses its error mark.
+const txModal=document.getElementById('tx-form-modal');
+txModal?.addEventListener('input',()=>clearTxErrors());
+txModal?.addEventListener('click',e=>{ if(/** @type {Element} */ (e.target).closest('[data-action^="pick-tx"],[data-action^="set-tx"]')) clearTxErrors(); });
 
 // deleteTransaction/openNewTxModal are consumed through ES imports and
 // data-action dispatch now; no CSP-sensitive window.* exports are needed here.

@@ -214,6 +214,8 @@ async function main() {
     await page.waitForFunction(() => document.getElementById('fin-wallet')?.value && document.getElementById('fin-date')?.value, null, { timeout: 10000 });
     await page.fill('#fin-amount', '77.77');
     const marker = `targeted-update-new-${Date.now()}`;
+    // The comment folds under «Коментар, мітки» on a phone-width form.
+    if (await page.locator('#fin-more-btn').isVisible()) await page.click('#fin-more-btn');
     await page.fill('#fin-comment', marker);
     await page.click('#fin-submit-btn');
     try {
