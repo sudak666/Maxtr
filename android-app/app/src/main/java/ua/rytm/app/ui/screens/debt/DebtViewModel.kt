@@ -301,9 +301,10 @@ class DebtViewModel(
      * [ua.rytm.app.ui.components.UNDO_SECONDS] (owner 2026-12-13); a confirm
      * dialog used to come first. Success lands in [deletedEntry].
      */
-    fun deleteEntry(entry: DebtEntry) {
-        val debtId = currentDebt?.id ?: return
-        if (saving || pendingDeleteEntryId != null) return
+    /** Starts deleting [entry]; false when it is refused up front (no loan, a save or another delete in flight). */
+    fun deleteEntry(entry: DebtEntry): Boolean {
+        val debtId = currentDebt?.id ?: return false
+        if (saving || pendingDeleteEntryId != null) return false
         pendingDeleteEntryId = entry.id
         viewModelScope.launch {
             val deleted = try {
@@ -320,6 +321,7 @@ class DebtViewModel(
                 deletedEntry = DeletedEntry(debtId, entry)
             }
         }
+        return true
     }
 
     /** Puts back a payment [deleteEntry] removed, with the same id, date and balance. */

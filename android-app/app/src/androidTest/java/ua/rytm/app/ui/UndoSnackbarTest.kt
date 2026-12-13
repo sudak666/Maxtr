@@ -28,11 +28,17 @@ class UndoSnackbarTest {
         }
     }
 
+    // The countdown asks for a frame every frame, so with the clock left on
+    // auto-advance the rule idles straight through all five seconds and the
+    // bar is gone before the first lookup: drive the clock by hand.
     @Test fun undoTapReturnsTrue() {
         var result: Boolean? = null
+        compose.mainClock.autoAdvance = false
         show { result = it }
+        compose.mainClock.advanceTimeBy(100)
         compose.onNodeWithText("Payment deleted").assertExists()
         compose.onNodeWithText("Undo").performClick()
+        compose.mainClock.advanceTimeBy(100)
         compose.runOnIdle { assertEquals(true, result) }
     }
 

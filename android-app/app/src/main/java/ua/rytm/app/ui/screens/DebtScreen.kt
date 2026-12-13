@@ -683,41 +683,45 @@ private fun DebtEntryRow(viewModel: DebtViewModel, entry: DebtEntry, currency: S
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DebtEntrySwipeContainer(canEdit: Boolean, onDelete: () -> Unit, pendingConfirmation: Boolean = false, onSwipeChange: (Boolean) -> Unit = {}, shape: androidx.compose.ui.graphics.Shape? = null, content: @Composable () -> Unit) {
+internal fun DebtEntrySwipeContainer(canEdit: Boolean, onDelete: () -> Boolean, pendingConfirmation: Boolean = false, onSwipeChange: (Boolean) -> Unit = {}, shape: androidx.compose.ui.graphics.Shape? = null, content: @Composable () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val swipeThresholdPx = with(LocalDensity.current) { SwipeOpenThreshold.toPx() }
     var deleteCommitted by rememberSaveable { mutableStateOf(false) }
     val dismissState = rememberSwipeToDismissBoxState(
         positionalThreshold = { swipeThresholdPx },
         confirmValueChange = { value ->
+            // onDelete() says whether the delete started; one refused up
+            // front (a save in flight, another delete pending) never lets
+            // the box look dismissed, so it slides back on its own.
             if (canEdit && value == SwipeToDismissBoxValue.EndToStart) {
-                if (!deleteCommitted) {
-                    deleteCommitted = true
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onDelete()
+                when {
+                    deleteCommitted -> true
+                    onDelete() -> {
+                        deleteCommitted = true
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        true
+                    }
+                    else -> false
                 }
-                true
             } else false
         },
     )
-    // onDelete() above only STARTS deletion -- the write can still be
-    // refused (read-only profile, a save in flight, a failed save). But confirmValueChange
+    // onDelete() above only STARTS deletion -- the save can still fail
+    // (rejected write, rollback). But confirmValueChange
     // already told SwipeToDismissBoxState the EndToStart transition is
     // confirmed the moment the swipe crossed the threshold, so the box
     // itself has already committed to looking "dismissed" regardless of
-    // what happens next. A refused delete used to leave this row
+    // what happens next. A failed delete used to leave this row
     // permanently stuck in that dismissed-looking state -- blank content,
     // the red reveal frozen open (reported live, screenshot). If the
     // delete actually goes through, this row leaves composition entirely
     // (removed from the entries list) and this effect never runs a
-    // meaningful reset; if it's refused, the entry is still there and
+    // meaningful reset; if it fails, the entry is still there and
     // this snaps the row back to normal.
     val swiping = dismissState.dismissDirection != SwipeToDismissBoxValue.Settled
     LaunchedEffect(swiping) { onSwipeChange(swiping) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onSwipeChange(false) } }
-    // Keyed on both: a delete refused before it starts never sets
-    // pendingConfirmation, and must still snap the row back.
-    LaunchedEffect(pendingConfirmation, deleteCommitted) {
+    LaunchedEffect(pendingConfirmation) {
         if (!pendingConfirmation && deleteCommitted) {
             deleteCommitted = false
             dismissState.reset()
@@ -728,7 +732,7 @@ internal fun DebtEntrySwipeContainer(canEdit: Boolean, onDelete: () -> Unit, pen
         state = dismissState,
         // Same delete for TalkBack/Switch Access, which can't swipe (WCAG 2.5.1).
         modifier = Modifier.semantics {
-            if (canEdit) customActions = listOf(CustomAccessibilityAction(deleteLabel) { onDelete(); true })
+            if (canEdit) customActions = listOf(CustomAccessibilityAction(deleteLabel) { onDelete() })
         },
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = canEdit,
