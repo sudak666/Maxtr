@@ -116,6 +116,13 @@ export function updateTransferHint(){
     hint.textContent=tr('finance_transfer_same_wallet_hint');
     return;
   }
+  // Same currency: «1 UAH → 1.00 UAH» says nothing.
+  if(srcCur===targetCur){
+    hint.style.display='none';
+    hint.classList.remove('warning');
+    hint.textContent='';
+    return;
+  }
   const sourceText=amount>0?`${sampleAmount.toFixed(2)} ${srcCur}`:`1 ${srcCur}`;
   const targetText=`${converted.toFixed(2)} ${targetCur}`;
   hint.style.display='flex';

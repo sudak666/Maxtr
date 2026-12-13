@@ -192,6 +192,8 @@ export const AppState = {
   /** @type {string | null} */
   expandedRuleId: null,
   /** @type {string | null} */
+  expandedWalletId: null,
+  /** @type {string | null} */
   expandedRecurringId: null,
   /** @type {string | null} */
   expandedBudgetCat: null,

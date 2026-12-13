@@ -87,6 +87,8 @@
     // Wallet icons Android can pick (Lucide; wallet.icon is shared, 2026-12-06).
     // The round «+» buttons: Lucide's plus, stroked like the rest of the set (the filled Material «plus» read thin and hairy at 64px).
     add:'<path d="M12 5v14"/><path d="M5 12h14"/>',
+    arrowUp:'<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    arrowDown:'<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
     key:'<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
     coins:'<path d="M13.744 17.736a6 6 0 1 1-7.48-7.48"/><path d="M15 6h1v4"/><path d="m6.134 14.768.866-.5 2 3.464"/><circle cx="16" cy="8" r="6"/>',
     piggyBank:'<path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/><path d="M16 10h.01"/><path d="M2 8v1a2 2 0 0 0 2 2h1"/>',
@@ -235,6 +237,9 @@
   setIcon('ic-join-profile','idCard');
   setIcon('ic-scan-receipt','camera');
   setIcon('ic-tx-more','chevron');
+  setIcon('ic-type-inc','arrowUp');
+  setIcon('ic-type-exp','arrowDown');
+  setIcon('ic-type-trn','swap');
   setIcon('ic-cat-act-edit','pencil');
   setIcon('ic-cat-act-show','search');
   setIcon('ic-cat-act-del','trash');
@@ -346,7 +351,7 @@
       common_cancel:'Скасувати', common_done:'Готово', common_delete:'Видалити', common_name:'Назва', common_save:'Зберегти', common_edit:'Редагувати',
       toast_nickname_saved:'Нікнейм збережено',
       common_confirm_title:'Підтвердіть дію', common_yes:'Так', common_got_it:'Зрозуміло',
-      cat_income:'Дохід', cat_expense:'Витрата', cat_other:'Інше',
+      cat_income:'Дохід', cat_expense:'Витрата', cat_transfer:'Переказ', cat_other:'Інше',
       sync_saving:'Зберігаю...', sync_conflict:'Конфлікт',
       sync_conflict_msg:'Дані змінено на іншому пристрої з часу останнього завантаження тут. Записати поточну версію поверх, чи завантажити свіжі дані?',
       sync_conflict_title:'Конфлікт синхронізації', sync_conflict_overwrite:'Записати поверх', sync_conflict_load_fresh:'Завантажити свіже',
@@ -645,7 +650,7 @@
       common_cancel:'Cancel', common_done:'Done', common_delete:'Delete', common_name:'Name', common_save:'Save', common_edit:'Edit',
       toast_nickname_saved:'Nickname saved',
       common_confirm_title:'Please confirm', common_yes:'Yes', common_got_it:'Got it',
-      cat_income:'Income', cat_expense:'Expense', cat_other:'Other',
+      cat_income:'Income', cat_expense:'Expense', cat_transfer:'Transfer', cat_other:'Other',
       sync_saving:'Saving...', sync_conflict:'Conflict',
       sync_conflict_msg:'Data was changed on another device since it was last loaded here. Overwrite with the current version, or load the fresh data?',
       sync_conflict_title:'Sync conflict', sync_conflict_overwrite:'Overwrite', sync_conflict_load_fresh:'Load fresh',
