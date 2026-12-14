@@ -8,7 +8,7 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
-- **Backlog of 5 Dec: bank access text, rates wording (2026-12-14, #1065)** — owner: «Так, бек-лог».
+- **Backlog of 5 Dec: bank access text, rates wording (2026-12-14, #1065, squash `89309013`)** — owner: «Так, бек-лог». Hosting deployed from a clean `origin/main` worktree, and the live `privacy.html` shows the 14 Dec date and Google Гаманець. The Android part goes out with the next AAB.
   - **Bank access text.** The Android prominent disclosure claimed an operation is saved «тільки твоєю дією» and that nothing is stored. Neither holds: the opt-in «Записувати знайомі операції самостійно» saves without a tap, and the bank's balance figure stays on the phone. Both are now said, in uk and en. `privacy.html` already covered them, but it named only Play services' payment channel; it now also names Google Wallet's, which #1036 started reading. Its date bumped to 14 Dec. It is not in `sw.js` precache, so no `CACHE_NAME` bump.
   - **Rates.** The rates sheet said «Актуальні», but rates change only on «Оновити онлайн». Settings showed a bare «НБУ» on a phone that never fetched them, and «Валюти» showed no source or time at all. One `ratesStatusText()` line («НБУ · оновлено …» / «… на цьому телефоні ще не оновлювалися») now goes to Settings and under «Курси валют» in «Валюти»; both subtitles read «Скільки гривень за 1 одиницю валюти».
   - Checked: local tests, lint (0 errors) and `assembleQa` pass. On the A51 (QA build, after the owner unlocked the phone), «Валюти» and the Settings row both read «НБУ · на цьому телефоні ще не оновлювалися».
