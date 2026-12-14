@@ -9,8 +9,12 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
-/** A planned recurring payment or income. [amountUah] is negative for an expense. */
-data class CashEvent(val date: LocalDate, val label: String, val amountUah: Double, val balanceAfter: Double)
+/**
+ * A planned recurring payment or income. [amountUah] is negative for an
+ * expense. [late]: an expected income past its date, still awaited
+ * (ExpectedIncomes.forForecast places it on its window's last day).
+ */
+data class CashEvent(val date: LocalDate, val label: String, val amountUah: Double, val balanceAfter: Double, val late: Boolean = false)
 
 /** One day of the path: the balance at its end, after usual spending and that day's [events]. */
 data class ForecastDay(val date: LocalDate, val balance: Double, val events: List<CashEvent> = emptyList())
@@ -104,6 +108,8 @@ data class CashForecast(
         private const val RECURRING_MARK = "повторювана"
         /** Fewer days left than this and the forecast reaches to the next month's end. */
         private const val MIN_HORIZON_DAYS = 14L
+        /** In-memory only, never stored: a planned entry that happens once (a late income still awaited). */
+        const val ONE_OFF = "once"
 
         /**
          * The last day of the forecast: this financial month's end, or the next
@@ -136,7 +142,10 @@ data class CashForecast(
             val spendable = spendableWallets.map { it.id }.toSet()
             val balance = spendableWallets.sumOf { w -> toUah(ua.rytm.app.data.FinanceRepository.walletBalance(transactions, w.id, w.openingBalance), w.currency) }
             val expenses = transactions.forStats(wallets).filter { it.type == TxType.EXPENSE && it.walletId in spendable }
-            val planned = recurring.filter { it.walletId in spendable } + loanPlans(debts, today, toUah)
+            // An expected income counts from its first occurrence not yet received (ExpectedIncome).
+            val currencyOf = { id: String -> wallets.firstOrNull { it.id == id }?.currency }
+            val expected = ExpectedIncomes.statuses(recurring, transactions, currencyOf, today)
+            val planned = ExpectedIncomes.forForecast(recurring.filter { it.walletId in spendable }, expected, today) + loanPlans(debts, today, toUah)
             val habit = habit(expenses, today, toUah, planned)
             val spentToday = habitSpending(expenses, planned).filter { it.date.take(10) == today.toString() }.sumOf { toUah(it.amount, it.currency) }
             return compute(
@@ -170,16 +179,18 @@ data class CashForecast(
             val planned = recurring.filter { it.active && it.amount > 0 && it.type != TxType.TRANSFER }.flatMap { r ->
                 val signed = toUah(r.amount, currency(r.walletId) ?: "UAH").let { if (r.type == TxType.EXPENSE) -it else it }
                 val label = eventLabel(r)
+                val once = r.frequency == ONE_OFF
                 buildList {
                     var date = runCatching { LocalDate.parse(r.nextDate) }.getOrNull() ?: return@buildList
                     var guard = 0
                     while (!date.isAfter(end) && guard < GUARD) {
-                        if (!date.isBefore(today)) add(Triple(date, label, signed))
+                        if (!date.isBefore(today)) add(PlannedEvent(date, label, signed, once))
+                        if (once) break
                         date = nextRecurringDate(date, r.frequency, r.anchorDay)
                         guard++
                     }
                 }
-            }.groupBy { it.first }
+            }.groupBy { it.date }
 
             val daily = habit?.perDay ?: 0.0
             val events = mutableListOf<CashEvent>()
@@ -192,9 +203,9 @@ data class CashForecast(
             while (!day.isAfter(end)) {
                 // What went out today is in the balance already; only the rest of the day is to come.
                 balance -= if (day == today) todayRest else daily
-                val dayEvents = planned[day].orEmpty().map { (date, label, amount) ->
-                    balance += amount
-                    CashEvent(date, label, amount, balance)
+                val dayEvents = planned[day].orEmpty().map { p ->
+                    balance += p.amount
+                    CashEvent(p.date, p.label, p.amount, balance, p.late)
                 }
                 events += dayEvents
                 path += ForecastDay(day, balance, dayEvents)
@@ -220,6 +231,8 @@ data class CashForecast(
                 path = path,
             )
         }
+
+        private data class PlannedEvent(val date: LocalDate, val label: String, val amount: Double, val late: Boolean)
 
         /** The category, as in the history list, plus the user's own note. */
         internal fun eventLabel(r: Recurring): String {

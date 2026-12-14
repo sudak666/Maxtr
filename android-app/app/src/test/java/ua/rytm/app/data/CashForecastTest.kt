@@ -122,6 +122,25 @@ class CashForecastTest {
         assertEquals(10.0, late.todayRest, 0.01)
     }
 
+    // An expected income (ExpectedIncome): one paid early is not counted again,
+    // one past its date is still awaited, on its window's last day.
+    @Test fun forProfileWaitsForExpectedIncomeOnce() {
+        val wallet = ua.rytm.app.ui.screens.finance.Wallet(id = "w", name = "Картка", colorHex = 0xFF3AA7BF)
+        val salary = Recurring("s", TxType.INCOME, 15_000.0, "Зарплата", "w", "monthly", "2026-11-20", true, "", 20)
+        val none = CashForecast.forProfile(listOf(wallet), emptyList(), listOf(salary), today, end, uah)
+        assertEquals(listOf(LocalDate.parse("2026-11-20")), none.events.map { it.date })
+
+        val paid = Transaction(id = "p", type = TxType.INCOME, amount = 15_000.0, date = "2026-11-05", walletId = "w", category = "Зарплата")
+        val early = CashForecast.forProfile(listOf(wallet), listOf(paid), listOf(salary), today, end, uah)
+        assertTrue(early.events.isEmpty())
+        assertEquals(15_000.0, early.startBalance, 0.01)
+
+        val late = CashForecast.forProfile(listOf(wallet), emptyList(), listOf(salary.copy(nextDate = "2026-11-08", anchorDay = 8)), today, end, uah)
+        val awaited = late.events.single()
+        assertEquals(LocalDate.parse("2026-11-17"), awaited.date)
+        assertTrue(awaited.late)
+    }
+
     @Test fun skipsInactivePastAndBeyondEnd() {
         val f = forecast(1_000.0, listOf(rent(1.0, "2026-11-12", active = false), rent(1.0, "2026-12-01")), null)
         assertEquals(0, f.events.size)

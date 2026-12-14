@@ -87,7 +87,7 @@
     <string name="goals_target_amount">Цільова сума</string><string name="goals_target_date">Дата (напр. грудень 2026)</string>
     <string name="wallet_label">Гаманець</string>
     <string name="amount_label">Сума</string>
-    <string name="recurring_title">Регулярні платежі</string><string name="recurring_body">Автоматично додаються при вході в застосунок, коли настає дата.</string><string name="recurring_empty">Немає регулярних платежів</string>
+    <string name="recurring_title">Регулярні платежі</string><string name="recurring_body">Витрати додаються самі, коли настає дата. Дохід лише очікується: «Пульс» рахує його, доки ти не запишеш гроші, навіть якщо вони прийшли раніше чи пізніше.</string><string name="recurring_empty">Немає регулярних платежів</string>
     <string name="recurring_add">Додати регулярний платіж</string><string name="recurring_group_soon">Найближчі 7 днів</string><string name="recurring_group_later">Пізніше</string><string name="recurring_group_paused">На паузі</string><string name="recurring_delete_title">Видалити регулярний платіж</string>
     <string name="recurring_delete_body">Видалити цей регулярний платіж?</string>
     <string name="frequency_daily">Щодня</string><string name="frequency_weekly">Щотижня</string><string name="frequency_monthly">Щомісяця</string><string name="frequency_label">Частота</string>
@@ -986,6 +986,31 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
         <item quantity="many">До виплати %d днів</item>
         <item quantity="other">До виплати %d дня</item>
     </plurals>
+    <string name="pulse_payday_awaited">Виплата очікується</string>
+    <string name="pulse_basis">Враховано: %1$s</string>
+    <string name="pulse_basis_income">%1$s %2$s</string>
+    <string name="pulse_basis_income_late">%1$s (чекаю до&#160;%2$s)</string>
+    <plurals name="pulse_basis_payments">
+        <item quantity="one">%d\u00A0платіж</item>
+        <item quantity="few">%d\u00A0платежі</item>
+        <item quantity="many">%d\u00A0платежів</item>
+        <item quantity="other">%d\u00A0платежу</item>
+    </plurals>
+    <string name="pulse_basis_habit">витрати ≈%1$s\u00A0₴/день</string>
+    <string name="pulse_basis_no_habit">звичні витрати ще невідомі</string>
+    <string name="pulse_basis_no_income">без виплат</string>
+    <string name="pulse_due_expected">Очікується %1$s</string>
+    <string name="pulse_due_today">Очікується сьогодні</string>
+    <string name="pulse_due_late">Чекаю з %1$s</string>
+    <string name="pulse_due_record">Записати</string>
+    <string name="pulse_ask_title">Коли наступна виплата?</string>
+    <string name="pulse_ask_body">Поки рахую лише те, що є зараз. Вкажи зарплату, і «Пульс» знатиме, до якого дня мають дотягнути гроші.</string>
+    <string name="pulse_ask_action">Вказати</string>
+    <string name="pulse_ask_close">Не питати</string>
+    <string name="pulse_income_added">Виплату враховано в «Пульсі»</string>
+    <string name="pay_dialog_title">Наступна виплата</string>
+    <string name="pay_dialog_date">Дата виплати</string>
+    <string name="pay_dialog_hint">Сам дохід Rytm не записує. Коли гроші прийдуть, запиши їх, і «Пульс» зарахує виплату, навіть якщо вона прийшла раніше чи пізніше. Змінити: Налаштування → Регулярні платежі.</string>
     <string name="pulse_per_day">Можна на день до&#160;%1$s</string>
     <string name="pulse_per_day_safe">Без мінусу&#160;— на день до&#160;%1$s</string>
     <string name="pulse_week_title">Наступні 7 днів</string>

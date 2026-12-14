@@ -770,6 +770,20 @@ export function saveRecurringLocal(){
 
 
 
+/**
+ * A weekly or monthly income: expected, not recorded on its date.
+ * @param {{type?: string, frequency?: string}} r
+ */
+export function isExpectedIncome(r){
+  return r.type==='income' && r.frequency!=='daily';
+}
+
+/** @param {string} dateStr yyyy-MM-dd @param {number} n */
+function plusDays(dateStr, n){
+  const [y,m,d]=dateStr.split('-').map(Number);
+  return localDateStr(new Date(y, m-1, d+n));
+}
+
 async function processRecurring(){
   const schedule=AppState.recurring;
   if(!schedule.length || AppState.activeProfileRole==='viewer') return {created:0, changed:0};
@@ -786,6 +800,23 @@ async function processRecurring(){
   schedule.forEach(r=>{
     if(r.active===false || !r.nextDate || !isValidRecurringAmount(r.amount)) return;
     const previous=r.nextDate;
+    // A recurring income is expected, never recorded here (Android's
+    // ExpectedIncome, 2026-12-14): a salary paid early or late made a second
+    // entry. The phone's forecast waits for it until the user records the
+    // money; this only moves the date past occurrences whose window closed,
+    // the same date the phone stores.
+    if(isExpectedIncome(r)){
+      const late=r.frequency==='weekly'?3:9;
+      const anchor=Number.isInteger(r.day)?r.day:Number(previous.slice(8,10));
+      let nextDate=previous;
+      let steps=0;
+      while(plusDays(nextDate, late)<todayStr && steps<120){
+        nextDate=nextRecurringDate(nextDate, r.frequency||'monthly', anchor);
+        steps++;
+      }
+      if(steps){ dates.set(r,{previous,nextDate,count:steps}); skipped+=steps; }
+      return;
+    }
     let nextDate=previous;
     let guard=0;
     while(nextDate<=todayStr && guard<24){

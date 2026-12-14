@@ -263,6 +263,7 @@ fun FinanceScreen(
     var budgetsSheetOpen by rememberSaveable { mutableStateOf(false) }
     var goalsSheetOpen by rememberSaveable { mutableStateOf(false) }
     var walletOrderFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    var payDayOpen by rememberSaveable { mutableStateOf(false) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     // Search lives behind the magnifier in the history header; a search
     // restored with the screen keeps its field open.
@@ -379,7 +380,12 @@ fun FinanceScreen(
                 }, onWalletLongClick = if (canEdit && viewModel.wallets.size > 1) { id -> walletOrderFocus = id } else null)
             }
             if (viewModel.showPulse) {
-                item(key = "pulse") { PulseCard(viewModel.pulse, onClick = onOpenForecast) }
+                item(key = "pulse") {
+                    PulseCard(
+                        viewModel.pulse, onClick = onOpenForecast, canEdit = canEdit, showIncomeAsk = viewModel.showIncomeAsk,
+                        onReceive = viewModel::receiveIncome, onAskIncome = { payDayOpen = true }, onDismissAsk = viewModel::dismissIncomeAsk,
+                    )
+                }
             }
             if (viewModel.showMonthSummaryCard) {
                 item(key = "month-summary") {
@@ -584,6 +590,17 @@ fun FinanceScreen(
     }
     if (budgetsSheetOpen && accountUid != null) {
         BudgetsManagerSheet(repository = app.financeRepository, syncRepository = app.budgetsSyncRepository, uid = activeProfileOwnerUid ?: accountUid, profileId = activeProfileId, onDismiss = { budgetsSheetOpen = false })
+    }
+    if (payDayOpen) {
+        PayDayDialog(
+            categories = viewModel.payCategories,
+            wallets = viewModel.wallets.filter { it.isSpendable },
+            onDismiss = { payDayOpen = false },
+            onCreate = { amount, category, walletId, frequency, date ->
+                viewModel.addExpectedIncome(amount, category, walletId, frequency, date)
+                payDayOpen = false
+            },
+        )
     }
     walletOrderFocus?.let { focus ->
         if (accountUid != null) {

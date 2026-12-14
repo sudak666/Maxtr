@@ -190,6 +190,19 @@ await test('sweepProfile: sends an upcoming-recurring-payment push exactly one d
   assert.deepEqual(result.updates, { sentRecurring: { 'r1_2026-07-16': true } });
 });
 
+await test('sweepProfile: an expected income gets no «will be auto-added» push', async () => {
+  const financeData = {
+    notifSettings: { recurringAlerts: true, timeZone: 'UTC' },
+    data: [], wallets: [{ id: 'w1', currency: 'UAH' }], budgets: {}, categories: {},
+    recurring: [{ id: 'r1', active: true, nextDate: '2026-07-16', amount: 30000, wallet: 'w1', category: 'Зарплата', type: 'income', frequency: 'monthly' }],
+    currencyRates: {},
+  };
+  const sent = [];
+  const sendPushFn = async (token, title, body) => { sent.push({ title, body }); return { ok: true, invalid: false }; };
+  await sweepProfile(null, sendPushFn, 'u1', 'default', 'tok1', {}, NOW, snap(financeData), snap({ debts: [] }));
+  assert.equal(sent.length, 0);
+});
+
 await test('sweepProfile: sends an upcoming-debt-due-date push exactly one day ahead', async () => {
   const financeData = {
     notifSettings: { debtAlerts: true, timeZone: 'UTC' },

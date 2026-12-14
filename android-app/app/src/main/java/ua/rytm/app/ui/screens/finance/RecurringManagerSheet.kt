@@ -170,6 +170,56 @@ fun RecurringManagerSheet(
     }
 }
 
+/**
+ * «Коли наступна виплата?» from «Пульс»: a recurring income in four fields,
+ * without the whole recurring form. It is expected, never recorded by itself
+ * (ExpectedIncome), so the date may be approximate.
+ */
+@Composable
+internal fun PayDayDialog(
+    categories: List<String>,
+    wallets: List<Wallet>,
+    onDismiss: () -> Unit,
+    onCreate: (amount: Double, category: String, walletId: String, frequency: String, date: java.time.LocalDate) -> Unit,
+) {
+    val frequencyOptions = listOf("monthly" to stringResource(R.string.frequency_monthly), "weekly" to stringResource(R.string.frequency_weekly))
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf(categories.firstOrNull().orEmpty()) }
+    var walletId by rememberSaveable { mutableStateOf(wallets.firstOrNull()?.id.orEmpty()) }
+    var frequency by rememberSaveable { mutableStateOf("monthly") }
+    var date by rememberSaveable { mutableStateOf("") }
+    val amount = parseMoneyInput(amountText)
+    val day = runCatching { java.time.LocalDate.parse(date) }.getOrNull()
+    val canCreate = amount != null && amount > 0 && category in categories && wallets.any { it.id == walletId } && day != null
+
+    ua.rytm.app.ui.components.RytmCreateDialog(
+        title = stringResource(R.string.pay_dialog_title),
+        canCreate = canCreate,
+        onCreate = { if (canCreate) onCreate(amount!!, category, walletId, frequency, day!!) },
+        onDismiss = onDismiss,
+    ) {
+        OutlinedTextField(
+            value = amountText,
+            onValueChange = { amountText = it },
+            isError = amountText.isNotBlank() && amount == null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            label = { Text(stringResource(R.string.amount_label)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        DatePickerField(value = date, onValueChange = { date = it }, label = stringResource(R.string.pay_dialog_date))
+        DropdownField(
+            label = stringResource(R.string.frequency_label),
+            options = frequencyOptions.map { it.second },
+            selected = frequencyOptions.first { it.first == frequency }.second,
+            onSelect = { label -> frequencyOptions.firstOrNull { it.second == label }?.let { frequency = it.first } },
+        )
+        if (categories.size > 1) DropdownField(label = stringResource(R.string.tx_category), options = categories, selected = category, onSelect = { category = it })
+        if (wallets.size > 1) WalletDropdown(label = stringResource(R.string.wallet_label), wallets = wallets, selectedId = walletId, onSelect = { walletId = it })
+        Text(stringResource(R.string.pay_dialog_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** Wallet and amount are the user's choice: a guessed first wallet is how bills ended up in «Монети». */
 @Composable
 private fun RecurringCreateDialog(

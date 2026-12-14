@@ -66,6 +66,10 @@ class FinanceViewModel(
     companion object {
         /** Shift days the «Пульс» card can show either side of today: two financial months at most. */
         private const val SHIFT_MARK_DAYS = 62L
+        /** Stored with the dismissed subscription suggestions: the closed payday question. */
+        private const val INCOME_ASK_KEY = "pulse:income-ask"
+        /** Stored data (a category name), not UI text. */
+        private const val SALARY_CATEGORY = "Зарплата"
 
         fun factory(app: RytmApplication) = viewModelFactory {
             initializer {
@@ -573,7 +577,7 @@ class FinanceViewModel(
     // A plain getter on purpose: recurring is a short list, and derivedStateOf
     // here went stale-forever when read off-composition in unit tests.
     val monthOutlook: MonthOutlook get() = run {
-        FinanceInsights.monthOutlook(recurring, { id -> wallets.firstOrNull { it.id == id }?.currency }, today, shiftOutlook.remainingThisMonth, ::toUah)
+        FinanceInsights.monthOutlook(ExpectedIncomes.forForecast(recurring, expectedIncomes, today), { id -> wallets.firstOrNull { it.id == id }?.currency }, today, shiftOutlook.remainingThisMonth, ::toUah)
     }
 
     /**
@@ -1157,7 +1161,53 @@ class FinanceViewModel(
     val pulse: Pulse by derivedStateOf {
         val from = Pulse.lineStart(today, ua.rytm.app.data.FinancialMonth.firstDay(ua.rytm.app.data.FinancialMonth.of(today)))
         val past = CapitalHistory.series(wallets.filter { it.isSpendable }, transactions, from, today, ::toUah)
-        Pulse.build(cashForecast, past, shiftOutlook.marks, today, from)
+        Pulse.build(
+            cashForecast, past, shiftOutlook.marks, today, from,
+            due = ExpectedIncomes.due(recurring, expectedIncomes, { id -> wallets.firstOrNull { it.id == id }?.currency }, today),
+            incomePlanned = ExpectedIncomes.anyPlanned(recurring),
+        )
+    }
+
+    /** Where each recurring income stands (ExpectedIncome): received, awaited or late. */
+    private val expectedIncomes by derivedStateOf {
+        ExpectedIncomes.statuses(recurring, transactions, { id -> wallets.firstOrNull { it.id == id }?.currency }, today)
+    }
+
+    /** «Пульс» asks for the next payday until there is a recurring income or the user closes the question. */
+    val showIncomeAsk: Boolean get() = !pulse.incomePlanned && INCOME_ASK_KEY !in dismissedSubscriptions
+
+    fun dismissIncomeAsk() {
+        dismissedSubscriptions = dismissedSubscriptions + INCOME_ASK_KEY
+        val uid = auth.currentUser?.uid ?: return
+        viewModelScope.launch { runCatching { settingsStore?.dismissSubscription(uid, INCOME_ASK_KEY) } }
+    }
+
+    /** «Записати» on «Пульс»: the income form, filled from the expected income; saving it covers the occurrence. */
+    fun receiveIncome(d: DueIncome) {
+        openNewTransactionSheet(
+            ua.rytm.app.bank.TxPrefill(
+                isIncome = true, amount = d.amount, currency = d.currency, comment = d.comment.ifBlank { null },
+                walletId = d.walletId, category = d.category,
+            ),
+        )
+    }
+
+    /** «Коли наступна виплата?»: a recurring income the forecast waits for (never recorded by itself). */
+    fun addExpectedIncome(amount: Double, category: String, walletId: String, frequency: String, date: LocalDate) {
+        viewModelScope.launch {
+            runCatching {
+                repository.addRecurring(TxType.INCOME, amount, category, walletId, frequency, date, "")
+                val (ownerUid, profileId) = activeProfilePath()
+                recurringSync?.saveRecurringSnapshot(ownerUid, profileId)
+                pendingMessage = FinanceMessage(R.string.pulse_income_added)
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; pendingMessage = FinanceMessage(R.string.common_save_failed) }
+        }
+    }
+
+    /** Income categories for the payday question, «Зарплата» first when the profile has it. */
+    val payCategories: List<String> get() {
+        val income = categoriesByType[TxType.INCOME].orEmpty()
+        return income.filter { it == SALARY_CATEGORY } + income.filter { it != SALARY_CATEGORY }
     }
 
     /** Finance's «План на місяць»: category limits against this financial month's spending (counted wallets only). */
@@ -1171,7 +1221,10 @@ class FinanceViewModel(
     }
 
     /** Shown once there is something to draw ahead: a spending habit or a planned event. */
-    val showPulse: Boolean by derivedStateOf { wallets.isNotEmpty() && (cashForecast.habit != null || cashForecast.events.isNotEmpty()) }
+    // Shown from the first operation on (owner, 2026-12-14): a new profile is
+    // told what the card counts and asked for the payday, instead of meeting
+    // «Пульс» only after two weeks of history.
+    val showPulse: Boolean by derivedStateOf { wallets.isNotEmpty() && (cashForecast.habit != null || cashForecast.events.isNotEmpty() || transactions.isNotEmpty()) }
 
     val isMultiCurrency: Boolean by derivedStateOf { wallets.map { it.currency }.distinct().size > 1 }
 
