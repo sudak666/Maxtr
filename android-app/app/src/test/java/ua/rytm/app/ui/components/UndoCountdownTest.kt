@@ -19,4 +19,18 @@ class UndoCountdownTest {
         assertEquals(5, UNDO_SECONDS)
         assertEquals(false, visuals.withDismissAction)
     }
+
+    @Test fun hugeRemainingTimeDoesNotOverflow() {
+        assertEquals(Int.MAX_VALUE, undoSecondsLeft(Long.MAX_VALUE))
+        assertEquals(120, undoSecondsLeft(120_000))
+    }
+
+    @Test fun accessibilityTimeoutStretchesOrDropsTheTimer() {
+        assertEquals(5_000L, undoTotalMs(5_000, null))
+        assertEquals(5_000L, undoTotalMs(5_000, 5_000))
+        // «Час на дію» = 2 хв.
+        assertEquals(120_000L, undoTotalMs(5_000, 120_000))
+        // Android 8–9 with TalkBack: «forever» → no countdown at all.
+        assertEquals(null, undoTotalMs(5_000, Long.MAX_VALUE))
+    }
 }
