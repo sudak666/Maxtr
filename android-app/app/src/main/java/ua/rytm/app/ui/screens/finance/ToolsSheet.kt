@@ -569,7 +569,11 @@ private fun CategoryStatsSheet(vm: ToolsViewModel, type: TxType, category: Strin
 private fun FxRatesSection(vm: ToolsViewModel) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
     Column(Modifier.fillMaxWidth().padding(RytmSpacing.lg), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
-        Text(stringResource(R.string.rates_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Column {
+            Text(stringResource(R.string.rates_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            // Same source-and-time line as Settings: these numbers only change on «Оновити онлайн».
+            Text(ua.rytm.app.ui.screens.ratesStatusText(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         val rates = vm.currencyRates.ifEmpty { SEED_RATES }
         if (rates.isEmpty()) {
             Text(stringResource(R.string.rates_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

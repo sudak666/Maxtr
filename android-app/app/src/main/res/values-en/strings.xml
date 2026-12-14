@@ -55,7 +55,7 @@
     <string name="rates_privat_note">PrivatBank provides cash rates only for USD/EUR; other currencies use NBU rates.</string>
     <string name="rates_updating">Updating…</string><string name="rates_refresh">Update online</string>
 <string name="rates_update_failed">Could not update rates</string>
-    <string name="rates_updated_at">Updated %1$s</string><string name="rates_never_updated">Not updated yet</string><string name="rates_dashboard_subtitle">Current values against the hryvnia</string><string name="rates_current">Current rates</string>
+    <string name="rates_updated_at">Updated %1$s</string><string name="rates_never_updated">Not updated yet</string><string name="rates_dashboard_subtitle">Hryvnias per 1 unit of currency</string><string name="rates_current">Current rates</string>
     <string name="profile_load_failed">Could not load profile</string>
     <string name="profile_save_failed">Could not save profile</string>
     <string name="profile_invalid_image">Choose a valid image</string>
@@ -343,7 +343,7 @@
     <string name="settings_privacy_subtitle">How we process your data</string>
     <string name="settings_about_summary">Rytm — a tracker for shifts, finances, and loans</string>
     <string name="settings_wallets_subtitle">Cards, cash, and other accounts</string>
-    <string name="settings_rates_subtitle">Synchronized exchange rates against UAH</string>
+    <string name="settings_rates_subtitle">Hryvnias per 1 unit of currency</string>
     <string name="settings_categories_subtitle">Custom income and expense categories</string>
     <string name="settings_budgets_subtitle">Monthly limits for expense categories</string>
     <string name="settings_tags_subtitle">Labels for transactions</string>
@@ -508,7 +508,7 @@
     <string name="bank_suggest_income">Add income %1$s?</string>
     <string name="bank_suggest_tap">Tap to check and save</string>
     <string name="bank_disclosure_title">Access to bank notifications</string>
-    <string name="bank_disclosure_body">Rytm will read only notifications from banking apps (monobank, PUMB, Privat24 and others) and Google Pay tap-to-pay notifications to suggest adding a transaction with the amount and merchant.\n\n• Other apps\' notifications are never read.\n• The text is parsed on this phone only — never sent anywhere or stored.\n• A transaction is saved only by your action: after checking it in the form, or by tapping a category button in the notification itself (that can be undone for 10 minutes).\n\nAndroid settings open next: turn Rytm on there. You can turn it off any time in the same place.</string>
+    <string name="bank_disclosure_body">Rytm will read only notifications from banking apps (monobank, PUMB, Privat24 and others) and Google Pay tap-to-pay notifications to suggest adding a transaction with the amount and merchant.\n\n• Other apps\' notifications are never read.\n• The text is parsed on this phone only and never sent anywhere. Only the account balance, when the bank includes it, stays on the phone, so Rytm can tell when its balance drifts from the bank\'s.\n• A transaction is saved by your action: after checking it in the form, or by tapping a category button in the notification itself (that can be undone for 10 minutes). If you turn on «Save familiar operations automatically» in settings, familiar merchants\' transactions are saved without a tap and can be undone the same way.\n\nAndroid settings open next: turn Rytm on there. You can turn it off any time in the same place.</string>
     <string name="bank_disclosure_ok">Open settings</string>
     <string name="debt_forecast_finish">At this pace ≈ by %1$s</string>
     <string name="debt_forecast_finish_range">Depending on the pace ≈ %1$d–%2$d</string>
@@ -986,6 +986,7 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="settings_sub_rates_nbu">NBU</string>
     <string name="settings_sub_rates_privat">PrivatBank</string>
     <string name="settings_sub_rates_updated">%1$s · updated %2$s</string>
+    <string name="settings_sub_rates_not_here">%1$s · not refreshed on this phone yet</string>
     <string name="settings_sub_pin_on">On</string>
     <string name="settings_sub_pin_bio">On, with biometrics</string>
     <string name="settings_sub_pin_off">Off</string>

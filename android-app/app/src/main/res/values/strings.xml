@@ -61,7 +61,7 @@
     <string name="rates_privat_note">ПриватБанк дає готівковий курс лише для USD/EUR; інші валюти — курс НБУ.</string>
     <string name="rates_updating">Оновлення…</string><string name="rates_refresh">Оновити онлайн</string>
 <string name="rates_update_failed">Не вдалося оновити курси</string>
-    <string name="rates_updated_at">Оновлено %1$s</string><string name="rates_never_updated">Ще не оновлювалося</string><string name="rates_dashboard_subtitle">Актуальні значення відносно гривні</string><string name="rates_current">Поточні курси</string>
+    <string name="rates_updated_at">Оновлено %1$s</string><string name="rates_never_updated">Ще не оновлювалося</string><string name="rates_dashboard_subtitle">Скільки гривень за 1 одиницю валюти</string><string name="rates_current">Поточні курси</string>
     <string name="profile_load_failed">Не вдалося завантажити профіль</string>
     <string name="profile_save_failed">Не вдалося зберегти профіль</string>
     <string name="profile_invalid_image">Обери коректне зображення</string>
@@ -349,7 +349,7 @@
     <string name="settings_privacy_subtitle">Як ми обробляємо твої дані</string>
     <string name="settings_about_summary">Rytm — трекер змін, фінансів і позик</string>
     <string name="settings_wallets_subtitle">Картки, готівка та інші рахунки</string>
-    <string name="settings_rates_subtitle">Синхронізовані курси до гривні</string>
+    <string name="settings_rates_subtitle">Скільки гривень за 1 одиницю валюти</string>
     <string name="settings_categories_subtitle">Власні категорії доходів і витрат</string>
     <string name="settings_budgets_subtitle">Місячні ліміти для категорій витрат</string>
     <string name="settings_tags_subtitle">Мітки для операцій</string>
@@ -516,7 +516,7 @@
     <string name="bank_suggest_income">Додати дохід %1$s?</string>
     <string name="bank_suggest_tap">Торкнись, щоб перевірити й зберегти</string>
     <string name="bank_disclosure_title">Доступ до сповіщень банків</string>
-    <string name="bank_disclosure_body">Rytm читатиме лише сповіщення банківських застосунків (monobank, ПУМБ, Приват24 та ін.) і сповіщення Google Pay про оплату телефоном, щоб запропонувати додати операцію із сумою та назвою продавця.\n\n• Сповіщення інших застосунків не читаються.\n• Текст розбирається лише на телефоні, нікуди не надсилається й не зберігається.\n• Операція зберігається тільки твоєю дією: після перевірки у формі або натисканням кнопки категорії в самому сповіщенні (таке збереження можна скасувати протягом 10 хвилин).\n\nДалі відкриються налаштування Android: увімкни там Rytm. Вимкнути можна будь-коли там само.</string>
+    <string name="bank_disclosure_body">Rytm читатиме лише сповіщення банківських застосунків (monobank, ПУМБ, Приват24 та ін.) і сповіщення Google Pay про оплату телефоном, щоб запропонувати додати операцію із сумою та назвою продавця.\n\n• Сповіщення інших застосунків не читаються.\n• Текст розбирається лише на телефоні й нікуди не надсилається. На телефоні лишається тільки залишок рахунку, якщо банк його пише: так Rytm помітить, що баланс розійшовся з банком.\n• Операція зберігається твоєю дією: після перевірки у формі або натисканням кнопки категорії в самому сповіщенні (таке збереження можна скасувати протягом 10 хвилин). Якщо в налаштуваннях увімкнеш «Записувати знайомі операції самостійно», операції знайомих продавців зберігатимуться без натискання, і їх так само можна скасувати.\n\nДалі відкриються налаштування Android: увімкни там Rytm. Вимкнути можна будь-коли там само.</string>
     <string name="bank_disclosure_ok">До налаштувань</string>
     <string name="debt_forecast_finish">У такому темпі ≈ до %1$s</string>
     <string name="debt_forecast_finish_range">Залежно від темпу ≈ %1$d–%2$d</string>
@@ -1010,6 +1010,7 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="settings_sub_rates_nbu">НБУ</string>
     <string name="settings_sub_rates_privat">ПриватБанк</string>
     <string name="settings_sub_rates_updated">%1$s · оновлено %2$s</string>
+    <string name="settings_sub_rates_not_here">%1$s · на цьому телефоні ще не оновлювалися</string>
     <string name="settings_sub_pin_on">Увімкнено</string>
     <string name="settings_sub_pin_bio">Увімкнено, з біометрією</string>
     <string name="settings_sub_pin_off">Вимкнено</string>
