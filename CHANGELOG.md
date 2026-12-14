@@ -22,6 +22,7 @@ Working log, newest first. Older months are archived per month in `docs/changelo
     - `tests/recurring-expected-income.mjs`, new, in CI against both source and dist/. Its stub gained `runTransaction`, which no earlier PWA test had exercised.
     - A no-push case in `tests/functions-sweep.mjs`.
   - Old installs (vc96 and older, the Play app on the owner's phone included) still record the income on its date until updated. Their `rec_` occurrence counts as received, so no double count.
+  - Merged as d25ff389 (CI 5/5) and deployed from a clean `origin/main` worktree: Functions (all 8, incl. `notificationSweep` with the income skip) and Hosting. Live `sw.js` is `rytm-dist-efde75487199`; the bundle and `classic-globals.js` carry the new rule and texts (checked with curl). Android ships with the next AAB (vc97, not built yet).
   - Known gap, display only: the PWA's month-outlook line (`recurringUntilMonthEnd`) does not match payments, so an income paid early still shows there as expected. The PWA is a laptop companion, so the matcher was not ported.
 
 - **2.30.1 (vc96) AAB built (2026-12-14)** — owner: «збери ааб».
