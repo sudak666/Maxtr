@@ -27,7 +27,7 @@
 /** @typedef {{enabled?: boolean, timeZone?: string, time?: string, budgetAlerts?: boolean, recurringAlerts?: boolean, debtAlerts?: boolean, weeklySummary?: boolean}} NotifSettings */
 /** @typedef {{inStats?: boolean, id: string, currency?: string}} WalletLike */
 /** @typedef {{subcategory?: string, wallet?: string, type?: string, category?: string, date?: string, amount?: number, currency?: string, by?: string, byName?: string}} TransactionLike */
-/** @typedef {{id: string, active?: boolean, nextDate?: string, amount?: number, wallet?: string, category?: string}} RecurringLike */
+/** @typedef {{id: string, active?: boolean, nextDate?: string, amount?: number, wallet?: string, category?: string, type?: string, frequency?: string}} RecurringLike */
 /** @typedef {{id: string, dueDate?: string, dueMonthly?: boolean, name?: string, direction?: string, startAmount?: number, entries?: {id?: number|string, balance?: number}[]}} DebtLike */
 /** @typedef {{notifSettings?: NotifSettings, data?: TransactionLike[], wallets?: WalletLike[], budgets?: Record<string, number>, categories?: {expense?: string[], income?: string[]}, recurring?: RecurringLike[], currencyRates?: Record<string, number>}} FinanceDocData */
 /** @typedef {{debts?: DebtLike[] | Record<string, DebtLike & {entries?: Record<string, {id?: number|string, balance?: number}>}>, data?: {debts?: DebtLike[]}}} DebtDocData */
@@ -358,7 +358,8 @@ async function sweepProfile(db, sendPushFn, uid, profileId, token, prevState, no
     let changed = false;
     for (const r of recurring) {
       if (tokenInvalid) break;
-      if (r.active === false || r.nextDate !== tomorrow || !r.amount) continue;
+      // A weekly or monthly income is expected, never added by itself (Android's ExpectedIncome).
+      if (r.active === false || r.nextDate !== tomorrow || !r.amount || (r.type === 'income' && r.frequency !== 'daily')) continue;
       const key = `${r.id}_${tomorrow}`;
       if (sent[key]) continue;
       const amountStr = `${r.amount.toLocaleString('uk-UA')} ${walletCurrency(r.wallet)}`;

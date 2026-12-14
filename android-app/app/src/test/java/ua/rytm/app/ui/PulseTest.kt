@@ -40,6 +40,13 @@ class PulseTest {
         assertEquals(0.0, Pulse.allowance(100.0, listOf(ev(6, -500.0)), today, d(31)).first, 0.0)
     }
 
+    @Test fun paydayTodayNotRecordedYetCountsAsToday() {
+        // 300 now and 1 000 expected today, the next one on the 15th: 1 300 over ten days.
+        val (perDay, until) = Pulse.allowance(300.0, listOf(ev(5, 1000.0), ev(15, 1000.0)), today, d(31))
+        assertEquals(130.0, perDay, 0.001)
+        assertEquals(d(15), until)
+    }
+
     @Test fun paydayTomorrowLeavesOneDay() {
         val (perDay, until) = Pulse.allowance(300.0, listOf(ev(6, 1000.0)), today, d(31))
         assertEquals(300.0, perDay, 0.001)

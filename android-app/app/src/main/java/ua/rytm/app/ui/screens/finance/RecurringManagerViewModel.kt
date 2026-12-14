@@ -59,7 +59,12 @@ class RecurringManagerViewModel(
     fun consumeError() { errorMessageRes = null }
 
     init {
-        repository.recurring.onEach { rows = it }.launchIn(viewModelScope)
+        // An expected income shows the occurrence it still waits for: one paid
+        // early (ExpectedIncome) already reads as next month's.
+        combine(repository.recurring, repository.transactions, repository.wallets) { recurring, transactions, wallets ->
+            val statuses = ExpectedIncomes.statuses(recurring, transactions, { id -> wallets.firstOrNull { it.id == id }?.currency }, java.time.LocalDate.now())
+            recurring.map { r -> statuses[r.id]?.let { r.copy(nextDate = it.date.toString()) } ?: r }
+        }.onEach { rows = it }.launchIn(viewModelScope)
         combine(repository.categoriesByType, repository.wallets) { cats, wallets -> cats to wallets }
             .onEach { (cats, wallets) -> categoriesByType = cats; this.wallets = wallets }
             .launchIn(viewModelScope)

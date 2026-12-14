@@ -63,6 +63,23 @@ class RoomRepositoryTest {
         assertEquals(today.plusMonths(1).toString(), db.recurringDao().getAllOnce().single().nextDate)
     }
 
+    // A recurring income is expected (ExpectedIncome): never recorded, and its
+    // date moves only past an occurrence whose window has closed.
+    @Test fun expectedIncomeIsNeverRecordedAndOnlyClosedWindowsMoveOn() = runTest {
+        val today = LocalDate.now()
+        val closed = today.minusDays(20)
+        val late = today.minusDays(2)
+        db.recurringDao().insert(RecurringEntity("closed", "INCOME", 30_000.0, "Зарплата", "w1", "monthly", closed.toString(), true, "", closed.dayOfMonth))
+        db.recurringDao().insert(RecurringEntity("late", "INCOME", 15_000.0, "Зарплата", "w1", "monthly", late.toString(), true, "", late.dayOfMonth))
+        val run = repo.runRecurring()
+        assertTrue(run.created.isEmpty())
+        assertTrue(run.advanced)
+        val byId = db.recurringDao().getAllOnce().associateBy { it.id }
+        assertEquals(nextRecurringDate(closed, "monthly", closed.dayOfMonth).toString(), byId.getValue("closed").nextDate)
+        assertEquals(late.toString(), byId.getValue("late").nextDate)
+        assertTrue(db.transactionDao().getAllOnce().isEmpty())
+    }
+
     // The cross-account leak fix relies on this wiping every profile-scoped table.
     @Test fun clearAllProfileScopedTablesLeavesNothingBehind() = runTest {
         repo.addTag("trip", 0xFF00FF00)

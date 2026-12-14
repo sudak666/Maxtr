@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +49,10 @@ import androidx.compose.ui.unit.dp
 import ua.rytm.app.R
 import ua.rytm.app.ui.LocalReducedMotion
 import ua.rytm.app.ui.components.formatDayMonth
+import ua.rytm.app.ui.localizedDomainText
 import ua.rytm.app.ui.localizedShiftCode
+import ua.rytm.app.ui.icons.RytmIcons
+import ua.rytm.app.ui.icons.Close
 import ua.rytm.app.ui.maskedAmount
 import ua.rytm.app.ui.theme.RytmRadii
 import ua.rytm.app.ui.theme.RytmSemantic
@@ -61,7 +68,15 @@ import java.time.temporal.ChronoUnit
  * It replaced the «Прогноз» pill beside the avatar: a tap opens the forecast.
  */
 @Composable
-internal fun PulseCard(pulse: Pulse, onClick: () -> Unit) {
+internal fun PulseCard(
+    pulse: Pulse,
+    onClick: () -> Unit,
+    canEdit: Boolean = false,
+    showIncomeAsk: Boolean = false,
+    onReceive: (DueIncome) -> Unit = {},
+    onAskIncome: () -> Unit = {},
+    onDismissAsk: () -> Unit = {},
+) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -74,7 +89,14 @@ internal fun PulseCard(pulse: Pulse, onClick: () -> Unit) {
             PulseHeader(pulse)
             // What can go out per day leads (owner's review, 2026-12-06: the
             // most useful figure sat last, smaller than the month-end forecast).
-            PulsePerDay(pulse)
+            // What the figure stands on, in one line (owner, 2026-12-14: a new
+            // user could not tell why «Пульс» showed a minus without a payday).
+            Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
+                PulsePerDay(pulse)
+                PulseBasis(pulse)
+            }
+            if (canEdit) pulse.due?.let { PulseDue(it, onReceive) }
+            if (canEdit && showIncomeAsk) PulseAsk(onAskIncome, onDismissAsk)
             Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
                 PulseChart(pulse)
                 PulseEnd(pulse)
@@ -103,6 +125,7 @@ private fun PulseHeader(pulse: Pulse) {
         val status = when {
             warn -> stringResource(R.string.cash_forecast_hero_minus, formatDayMonth(pulse.shortfallDate!!))
             days == null -> null
+            pulse.nextIncome?.late == true -> stringResource(R.string.pulse_payday_awaited)
             days <= 0 -> stringResource(R.string.pulse_payday_today)
             days == 1 -> stringResource(R.string.pulse_payday_tomorrow)
             else -> pluralStringResource(R.plurals.pulse_payday_in, days, days)
@@ -346,6 +369,90 @@ private fun PulsePerDay(pulse: Pulse) {
             maxLines = 1,
         )
     }
+}
+
+/** What the allowance counts: the next payday, the planned payments, the usual spending. */
+@Composable
+private fun PulseBasis(pulse: Pulse) {
+    val parts = buildList {
+        pulse.nextIncome?.let { e ->
+            val label = paydayName(e.label)
+            val date = formatDayMonth(e.date).replace(' ', '\u00A0')
+            add(stringResource(if (e.late) R.string.pulse_basis_income_late else R.string.pulse_basis_income, label, date))
+        }
+        if (!pulse.incomePlanned) add(stringResource(R.string.pulse_basis_no_income))
+        if (pulse.payments > 0) add(pluralStringResource(R.plurals.pulse_basis_payments, pulse.payments, pulse.payments))
+        add(pulse.habitPerDay?.let { stringResource(R.string.pulse_basis_habit, maskedAmount(formatMoney(it))) } ?: stringResource(R.string.pulse_basis_no_habit))
+    }
+    Text(
+        stringResource(R.string.pulse_basis, parts.joinToString(" · ")),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 3,
+    )
+}
+
+/**
+ * A payday by its own name: «З/п Осбб», not «Зарплата · З/п Осбб», which read
+ * as two payments (A51, 2026-12-14). Without a name, the category.
+ */
+@Composable
+private fun paydayName(label: String): String =
+    if (" · " in label) label.substringAfter(" · ") else localizedDomainText(label)
+
+/** An expected income near or past its date: one tap records it, and the record covers it. */
+@Composable
+private fun PulseDue(due: DueIncome, onReceive: (DueIncome) -> Unit) {
+    val today = java.time.LocalDate.now()
+    val whenText = when {
+        due.late -> stringResource(R.string.pulse_due_late, formatDayMonth(due.date))
+        due.date == today -> stringResource(R.string.pulse_due_today)
+        else -> stringResource(R.string.pulse_due_expected, formatDayMonth(due.date))
+    }
+    PulsePanel {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                Text(
+                    paydayName(due.label) + " · " + maskedAmount("+" + formatMoney(due.amount) + "\u00A0" + currencySymbol(due.currency)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(whenText, style = MaterialTheme.typography.bodySmall, color = if (due.late) RytmSemantic.warning else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            FilledTonalButton(onClick = { onReceive(due) }) { Text(stringResource(R.string.pulse_due_record)) }
+        }
+    }
+}
+
+/** No recurring income yet: the card asks for the next payday instead of guessing. */
+@Composable
+private fun PulseAsk(onAsk: () -> Unit, onDismiss: () -> Unit) {
+    PulsePanel {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(top = RytmSpacing.xs), verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
+                Text(stringResource(R.string.pulse_ask_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.pulse_ask_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onDismiss, modifier = Modifier.offset(x = RytmSpacing.sm, y = -RytmSpacing.sm)) {
+                Icon(RytmIcons.Close, contentDescription = stringResource(R.string.pulse_ask_close), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        FilledTonalButton(onClick = onAsk) { Text(stringResource(R.string.pulse_ask_action)) }
+    }
+}
+
+@Composable
+private fun PulsePanel(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f), RoundedCornerShape(RytmRadii.Card))
+            .padding(horizontal = RytmSpacing.md, vertical = RytmSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
+        content = content,
+    )
 }
 
 /** The month-end balance, as one line right under the chart it ends. */

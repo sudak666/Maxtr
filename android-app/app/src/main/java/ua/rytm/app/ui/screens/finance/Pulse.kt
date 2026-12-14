@@ -42,6 +42,14 @@ data class Pulse(
     val shortfallDate: LocalDate?,
     val week: List<PulseWeekDay>,
     val marks: Map<LocalDate, ShiftMark>,
+    /** Usual spending per day, or null with under two weeks of history: what the card says it counts. */
+    val habitPerDay: Double? = null,
+    /** Planned payments from today to [end]. */
+    val payments: Int = 0,
+    /** An expected income near or past its date: the card asks whether it came. */
+    val due: DueIncome? = null,
+    /** False without any recurring income: the card asks for the next payday. */
+    val incomePlanned: Boolean = true,
 ) {
     val daysToIncome: Int? get() = nextIncome?.let { ChronoUnit.DAYS.between(today, it.date).toInt() }
 
@@ -78,6 +86,8 @@ data class Pulse(
             marks: Map<LocalDate, ShiftMark>,
             today: LocalDate,
             from: LocalDate,
+            due: DueIncome? = null,
+            incomePlanned: Boolean = true,
         ): Pulse {
             val (perDay, until) = allowance(forecast.startBalance, forecast.events, today, forecast.end)
             val incomeDays = forecast.events.filter { it.amountUah > 0 }.map { it.date }.toSet()
@@ -92,13 +102,18 @@ data class Pulse(
                 end = forecast.end,
                 past = past.filter { !it.date.isBefore(from) && !it.date.isAfter(today) },
                 future = forecast.path,
-                nextIncome = forecast.events.firstOrNull { it.amountUah > 0 && it.date.isAfter(today) },
+                // An expected income due today counts: «Виплата сьогодні», not next month's.
+                nextIncome = forecast.events.firstOrNull { it.amountUah > 0 && !it.date.isBefore(today) },
                 perDay = perDay,
                 perDayUntil = until,
                 endBalance = forecast.endBalance,
                 shortfallDate = forecast.shortfallDate,
                 week = week,
                 marks = marks,
+                habitPerDay = forecast.habit?.perDay,
+                payments = forecast.events.count { it.amountUah < 0 },
+                due = due,
+                incomePlanned = incomePlanned,
             )
         }
 
@@ -112,7 +127,10 @@ data class Pulse(
             val until = events.firstOrNull { it.amountUah > 0 && it.date.isAfter(today) }?.date ?: end.plusDays(1)
             val days = ChronoUnit.DAYS.between(today, until).coerceAtLeast(1)
             val due = events.filter { it.amountUah < 0 && !it.date.isBefore(today) && it.date.isBefore(until) }.sumOf { -it.amountUah }
-            return ((balance - due) / days).coerceAtLeast(0.0) to until
+            // A payday today, not recorded yet, is money of today: the figure
+            // is the same before and after the user records it.
+            val arriving = events.filter { it.amountUah > 0 && it.date == today }.sumOf { it.amountUah }
+            return ((balance + arriving - due) / days).coerceAtLeast(0.0) to until
         }
 
         /**

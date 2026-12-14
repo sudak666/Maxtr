@@ -68,6 +68,8 @@ object FinanceInsights {
                     val uah = toUah(r.amount, currency)
                     if (r.type == TxType.EXPENSE) outgoing += uah else incoming += uah
                 }
+                // A late income still awaited (ExpectedIncomes.forForecast) comes once.
+                if (r.frequency == CashForecast.ONE_OFF) break
                 date = ua.rytm.app.data.nextRecurringDate(date, r.frequency, r.anchorDay)
                 guard++
             }

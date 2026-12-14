@@ -299,7 +299,8 @@ function checkRecurringAlerts(){
   const tomorrow=new Date(); tomorrow.setDate(tomorrow.getDate()+1);
   const tomorrowStr=`${tomorrow.getFullYear()}-${String(tomorrow.getMonth()+1).padStart(2,'0')}-${String(tomorrow.getDate()).padStart(2,'0')}`;
   AppState.recurring.forEach(r=>{
-    if(r.active===false || r.nextDate!==tomorrowStr || !r.amount) return;
+    // An expected income is never added by itself, so «will be auto-added» would be wrong.
+    if(r.active===false || r.nextDate!==tomorrowStr || !r.amount || (r.type==='income' && r.frequency!=='daily')) return;
     const shownKey=`mxRecurAlert_${r.id}_${tomorrowStr}`;
     if(localStorage.getItem(shownKey)) return;
     const amountStr=money(r.amount)+' '+currencySymbol(walletCurrency(r.wallet));

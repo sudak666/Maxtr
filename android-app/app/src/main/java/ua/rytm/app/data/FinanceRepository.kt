@@ -553,11 +553,26 @@ class FinanceRepository(private val db: RytmDatabase) {
         var added = 0
         // A charge already saved from the bank push stands for its occurrence
         // (RecurringBankMatch): the date is skipped, not recorded twice.
-        val recorded = db.transactionDao().getAllOnce().map { it.toMatchEntry() }
+        val allTx = db.transactionDao().getAllOnce()
+        val recorded = allTx.map { it.toMatchEntry() }
         val taken = mutableSetOf<String>()
         var advanced = false
+        // An expected income (ExpectedIncome) is never recorded here: its date
+        // only moves past occurrences whose window has closed.
+        val today = java.time.LocalDate.now()
+        val expected = ExpectedIncome.statuses(
+            recurringList.filter { it.active && it.amount > 0 && ExpectedIncome.isExpected(it.type, it.frequency) }
+                .mapNotNull { it.toExpectedPlan(walletCurrency[it.walletId] ?: "UAH") },
+            allTx.mapNotNull { it.toExpectedEntry() },
+            today,
+        )
         recurringList.forEach { r ->
             if (!r.active || r.amount <= 0) return@forEach
+            if (ExpectedIncome.isExpected(r.type, r.frequency)) {
+                val keep = expected[r.id]?.keep?.toString() ?: return@forEach
+                if (keep != r.nextDate) { updated += r.copy(nextDate = keep); advanced = true }
+                return@forEach
+            }
             var nextDate = r.nextDate
             var guard = 0
             while (nextDate <= todayStr && guard < 24) {
@@ -606,6 +621,16 @@ class FinanceRepository(private val db: RytmDatabase) {
 
 internal fun TransactionEntity.toMatchEntry() =
     RecurringBankMatch.Entry(id, type, walletId, amount, date, category, comment)
+
+internal fun RecurringEntity.toExpectedPlan(currency: String): ExpectedIncome.Plan? {
+    val next = runCatching { java.time.LocalDate.parse(nextDate) }.getOrNull() ?: return null
+    return ExpectedIncome.Plan(id, amount, currency, category.ifBlank { BuiltinCategories.OTHER }, comment, frequency, next, anchorDay)
+}
+
+internal fun TransactionEntity.toExpectedEntry(): ExpectedIncome.Entry? {
+    val day = runCatching { java.time.LocalDate.parse(date.take(10)) }.getOrNull() ?: return null
+    return ExpectedIncome.Entry(id, type, amount, currency, day, category, comment)
+}
 
 /** Shared with js/color-picker.js's processRecurring() — keep the format identical. */
 internal fun recurringOccurrenceId(recurringId: String, date: String): String = "rec_${recurringId}_$date"

@@ -8,6 +8,22 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **Recurring income is expected, not recorded; «Пульс» says what it counts (2026-12-14, PR TBD)** — owner: the salary comes on the 7th–13th, the second one sometimes two weeks early, so the auto-recorded income duplicated whenever it came off-date; and a new user could not tell why «Пульс» showed a minus without a payday.
+  - `data/ExpectedIncome.kt`: a weekly or monthly recurring income is never materialized (daily ones still are). An occurrence counts as received when an income in the same currency lands in its window (monthly: 20 days before to 9 after; weekly: ±3). The income must be within 25 % of the amount and related by category or a name word, or within 5 % in any category. Occurrences are matched earliest first, so two salaries never share one payment. A closed window without money is dropped.
+  - `runRecurring()` stores only `keep`, the first occurrence with an open window, so the date never moves past a payment the user may still delete. The forecast, «Пульс», the month outlook and the recurring list read the live status through `ExpectedIncomes`. A late income is awaited once more on its window's last day (`CashForecast.ONE_OFF`, `CashEvent.late`), and the header says «Виплата очікується». An income due today counts in today's allowance.
+  - «Пульс»:
+    - a line «Враховано: Зарплата 10 січня · 4 платежі · витрати ≈980 ₴/день» (or «звичні витрати ще невідомі», «без виплат»);
+    - a «Записати» row from 3 days before the date (opens the income form, prefilled);
+    - without any recurring income, «Коли наступна виплата?» with a four-field `PayDayDialog`, dismissable (stored with the dismissed subscription keys as `pulse:income-ask`);
+    - shown from the first operation, no longer only after two weeks of history.
+  - PWA: `processRecurring()` skips these incomes and moves only closed windows, the same stored date as Android. The local and push recurring reminders («завтра автоматично додасться») skip them; `functions/lib/sweep.js` changed, so Functions need a deploy. `sw.js` is now `rytm-v237`. The recurring description texts were rewritten on both platforms.
+  - Tests:
+    - `ExpectedIncomeTest` (12); `CashForecastTest` and `PulseTest` cases; a Room case in `RoomRepositoryTest`.
+    - `tests/recurring-expected-income.mjs`, new, in CI against both source and dist/. Its stub gained `runTransaction`, which no earlier PWA test had exercised.
+    - A no-push case in `tests/functions-sweep.mjs`.
+  - Old installs (vc96 and older, the Play app on the owner's phone included) still record the income on its date until updated. Their `rec_` occurrence counts as received, so no double count.
+  - Known gap, display only: the PWA's month-outlook line (`recurringUntilMonthEnd`) does not match payments, so an income paid early still shows there as expected. The PWA is a laptop companion, so the matcher was not ported.
+
 - **2.30.1 (vc96) AAB built (2026-12-14)** — owner: «збери ааб».
   - Contents: vc95 plus:
     - #1057: Kotlin 2.5, Compose BOM 2026.12, Firebase BoM 35.3, biometric 1.4, Gradle 9.9.4;
