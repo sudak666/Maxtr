@@ -333,6 +333,14 @@ private fun WalletKindChips(selected: String, onSelect: (String) -> Unit) {
     if (selected in NON_SPENDABLE_WALLET_KINDS) {
         Text(stringResource(R.string.wallet_kind_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    // A debt between people also fits the «Позики» tab, which wallets cannot
+    // match (due-date reminders, payoff forecast); one debt kept in both is
+    // counted twice in «З урахуванням позик» (backlog, owner 2026-12-14).
+    when (selected) {
+        "receivable" -> R.string.wallet_kind_receivable_hint
+        "credit" -> R.string.wallet_kind_credit_hint
+        else -> null
+    }?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
