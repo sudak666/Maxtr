@@ -8,6 +8,24 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **Docs and branches tidied for the next session (2026-12-14)** — owner: «фіксуй все на наступну сесію … поприбирай сміття старе».
+  - Branches: deleted the remote leftovers of closed PRs, `claude/log-960` (#961) and `dependabot/npm_and_yarn/web-cfc9f19589` (#1055, superseded by #1061). `git push origin --delete` works on this machine, and CLAUDE.md now says so. `origin` and the local checkout hold only `main`; no open PRs, no stashes, no extra worktrees.
+  - `ANDROID_MIGRATION.md`: twelve accumulated session summaries (4–14 Dec) replaced by one current checkpoint. It covers vc97 in Play, the on-phone checks still open, the owner's data actions and the agreed next steps (salary from history, expected pay from shifts, 12 testers).
+  - `README.md` rewritten: it still described a TWA, no build step, Node 20 and 16 modules.
+  - `SETUP.md`:
+    - the phone sign-in section shrank to one line;
+    - App Check now states that the client does not initialize it (the text claimed it did);
+    - the TWA-era Play checklist is replaced by a pointer to the current state.
+  - `docs/redesign/RYTM_3.md` moved to `docs/history/` (all steps and backlog done); its «Як продовжувати» lessons moved into CLAUDE.md («Merge and CI habits»). The old Android specs and QA matrix are marked historical; `docs/README.md` lists every audit.
+  - `CLAUDE.md`:
+    - the overview names Android as the full app;
+    - Codex is noted as last active 2026-07-22;
+    - removed references to deleted code (`canAddMore`/free-tier limits, `js/monobank.js`, `functions/lib/monobank.js`, TWA);
+    - the PWA has 4 tabs, not 5;
+    - test notes no longer point at the cloud sandbox's `/opt` paths;
+    - added the Windows `Filename too long` worktree fix.
+  - `.claude/skills/verify/SKILL.md` rewritten for this machine (PWA tests, dist check, Android Gradle tasks, A51 rules).
+
 - **2.31.0 (vc97) AAB built (2026-12-14)** — owner: «Так, збирай».
   - Contents: vc96 plus #1070. Weekly and monthly recurring income is expected, not recorded. «Пульс» gains a basis line, a «Записати» row, the «Коли наступна виплата?» ask with `PayDayDialog`, and now shows from the first operation.
   - Built with `./gradlew bundleRelease` from `main` 5c4a9958 plus the version bump. The merged manifest says versionCode 97 / 2.31.0, and the upload key is verified (SHA-256 `7C:A2:AF:88…`).
