@@ -67,7 +67,6 @@ internal fun rememberSettingsSummaries(): SettingsSummaries {
     val shiftTypes by app.shiftsRepository.shiftTypes.collectAsStateWithLifecycle(initialValue = emptyList())
     val ratesSource by app.settingsStore.ratesSource.collectAsStateWithLifecycle(initialValue = "nbu")
     val ratesUpdatedAt by app.settingsStore.ratesUpdatedAt.collectAsStateWithLifecycle(initialValue = null)
-    val locale = LocalConfiguration.current.locales[0]
 
     val expense = categories[TxType.EXPENSE].orEmpty().size
     val income = categories[TxType.INCOME].orEmpty().size
@@ -83,12 +82,7 @@ internal fun rememberSettingsSummaries(): SettingsSummaries {
         recurring.isNotEmpty() -> stringResource(R.string.settings_sub_recurring_paused)
         else -> null
     }
-    val source = stringResource(if (ratesSource == "privat") R.string.settings_sub_rates_privat else R.string.settings_sub_rates_nbu)
-    val ratesText = ratesUpdatedAt?.let { millis ->
-        val at = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
-        val pattern = if (at.toLocalDate() == LocalDate.now()) "HH:mm" else "d MMMM, HH:mm"
-        stringResource(R.string.settings_sub_rates_updated, source, at.format(DateTimeFormatter.ofPattern(pattern, locale)))
-    } ?: source
+    val ratesText = ratesStatusText(ratesSource, ratesUpdatedAt)
 
     return SettingsSummaries(
         wallets = SettingsSummary.preview(wallets.map { localizedDomainText(it.name) }),
@@ -102,4 +96,30 @@ internal fun rememberSettingsSummaries(): SettingsSummaries {
         // Shift type names run long («Денна (підвищена)»): two keep the row on one line.
         shiftTypes = SettingsSummary.preview(shiftTypes.map { localizedDomainText(it.name) }, max = 2),
     )
+}
+
+/**
+ * Where the rates come from and when this phone last fetched them, in the
+ * same words on the Settings row and under «Валюти». Rates refresh only on
+ * «Оновити онлайн», and the time is kept per device, so a phone that never
+ * fetched says so instead of showing a bare «НБУ» that reads as current.
+ */
+@Composable
+internal fun ratesStatusText(source: String, updatedAt: Long?): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val name = stringResource(if (source == "privat") R.string.settings_sub_rates_privat else R.string.settings_sub_rates_nbu)
+    return updatedAt?.let { millis ->
+        val at = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+        val pattern = if (at.toLocalDate() == LocalDate.now()) "HH:mm" else "d MMMM, HH:mm"
+        stringResource(R.string.settings_sub_rates_updated, name, at.format(DateTimeFormatter.ofPattern(pattern, locale)))
+    } ?: stringResource(R.string.settings_sub_rates_not_here, name)
+}
+
+/** [ratesStatusText] for the current settings. */
+@Composable
+internal fun ratesStatusText(): String {
+    val store = ua.rytm.app.ui.rytmApp().settingsStore
+    val source by store.ratesSource.collectAsStateWithLifecycle(initialValue = "nbu")
+    val updatedAt by store.ratesUpdatedAt.collectAsStateWithLifecycle(initialValue = null)
+    return ratesStatusText(source, updatedAt)
 }
