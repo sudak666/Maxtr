@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -293,11 +293,12 @@ fun CategoriesManagerSheet(
 private fun CategoryIconPage(category: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
     val icons = PICKER_ICONS
 
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
+    // Full height, like the list it replaces: the sheet does not jump down.
+    Column(Modifier.fillMaxWidth().fillMaxHeight().navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
         RytmSheetTitle(stringResource(R.string.category_icon_title), subtitle = ua.rytm.app.ui.localizedDomainText(category), onBack = onBack)
         LazyVerticalGrid(
             columns = GridCells.Fixed(6),
-            modifier = Modifier.fillMaxWidth().height(320.dp),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
         ) {
