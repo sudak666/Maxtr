@@ -492,6 +492,7 @@
     <string name="shifts_brush_hint">Обери тип і торкайся днів у календарі</string>
     <string name="shifts_brush_active_hint">Режим пензлика: дотик до дня додає або прибирає цю зміну. Торкнись типу ще раз, щоб вийти</string>
     <string name="transaction_shift_cost">≈ %1$s зміни роботи</string>
+    <string name="prefill_foreign_amount_hint">%1$s ≈ %2$s за курсом. Введи, скільки списав банк</string>
     <string name="transaction_shift_cost_tiny">Менше 0,1 зміни роботи</string>
     <plurals name="transaction_shift_cost_whole">
         <item quantity="one">≈ %d зміна роботи</item>

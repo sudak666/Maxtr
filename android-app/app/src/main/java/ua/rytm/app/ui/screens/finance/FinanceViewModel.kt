@@ -757,8 +757,27 @@ class FinanceViewModel(
         }
     }
 
+    /**
+     * A pre-filled sum in another currency than the chosen wallet (a 160 $ loan
+     * payment from a hryvnia card): the amount stays blank for what the bank
+     * really charged, and this says why under it, with today's rate as a guide.
+     */
+    data class ForeignPrefill(val amount: Double, val currency: String)
+
+    var formForeignPrefill by mutableStateOf<ForeignPrefill?>(null)
+        private set
+
+    /** The foreign sum and its estimate in the wallet's currency, while the amount is still empty. */
+    val formForeignHint: Pair<ForeignPrefill, Double>?
+        get() {
+            val f = formForeignPrefill ?: return null
+            if (form.editingTxId != null || form.amountText.isNotBlank() || f.currency == formWalletCurrency) return null
+            return f to convertSample(f.amount, f.currency, formWalletCurrency)
+        }
+
     fun openNewTransactionSheet(prefill: ua.rytm.app.bank.TxPrefill? = null, type: TxType? = null) {
         newTxPushAt = prefill?.at
+        formForeignPrefill = null
         newTxPrefill = prefill?.takeIf { it.bank != null }
         val txType = type ?: when { prefill?.isTransfer == true -> TxType.TRANSFER; prefill?.isIncome == true -> TxType.INCOME; else -> TxType.EXPENSE }
         // A bank suggestion lands in a wallet of the same currency when there is one.
@@ -790,11 +809,12 @@ class FinanceViewModel(
             }
         }
         form.openNew(txType, walletId, targetId, amount)
+        formForeignPrefill = prefill?.takeIf { amount.isEmpty() && it.amount > 0 && it.currency != walletCurrency }?.let { ForeignPrefill(it.amount, it.currency) }
         // Through the normal setter so keyword auto-rules pick the category.
         prefill?.comment?.let { form.onCommentChange(it) }
-        prefill?.category?.takeIf { c -> categoriesByType[txType].orEmpty().contains(c) }?.let { c ->
+        PrefillCategory.pick(prefill?.category, categoriesByType[txType].orEmpty())?.let { c ->
             form.onCategoryChange(c)
-            prefill.subcategory?.takeIf { it in subcategoriesOf(txType, c) }?.let(form::onSubcategoryChange)
+            prefill?.subcategory?.takeIf { c == prefill.category && it in subcategoriesOf(txType, c) }?.let(form::onSubcategoryChange)
         }
     }
 
@@ -809,7 +829,10 @@ class FinanceViewModel(
     private fun walletForCard(mask: String?, bankPackage: String? = null): Wallet? =
         ua.rytm.app.bank.WalletMatcher.forCard(wallets, mask, bankPackage, bankCards)
 
-    fun openEditTransactionSheet(tx: Transaction) = form.openEdit(tx, wallets.getOrNull(1)?.id.orEmpty())
+    fun openEditTransactionSheet(tx: Transaction) {
+        formForeignPrefill = null
+        form.openEdit(tx, wallets.getOrNull(1)?.id.orEmpty())
+    }
 
     val formWalletCurrency: String
         get() = wallets.firstOrNull { it.id == form.walletId }?.currency ?: "UAH"

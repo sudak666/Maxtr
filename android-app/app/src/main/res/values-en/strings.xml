@@ -486,6 +486,7 @@
     <string name="shifts_brush_hint">Pick a type, then tap days in the calendar</string>
     <string name="shifts_brush_active_hint">Brush mode: tapping a day adds or removes this shift. Tap the type again to exit</string>
     <string name="transaction_shift_cost">≈ %1$s shifts of work</string>
+    <string name="prefill_foreign_amount_hint">%1$s ≈ %2$s at today\'s rate. Enter what the bank charged</string>
     <string name="transaction_shift_cost_tiny">Under 0.1 of a shift</string>
     <plurals name="transaction_shift_cost_whole">
         <item quantity="one">≈ %d shift of work</item>
