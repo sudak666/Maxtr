@@ -68,7 +68,22 @@ val UndoSecondsKey = SemanticsPropertyKey<Int>("UndoSeconds")
 private var SemanticsPropertyReceiver.undoSeconds by UndoSecondsKey
 
 /** The number on the ring: [UNDO_SECONDS] at the start, 1 in the last second, never 0. */
-fun undoSecondsLeft(remainingMs: Long): Int = ((remainingMs + 999) / 1000).toInt().coerceAtLeast(1)
+fun undoSecondsLeft(remainingMs: Long): Int {
+    val seconds = remainingMs / 1000 + if (remainingMs % 1000 > 0) 1 else 0
+    return seconds.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+}
+
+/** Longest countdown the ring shows (Android's own «Час на дію» tops out at 2 minutes). */
+private const val MAX_COUNTDOWN_MS = 10 * 60_000L
+
+/**
+ * How long the undo bar stays: [baseMs], or longer when Android recommends it
+ * for a message with a control (TalkBack, «Час на дію»). Null means no timer:
+ * on Android 8–9 with TalkBack the recommendation is «forever», and the ring
+ * used to sit at «1» for good. The bar then waits for «Скасувати» or the next one.
+ */
+fun undoTotalMs(baseMs: Long, recommendedMs: Long?): Long? =
+    maxOf(baseMs, recommendedMs ?: baseMs).takeIf { it <= MAX_COUNTDOWN_MS }
 
 /**
  * Shows the undo bar and returns true when the person tapped «Скасувати».
@@ -93,21 +108,22 @@ fun RytmSnackbar(data: SnackbarData) {
     // with a control in it; the ring then simply starts at a higher number.
     val totalMs = remember(visuals, a11y) {
         val base = visuals.seconds * 1000L
-        a11y?.calculateRecommendedTimeoutMillis(base, containsIcons = false, containsText = true, containsControls = true) ?: base
+        undoTotalMs(base, a11y?.calculateRecommendedTimeoutMillis(base, containsIcons = false, containsText = true, containsControls = true))
     }
-    var remainingMs by remember(visuals) { mutableLongStateOf(totalMs) }
+    var remainingMs by remember(visuals) { mutableLongStateOf(totalMs ?: 0L) }
     LaunchedEffect(visuals) {
+        val total = totalMs ?: return@LaunchedEffect
         val start = withFrameMillis { it }
         while (remainingMs > 0L) {
             val now = withFrameMillis { it }
-            remainingMs = (totalMs - (now - start)).coerceAtLeast(0L)
+            remainingMs = (total - (now - start)).coerceAtLeast(0L)
         }
         data.dismiss()
     }
     val reducedMotion = LocalReducedMotion.current
     val seconds = undoSecondsLeft(remainingMs)
     // Reduced motion: the ring steps once a second with the number instead of sweeping.
-    val fraction = if (reducedMotion) (seconds * 1000f / totalMs).coerceAtMost(1f) else remainingMs.toFloat() / totalMs
+    val fraction = totalMs?.let { total -> if (reducedMotion) (seconds * 1000f / total).coerceAtMost(1f) else remainingMs.toFloat() / total }
     // Laid out by hand, not with Snackbar's action slot: that slot lines the
     // button up with the content's first baseline, which here is the ring's
     // small digit, so «Скасувати» sat visibly lower than the message (A51).
@@ -123,8 +139,10 @@ fun RytmSnackbar(data: SnackbarData) {
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = RytmSpacing.lg, end = RytmSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                UndoCountdownRing(fraction = fraction, seconds = seconds)
-                Spacer(Modifier.width(RytmSpacing.md))
+                if (fraction != null) {
+                    UndoCountdownRing(fraction = fraction, seconds = seconds)
+                    Spacer(Modifier.width(RytmSpacing.md))
+                }
                 Text(
                     visuals.message,
                     modifier = Modifier.weight(1f).padding(vertical = RytmSpacing.sm),
@@ -156,7 +174,8 @@ private fun UndoCountdownRing(fraction: Float, seconds: Int) {
         Text(
             seconds.toString(),
             color = color,
-            fontSize = 13.sp,
+            // «120» (Android's longest «Час на дію») still fits inside the ring.
+            fontSize = if (seconds >= 100) 10.sp else 13.sp,
             fontWeight = FontWeight.Bold,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
         )
