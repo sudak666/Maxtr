@@ -8,6 +8,11 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **Android: «Позики» hint on debt-kind wallets (2026-12-14, #1068)** — last item of the 5 Dec backlog.
+  - The wallet kinds «Мені винні» and «Кредит» (the owner's «Позика» wallet is credit) overlap the «Позики» tab. A wallet has no due-date reminders or payoff forecast, and one debt kept both ways is subtracted twice in «З урахуванням позик».
+  - I advised against removing the kinds, and the owner agreed. «Позика» is how borrowed money is recorded as a transfer rather than income, his own two such wallets are empty, and there are no real users yet. Instead, `WalletKindChips` (the new-wallet dialog and a wallet's edit row) shows one more line: for «Мені винні», that who owes you what is easier in «Позики»; for «Кредит», that it is for a card or a bank loan and a debt to a person belongs in «Позики». The texts are in uk and en.
+  - Checked: lint 0 errors and `assembleQa` build. On the A51 both hints show in «Новий гаманець»; the dialog was cancelled, so no wallet was created. Local unit tests: 30 Robolectric Room tests fail on this PC because Windows Application Control blocks the DLL that Robolectric extracts to `%TEMP%` («An Application Control policy has blocked this file»). This is a machine setting, not code; CI on Linux runs them.
+
 - **Android: no sheet over a sheet in «Гаманці» and «Категорії» (2026-12-14, #1067)** — owner approved the fix on the 5 Dec backlog finding («Так, переробляй»).
   - «Порядок гаманців» opened half height over «Гаманці»: two scrims, the list cut by the system buttons, and formal «Перетягніть». The category icon picker stacked over «Категорії» the same way. Both now replace the manager's content inside the same sheet (`WalletOrderPage`, `CategoryIconPage`). A back arrow (`RytmSheetTitle(onBack=…)`, new option) or system back (`BackHandler` inside the sheet) returns to the list at its scroll position. The icon page is full height, so the sheet does not jump down, and it names the category. A long press on a wallet chip still opens the order as its own sheet, since nothing is under it there.
   - «Усі категорії» from the tx form stays a separate full-height sheet: on the A51 it reads as a page of its own.
