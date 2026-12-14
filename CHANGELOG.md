@@ -8,6 +8,17 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **2.30.1 (vc96) AAB built (2026-12-14)** — owner: «збери ааб».
+  - Contents: vc95 plus:
+    - #1057: Kotlin 2.5, Compose BOM 2026.12, Firebase BoM 35.3, biometric 1.4, Gradle 9.9.4;
+    - #1063: the undo bar honours long and «forever» accessibility timeouts;
+    - #1065: the bank access text mentions auto-save and the balance kept on the phone; one rates status line;
+    - #1067: the wallet order and the category icon picker are pages of their sheet; strings use «ти»;
+    - #1068: a «Позики» hint under the debt-kind wallets.
+  - Built with `./gradlew bundleRelease` from `main` 9f790556. The merged manifest says versionCode 96 / 2.30.1, and the upload key is verified (SHA-256 `7C:A2:AF:88…`).
+  - On the Desktop as `Rytm-2.30.1-vc96.aab`, next to vc95. Next versionCode 97.
+  - Not checked on a phone: the biometric prompt after the biometric 1.4 update, since the A51 has no fingerprint enrolled.
+
 - **Android: «Позики» hint on debt-kind wallets (2026-12-14, #1068)** — last item of the 5 Dec backlog.
   - The wallet kinds «Мені винні» and «Кредит» (the owner's «Позика» wallet is credit) overlap the «Позики» tab. A wallet has no due-date reminders or payoff forecast, and one debt kept both ways is subtracted twice in «З урахуванням позик».
   - I advised against removing the kinds, and the owner agreed. «Позика» is how borrowed money is recorded as a transfer rather than income, his own two such wallets are empty, and there are no real users yet. Instead, `WalletKindChips` (the new-wallet dialog and a wallet's edit row) shows one more line: for «Мені винні», that who owes you what is easier in «Позики»; for «Кредит», that it is for a card or a bank loan and a debt to a person belongs in «Позики». The texts are in uk and en.
