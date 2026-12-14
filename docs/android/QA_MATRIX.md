@@ -1,5 +1,7 @@
 # Android parity QA matrix
 
+> **Historical** (Android migration, 2026). Devices, versions and coverage have changed since; current CI jobs are listed in `.github/workflows/smoke-test.yml`.
+
 Verified target: `Pixel_10_Pro_XL`, Android API 37.1, Compose BOM 2026.08.00.
 
 | Area | Automated evidence |
