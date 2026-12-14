@@ -56,10 +56,12 @@ import ua.rytm.app.ui.theme.RytmSpacing
 /**
  * Wallet order (owner, 2026-11-15): new wallets land at the end of the strip on
  * the main screen, but they are usually the ones in use. Opened by a long press
- * on a wallet chip ([focusId] = that wallet, offered as "move to the front") or
- * from the wallets manager. Rows move by dragging the handle; the order is saved
- * once the drag ends — same gesture model as WidgetsManagerSheet, except the drag
- * starts at once on the handle (the rest of the row still scrolls the sheet).
+ * on a wallet chip ([focusId] = that wallet, offered as "move to the front"), as
+ * its own sheet, or from the wallets manager, where [WalletOrderPage] replaces the
+ * manager's content inside the same sheet (no sheet over a sheet, 2026-12-14).
+ * Rows move by dragging the handle; the order is saved once the drag ends — same
+ * gesture model as WidgetsManagerSheet, except the drag starts at once on the
+ * handle (the rest of the row still scrolls the sheet).
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -76,6 +78,14 @@ fun WalletOrderSheet(
         factory = WalletsManagerViewModel.factory(repository, syncRepository, recurringSyncRepository, uid, profileId),
     ),
 ) {
+    RytmModalBottomSheet(onDismissRequest = onDismiss) {
+        WalletOrderPage(viewModel, focusId, onBack = null)
+    }
+}
+
+/** The order list itself; [onBack] adds a back arrow when it is a page of another sheet. */
+@Composable
+fun WalletOrderPage(viewModel: WalletsManagerViewModel, focusId: String?, onBack: (() -> Unit)?) {
     val haptics = rememberRytmHaptics()
     val persisted = viewModel.wallets
     // Live preview while dragging; follows the stored order otherwise, so a sync
@@ -88,95 +98,93 @@ fun WalletOrderSheet(
     val byId = persisted.associateBy { it.id }
     val focused = focusId?.let { byId[it] }
 
-    RytmModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
-        ) {
-            RytmSheetTitle(stringResource(R.string.wallet_order_title), subtitle = stringResource(R.string.wallet_order_body))
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = RytmSpacing.xl, end = RytmSpacing.xl, top = RytmSpacing.sm, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
+    ) {
+        RytmSheetTitle(stringResource(R.string.wallet_order_title), subtitle = stringResource(R.string.wallet_order_body), onBack = onBack)
 
-            if (focused != null && localOrder.firstOrNull() != focused.id) {
-                FilledTonalButton(
-                    onClick = { haptics.confirm(); viewModel.moveFirst(focused.id) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(RytmRadii.Row),
-                ) {
-                    Icon(RytmIcons.ArrowUpward, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(RytmSpacing.sm))
-                    Text(stringResource(R.string.wallet_order_move_first, localizedDomainText(focused.name)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+        if (focused != null && localOrder.firstOrNull() != focused.id) {
+            FilledTonalButton(
+                onClick = { haptics.confirm(); viewModel.moveFirst(focused.id) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(RytmRadii.Row),
+            ) {
+                Icon(RytmIcons.ArrowUpward, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(RytmSpacing.sm))
+                Text(stringResource(R.string.wallet_order_move_first, localizedDomainText(focused.name)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
 
-            // No spacing between rows: one row's measured height is exactly one slot.
-            Column(Modifier.fillMaxWidth()) {
-                localOrder.mapNotNull { byId[it] }.forEach { wallet ->
-                    key(wallet.id) {
-                        val isDragging = draggingId == wallet.id
-                        val highlighted = isDragging || wallet.id == focusId
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .onSizeChanged { rowHeightPx = it.height.toFloat() }
-                                .then(if (isDragging) Modifier.graphicsLayer { translationY = dragOffsetY }.zIndex(1f) else Modifier)
-                                .padding(vertical = 2.dp)
-                                .background(
-                                    if (highlighted) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
-                                    RoundedCornerShape(RytmRadii.Row),
-                                )
-                                .padding(end = RytmSpacing.md),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                RytmIcons.GripVertical,
-                                contentDescription = stringResource(R.string.action_reorder),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(RytmDimens.TouchTarget)
-                                    .padding(10.dp)
-                                    .pointerInput(wallet.id) {
-                                        detectDragGestures(
-                                            onDragStart = { haptics.tick(); draggingId = wallet.id; dragOffsetY = 0f },
-                                            onDragEnd = {
-                                                // Read the order before clearing draggingId: that write
-                                                // resets localOrder to the stored order on recomposition.
-                                                val finalOrder = localOrder
-                                                draggingId = null
-                                                dragOffsetY = 0f
-                                                if (finalOrder != persisted.map { it.id }) viewModel.reorder(finalOrder)
-                                            },
-                                            onDragCancel = { draggingId = null; dragOffsetY = 0f },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                dragOffsetY += dragAmount.y
-                                                val height = rowHeightPx
-                                                if (height > 0f) {
-                                                    val currentIndex = localOrder.indexOf(wallet.id)
-                                                    val slots = (dragOffsetY / height).toInt()
-                                                    val targetIndex = (currentIndex + slots).coerceIn(0, localOrder.lastIndex)
-                                                    if (currentIndex >= 0 && targetIndex != currentIndex) {
-                                                        localOrder = localOrder.toMutableList().apply {
-                                                            removeAt(currentIndex)
-                                                            add(targetIndex, wallet.id)
-                                                        }
-                                                        dragOffsetY -= (targetIndex - currentIndex) * height
-                                                        haptics.tick()
+        // No spacing between rows: one row's measured height is exactly one slot.
+        Column(Modifier.fillMaxWidth()) {
+            localOrder.mapNotNull { byId[it] }.forEach { wallet ->
+                key(wallet.id) {
+                    val isDragging = draggingId == wallet.id
+                    val highlighted = isDragging || wallet.id == focusId
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { rowHeightPx = it.height.toFloat() }
+                            .then(if (isDragging) Modifier.graphicsLayer { translationY = dragOffsetY }.zIndex(1f) else Modifier)
+                            .padding(vertical = 2.dp)
+                            .background(
+                                if (highlighted) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
+                                RoundedCornerShape(RytmRadii.Row),
+                            )
+                            .padding(end = RytmSpacing.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            RytmIcons.GripVertical,
+                            contentDescription = stringResource(R.string.action_reorder),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(RytmDimens.TouchTarget)
+                                .padding(10.dp)
+                                .pointerInput(wallet.id) {
+                                    detectDragGestures(
+                                        onDragStart = { haptics.tick(); draggingId = wallet.id; dragOffsetY = 0f },
+                                        onDragEnd = {
+                                            // Read the order before clearing draggingId: that write
+                                            // resets localOrder to the stored order on recomposition.
+                                            val finalOrder = localOrder
+                                            draggingId = null
+                                            dragOffsetY = 0f
+                                            if (finalOrder != persisted.map { it.id }) viewModel.reorder(finalOrder)
+                                        },
+                                        onDragCancel = { draggingId = null; dragOffsetY = 0f },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragOffsetY += dragAmount.y
+                                            val height = rowHeightPx
+                                            if (height > 0f) {
+                                                val currentIndex = localOrder.indexOf(wallet.id)
+                                                val slots = (dragOffsetY / height).toInt()
+                                                val targetIndex = (currentIndex + slots).coerceIn(0, localOrder.lastIndex)
+                                                if (currentIndex >= 0 && targetIndex != currentIndex) {
+                                                    localOrder = localOrder.toMutableList().apply {
+                                                        removeAt(currentIndex)
+                                                        add(targetIndex, wallet.id)
                                                     }
+                                                    dragOffsetY -= (targetIndex - currentIndex) * height
+                                                    haptics.tick()
                                                 }
-                                            },
-                                        )
-                                    },
-                            )
-                            Box(Modifier.size(10.dp).background(Color(wallet.colorHex), CircleShape))
-                            Spacer(Modifier.width(RytmSpacing.md))
-                            Text(
-                                localizedDomainText(wallet.name),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(currencySymbol(wallet.currency), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                                            }
+                                        },
+                                    )
+                                },
+                        )
+                        Box(Modifier.size(10.dp).background(Color(wallet.colorHex), CircleShape))
+                        Spacer(Modifier.width(RytmSpacing.md))
+                        Text(
+                            localizedDomainText(wallet.name),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(currencySymbol(wallet.currency), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

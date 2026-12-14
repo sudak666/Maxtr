@@ -103,6 +103,13 @@ fun WalletsManagerSheet(
     }
 
     RytmModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        // The order is a page of this sheet, not a second sheet over it (2026-12-14):
+        // back (arrow or system) returns to the list where it was.
+        if (orderOpen) {
+            androidx.activity.compose.BackHandler { orderOpen = false }
+            WalletOrderPage(viewModel, focusId = null, onBack = { orderOpen = false })
+            return@RytmModalBottomSheet
+        }
         Column(Modifier.fillMaxWidth().verticalScroll(scrollState).navigationBarsPadding().imePadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
             RytmSheetTitle(stringResource(R.string.wallets_title), subtitle = stringResource(R.string.wallets_body))
             if (viewModel.wallets.size > 1) {
@@ -164,10 +171,6 @@ fun WalletsManagerSheet(
 
             ua.rytm.app.ui.components.RytmAddButton(stringResource(R.string.wallet_add)) { createOpen = true }
         }
-    }
-
-    if (orderOpen) {
-        WalletOrderSheet(repository, syncRepository, recurringSyncRepository, uid, profileId, focusId = null, onDismiss = { orderOpen = false }, viewModel = viewModel)
     }
 
     if (createOpen) {

@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -100,11 +100,20 @@ fun CategoriesManagerSheet(
     var pendingRename by remember { mutableStateOf<Pair<String, String>?>(null) }
     var openMenuId by rememberSaveable { mutableStateOf<String?>(null) }
     var creatingCategory by rememberSaveable { mutableStateOf(false) }
+    // Kept out here so the list is where it was after the icon page.
+    val listScroll = rememberScrollState()
 
     RytmModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        // The icon picker is a page of this sheet, not a second sheet over it
+        // (2026-12-14): back (arrow or system) returns to the list.
+        viewModel.iconPickerCategory?.let { category ->
+            androidx.activity.compose.BackHandler(onBack = viewModel::closeIconPicker)
+            CategoryIconPage(category, onBack = viewModel::closeIconPicker, onSelect = viewModel::selectIcon)
+            return@RytmModalBottomSheet
+        }
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             // The add row stays pinned: at the end of a long list it sat under the navigation bar.
-            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(listScroll), verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
             RytmSheetTitle(stringResource(R.string.categories_title), subtitle = stringResource(R.string.categories_body))
 
             Row(horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
@@ -273,45 +282,38 @@ fun CategoriesManagerSheet(
             onDismiss = { pendingDeleteSub = null },
         )
     }
-
-    if (viewModel.iconPickerCategory != null) {
-        CategoryIconPickerSheet(onDismiss = viewModel::closeIconPicker, onSelect = viewModel::selectIcon)
-    }
 }
 
 // Mirrors js/settings-managers.js's category-icon-modal
 // (renderCategoryIconGrid()/selectCategoryIcon()) — offers every name in
-// PICKER_ICONS (window.ICON_NAMES's own set, see that map's doc comment),
-// stacked as a second sheet on top of CategoriesManagerSheet the same way
-// SettingsScreen already stacks independent `if (xOpen) XSheet(...)` sheets.
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+// PICKER_ICONS (window.ICON_NAMES's own set, see that map's doc comment).
+// A page of CategoriesManagerSheet with a back arrow; until 2026-12-14 it was
+// a second sheet stacked over the manager.
 @Composable
-private fun CategoryIconPickerSheet(onDismiss: () -> Unit, onSelect: (String) -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+private fun CategoryIconPage(category: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
     val icons = PICKER_ICONS
 
-    RytmModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
-            RytmSheetTitle(stringResource(R.string.category_icon_title))
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(6),
-                modifier = Modifier.fillMaxWidth().height(320.dp),
-                horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
-            ) {
-                val entries = icons.entries.toList()
-                gridItems(entries) { (name, icon) ->
-                    Icon(
-                        icon,
-                        // Keys are internal ids ("trendUp"); TalkBack gets a localized position instead.
-                        contentDescription = stringResource(R.string.category_icon_option, entries.indexOfFirst { it.key == name } + 1, entries.size),
-                        modifier = Modifier
-                            .size(RytmDimens.TouchTarget)
-                            .clip(CircleShape)
-                            .clickable(role = androidx.compose.ui.semantics.Role.Button) { onSelect(name) }
-                            .padding(10.dp),
-                    )
-                }
+    // Full height, like the list it replaces: the sheet does not jump down.
+    Column(Modifier.fillMaxWidth().fillMaxHeight().navigationBarsPadding().padding(horizontal = RytmSpacing.xl, vertical = RytmSpacing.sm), verticalArrangement = Arrangement.spacedBy(RytmSpacing.md)) {
+        RytmSheetTitle(stringResource(R.string.category_icon_title), subtitle = ua.rytm.app.ui.localizedDomainText(category), onBack = onBack)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(6),
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(RytmSpacing.sm),
+        ) {
+            val entries = icons.entries.toList()
+            gridItems(entries) { (name, icon) ->
+                Icon(
+                    icon,
+                    // Keys are internal ids ("trendUp"); TalkBack gets a localized position instead.
+                    contentDescription = stringResource(R.string.category_icon_option, entries.indexOfFirst { it.key == name } + 1, entries.size),
+                    modifier = Modifier
+                        .size(RytmDimens.TouchTarget)
+                        .clip(CircleShape)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { onSelect(name) }
+                        .padding(10.dp),
+                )
             }
         }
     }
