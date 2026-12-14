@@ -8,6 +8,11 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **2.31.0 (vc97) AAB built (2026-12-14)** — owner: «Так, збирай».
+  - Contents: vc96 plus #1070. Weekly and monthly recurring income is expected, not recorded. «Пульс» gains a basis line, a «Записати» row, the «Коли наступна виплата?» ask with `PayDayDialog`, and now shows from the first operation.
+  - Built with `./gradlew bundleRelease` from `main` 5c4a9958 plus the version bump. The merged manifest says versionCode 97 / 2.31.0, and the upload key is verified (SHA-256 `7C:A2:AF:88…`).
+  - On the Desktop as `Rytm-2.31.0-vc97.aab`. Next versionCode 98.
+
 - **Recurring income is expected, not recorded; «Пульс» says what it counts (2026-12-14, PR #1070)** — owner: the salary comes on the 7th–13th, the second one sometimes two weeks early, so the auto-recorded income duplicated whenever it came off-date; and a new user could not tell why «Пульс» showed a minus without a payday.
   - `data/ExpectedIncome.kt`: a weekly or monthly recurring income is never materialized (daily ones still are). An occurrence counts as received when an income in the same currency lands in its window (monthly: 20 days before to 9 after; weekly: ±3). The income must be within 25 % of the amount and related by category or a name word, or within 5 % in any category. Occurrences are matched earliest first, so two salaries never share one payment. A closed window without money is dropped.
   - `runRecurring()` stores only `keep`, the first occurrence with an open window, so the date never moves past a payment the user may still delete. The forecast, «Пульс», the month outlook and the recurring list read the live status through `ExpectedIncomes`. A late income is awaited once more on its window's last day (`CashForecast.ONE_OFF`, `CashEvent.late`), and the header says «Виплата очікується». An income due today counts in today's allowance.
