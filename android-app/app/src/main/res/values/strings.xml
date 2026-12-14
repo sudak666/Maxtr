@@ -754,7 +754,7 @@
     <string name="capital_cushion_none">Без надходжень не вистачить і на день</string>
     <string name="capital_cushion_hint">За звичних витрат %1$s ₴ на день, як у прогнозі</string>
     <string name="capital_with_loans">З урахуванням позик: %1$s ₴</string>
-    <string name="capital_loans_hint">Вам винні +%1$s ₴ · ви винні −%2$s ₴</string>
+    <string name="capital_loans_hint">Тобі винні +%1$s ₴ · ти винен −%2$s ₴</string>
     <string name="capital_chart_description">Графік капіталу, від %1$s до %2$s гривень</string>
     <string name="category_stats_no_compare">немає з чим порівняти</string>
     <string name="category_stats_vs_previous">%1$s до попереднього періоду (%2$s)</string>
@@ -842,7 +842,7 @@
     <string name="tx_details_author">Додав(-ла)</string>
     <string name="settings_language">Мова застосунку</string>
     <string name="wallet_order_title">Порядок гаманців</string>
-    <string name="wallet_order_body">Перетягніть гаманець за ручку. У такому порядку вони стоять на головному екрані.</string>
+    <string name="wallet_order_body">Перетягни гаманець за ручку. У такому порядку вони стоять на головному екрані.</string>
     <string name="wallet_order_move_first">Перемістити «%1$s» першим</string>
     <string name="wallet_order_open">Змінити порядок</string>
     <string name="shifts_today_action">Зміна на сьогодні</string>
