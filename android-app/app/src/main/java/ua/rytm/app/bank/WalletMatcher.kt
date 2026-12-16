@@ -17,6 +17,13 @@ import ua.rytm.app.ui.screens.finance.Wallet
 object WalletMatcher {
     private fun digits(mask: String?) = mask?.filter { it.isDigit() }?.takeIf { it.length >= 2 }
 
+    /**
+     * Cash and «Мені винні» never stand for a bank card. A51, 2026-12-16: a
+     * ПУМБ card-to-card push saved as a transfer to Готівка taught the second
+     * card «Готівка», and its balance (20 418,77) became the cash wallet's.
+     */
+    fun canHoldCard(w: Wallet): Boolean = w.kind != "cash" && w.kind != "receivable"
+
     /** The key a card is remembered under; null without card digits. */
     fun cardKey(bankPackage: String?, mask: String?): String? = digits(mask)?.let { "${bankPackage.orEmpty()}|$it" }
 
@@ -28,7 +35,7 @@ object WalletMatcher {
 
     /** A wallet Rytm can act on alone: learned, named with the card's digits, or the only one named after the bank. */
     fun confident(wallets: List<Wallet>, mask: String?, bankPackage: String?, learned: Map<String, String> = emptyMap(), currency: String? = null): Wallet? {
-        cardKey(bankPackage, mask)?.let { learned[it] }?.let { id -> wallets.firstOrNull { it.id == id } }?.let { return it }
+        cardKey(bankPackage, mask)?.let { learned[it] }?.let { id -> wallets.firstOrNull { it.id == id && canHoldCard(it) } }?.let { return it }
         digits(mask)?.let { d -> wallets.firstOrNull { it.name.contains(d) }?.let { return it } }
         return bankNamed(wallets, bankPackage, currency).singleOrNull()
     }

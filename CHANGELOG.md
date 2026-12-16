@@ -8,6 +8,9 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **A bank card is never learned as cash (2026-12-16)** — owner's A51: «Баланс не збігається з банком · Готівка: у банку 20 418,77 ₴, у Rytm 7 500 ₴».
+  - Cause (from Firestore, not guessed): at 16:10 a ПУМБ card-to-card pair (debit + credit of 1 500) was saved as a transfer ПУМБ → Готівка (`a94d3837…`). `rememberBankCards` taught the receiving card «Готівка», and every later push of that card wrote its «Доступно» onto the cash wallet; the one-tap save would also have put that card's operations into Готівка. Monobank is not mapped to Готівка, so it was not the source.
+  - Fix: `WalletMatcher.canHoldCard()` (not `cash`, not `receivable`). Learning skips such wallets, `confident()` ignores an old learned entry pointing at one (heals this phone without a data wipe), `recordBalance` refuses them, and the Finance card ignores a figure already stored on one. Test `WalletMatcherTest.aCardIsNeverLearnedAsCash`. Ships with the next Android build.
 - **Docs and branches tidied for the next session (2026-12-14)** — owner: «фіксуй все на наступну сесію … поприбирай сміття старе».
   - Branches: deleted the remote leftovers of closed PRs, `claude/log-960` (#961) and `dependabot/npm_and_yarn/web-cfc9f19589` (#1055, superseded by #1061). `git push origin --delete` works on this machine, and CLAUDE.md now says so. `origin` and the local checkout hold only `main`; no open PRs, no stashes, no extra worktrees.
   - `ANDROID_MIGRATION.md`: twelve accumulated session summaries (4–14 Dec) replaced by one current checkpoint. It covers vc97 in Play, the on-phone checks still open, the owner's data actions and the agreed next steps (salary from history, expected pay from shifts, 12 testers).

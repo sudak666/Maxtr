@@ -36,6 +36,19 @@ class WalletMatcherTest {
         assertNull(WalletMatcher.confident(wallets - credit, "*9012", fuib, learned)?.takeIf { it.id == "credit" })
     }
 
+    @Test fun aCardIsNeverLearnedAsCash() {
+        // A51, 2026-12-16: ПУМБ *5536 → *3924 saved as a transfer to Готівка.
+        val realCash = Wallet("cash", "Готівка", 0L, kind = "cash")
+        val owed = Wallet("owed", "Мені винні", 0L, kind = "receivable")
+        val all = listOf(realCash, owed, main, credit)
+        val learned = mapOf("$fuib|3924" to "cash", "$fuib|1111" to "owed")
+        assertNull(WalletMatcher.confident(all, "*3924", fuib, learned))
+        assertNull(WalletMatcher.confident(all, "*1111", fuib, learned))
+        assertEquals("pumb", WalletMatcher.pick(all, "*3924", fuib, "UAH", learned)?.id)
+        assertFalse(WalletMatcher.canHoldCard(realCash))
+        assertTrue(WalletMatcher.canHoldCard(main))
+    }
+
     @Test fun oneWalletOfTheBankIsStillEnough() {
         val single = listOf(cash, main, Wallet("usd", "ПУМБ USD", 0L, currency = "USD"))
         assertEquals("pumb", WalletMatcher.confident(single, "*7343", fuib, currency = "UAH")?.id)

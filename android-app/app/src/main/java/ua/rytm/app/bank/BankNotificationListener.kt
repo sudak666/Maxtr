@@ -288,7 +288,7 @@ class BankNotificationListener : NotificationListenerService() {
             val learned = app.settingsStore.bankCardWallets(owner ?: uid, profileId).first()
             // Only a wallet Rytm is sure of: a guess put a credit card's balance on the main card.
             val wallet = WalletMatcher.confident(app.financeRepository.wallets.first(), s.account, bank, learned, s.currency) ?: return
-            if (wallet.currency != s.currency || wallet.kind == "credit") return
+            if (wallet.currency != s.currency || wallet.kind == "credit" || !WalletMatcher.canHoldCard(wallet)) return
             app.settingsStore.setBankBalance(owner ?: uid, profileId, wallet.id, balance, at)
         }
 
