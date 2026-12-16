@@ -343,7 +343,8 @@ class FinanceViewModel(
     val balanceMismatches: List<ua.rytm.app.bank.BalanceMismatch> by derivedStateOf {
         val now = System.currentTimeMillis()
         bankBalances.mapNotNull { b ->
-            if (wallets.none { it.id == b.walletId }) return@mapNotNull null
+            // A figure kept on a cash wallet by an older build is a card's, not this wallet's.
+            if (wallets.none { it.id == b.walletId && ua.rytm.app.bank.WalletMatcher.canHoldCard(it) }) return@mapNotNull null
             ua.rytm.app.bank.BankBalanceCheck.mismatch(b, transactions, openingOf(b.walletId), now, pendingBank)
         }
     }
@@ -751,7 +752,7 @@ class FinanceViewModel(
         val learned = listOfNotNull(
             ua.rytm.app.bank.WalletMatcher.cardKey(prefill.bank, prefill.account)?.let { it to tx.walletId },
             tx.targetWalletId?.let { target -> ua.rytm.app.bank.WalletMatcher.cardKey(prefill.targetBank, prefill.targetAccount)?.let { it to target } },
-        ).filter { (key, id) -> bankCards[key] != id }
+        ).filter { (key, id) -> bankCards[key] != id && wallets.any { it.id == id && ua.rytm.app.bank.WalletMatcher.canHoldCard(it) } }
         if (learned.isEmpty() || settingsStore == null) return
         viewModelScope.launch {
             runCatching {
