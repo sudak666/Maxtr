@@ -749,10 +749,8 @@ class FinanceViewModel(
 
 
     private fun rememberBankCards(prefill: ua.rytm.app.bank.TxPrefill, tx: Transaction) {
-        val learned = listOfNotNull(
-            ua.rytm.app.bank.WalletMatcher.cardKey(prefill.bank, prefill.account)?.let { it to tx.walletId },
-            tx.targetWalletId?.let { target -> ua.rytm.app.bank.WalletMatcher.cardKey(prefill.targetBank, prefill.targetAccount)?.let { it to target } },
-        ).filter { (key, id) -> bankCards[key] != id && wallets.any { it.id == id && ua.rytm.app.bank.WalletMatcher.canHoldCard(it) } }
+        val learned = ua.rytm.app.bank.WalletMatcher.learnedFrom(prefill, tx.walletId, tx.targetWalletId, wallets)
+            .filter { (key, id) -> bankCards[key] != id }
         if (learned.isEmpty() || settingsStore == null) return
         viewModelScope.launch {
             runCatching {

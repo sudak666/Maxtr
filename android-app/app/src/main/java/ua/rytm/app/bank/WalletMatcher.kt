@@ -18,14 +18,27 @@ object WalletMatcher {
     private fun digits(mask: String?) = mask?.filter { it.isDigit() }?.takeIf { it.length >= 2 }
 
     /**
-     * Cash and «Мені винні» never stand for a bank card. A51, 2026-12-16: a
-     * ПУМБ card-to-card push saved as a transfer to Готівка taught the second
-     * card «Готівка», and its balance (20 418,77) became the cash wallet's.
+     * Cash and «Мені винні» never stand for a bank card. A51, 2026-12-16: the
+     * ПУМБ card had been learned as «Готівка», so the card's own balance
+     * (20 418,77) was compared with the cash wallet's.
      */
     fun canHoldCard(w: Wallet): Boolean = w.kind != "cash" && w.kind != "receivable"
 
     /** The key a card is remembered under; null without card digits. */
     fun cardKey(bankPackage: String?, mask: String?): String? = digits(mask)?.let { "${bankPackage.orEmpty()}|$it" }
+
+    /**
+     * What saving [prefill]'s form teaches: card key -> wallet id. A credit push
+     * saved as a transfer (a card topped up with cash, or from another bank)
+     * names the card the money came TO, so it is the target wallet's card.
+     */
+    fun learnedFrom(prefill: TxPrefill, walletId: String, targetWalletId: String?, wallets: List<Wallet>): Map<String, String> {
+        val own = if (prefill.isIncome && !prefill.isTransfer && targetWalletId != null) targetWalletId else walletId
+        return listOfNotNull(
+            cardKey(prefill.bank, prefill.account)?.let { it to own },
+            targetWalletId?.let { target -> cardKey(prefill.targetBank, prefill.targetAccount)?.let { it to target } },
+        ).filter { (_, id) -> wallets.any { it.id == id && canHoldCard(it) } }.toMap()
+    }
 
     private fun bankNamed(wallets: List<Wallet>, bankPackage: String?, currency: String? = null): List<Wallet> {
         val words = BankNotificationParser.bankWords(bankPackage)
