@@ -37,7 +37,7 @@ class WalletMatcherTest {
     }
 
     @Test fun aCardIsNeverLearnedAsCash() {
-        // A51, 2026-12-16: ПУМБ *5536 → *3924 saved as a transfer to Готівка.
+        // A51, 2026-12-16: the ПУМБ card's balance was compared with Готівка's.
         val realCash = Wallet("cash", "Готівка", 0L, kind = "cash")
         val owed = Wallet("owed", "Мені винні", 0L, kind = "receivable")
         val all = listOf(realCash, owed, main, credit)
@@ -47,6 +47,28 @@ class WalletMatcherTest {
         assertEquals("pumb", WalletMatcher.pick(all, "*3924", fuib, "UAH", learned)?.id)
         assertFalse(WalletMatcher.canHoldCard(realCash))
         assertTrue(WalletMatcher.canHoldCard(main))
+    }
+
+    @Test fun savingAPushTeachesTheWalletTheCardBelongsTo() {
+        val realCash = Wallet("cash", "Готівка", 0L, kind = "cash")
+        val mono = Wallet("mono", "Monobank", 0L)
+        val all = listOf(realCash, mono, main, credit)
+        fun push(income: Boolean, transfer: Boolean = false, to: String? = null) =
+            TxPrefill(income, 5000.0, "UAH", null, isTransfer = transfer, account = "*7343", targetAccount = to, bank = fuib, targetBank = to?.let { fuib })
+        val key = "$fuib|7343"
+        // A purchase or an income: the form's wallet.
+        assertEquals(mapOf(key to "pumb"), WalletMatcher.learnedFrom(push(false), "pumb", null, all))
+        assertEquals(mapOf(key to "pumb"), WalletMatcher.learnedFrom(push(true), "pumb", null, all))
+        // A top-up saved as a transfer: the card got the money, it is not the source.
+        assertEquals(mapOf(key to "pumb"), WalletMatcher.learnedFrom(push(true), "cash", "pumb", all))
+        assertEquals(mapOf(key to "pumb"), WalletMatcher.learnedFrom(push(true), "mono", "pumb", all))
+        // A withdrawal saved as a transfer: the card paid.
+        assertEquals(mapOf(key to "pumb"), WalletMatcher.learnedFrom(push(false), "pumb", "cash", all))
+        // Two pushes joined into a transfer name both cards, whichever came last.
+        val both = mapOf(key to "pumb", "$fuib|3151" to "credit")
+        assertEquals(both, WalletMatcher.learnedFrom(push(true, transfer = true, to = "*3151"), "pumb", "credit", all))
+        // Saved to cash: nothing to learn.
+        assertTrue(WalletMatcher.learnedFrom(push(false), "cash", null, all).isEmpty())
     }
 
     @Test fun oneWalletOfTheBankIsStillEnough() {
