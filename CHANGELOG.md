@@ -8,6 +8,9 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **Functions redeployed with semver 7.8.6 (2026-12-18, Dependabot PR #1077)** — owner: «Мердж і деплой».
+  - #1077 changes only `functions/package-lock.json` (semver 7.8.5 → 7.8.6, a transitive patch). Its `android` job first failed at Lint on a Maven Central 429 while fetching a Robolectric jar; reran the failed job, then 5/5 green. Squash-merged as 3aba31d9.
+  - `firebase deploy --only functions --project maxtr-c238f` from a clean `origin/main` worktree (3aba31d9): all 8 functions updated (notificationSweep, privatRates, premium, insights, scheduleFeed, dailyBackup, backups, account), Deploy complete. No rules or Hosting change.
 - **2.31.1 (vc98) AAB built (2026-12-17)** — owner asked for an AAB to upload.
   - Contents: vc97 plus #1075 (below) and one more fix of the same kind. A credit push saved as a transfer (a card topped up with cash or from another bank) taught Rytm that the card belongs to the *source* wallet; now it teaches the target (`WalletMatcher.learnedFrom`, test `savingAPushTeachesTheWalletTheCardBelongsTo`).
   - Known gap, not changed: correcting the wallet by editing an already saved operation does not re-teach the card; the next push saved from the form does.
