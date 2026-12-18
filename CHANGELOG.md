@@ -8,6 +8,10 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **2.32.0 (vc99) AAB built (2026-12-18)** — owner: «збери». vc98 (2.31.1) is in closed testing, uploaded by the owner 2026-12-18 («наче все робить»).
+  - Contents: vc98 plus #1079 (below). Minor bump: a visible new behavior on «Пульс».
+  - Before the build, the QA build of #1079 was checked on the owner's A51 with his live data (nothing saved): card and «Прогноз грошей» render, the sheet adds up (−34 088,32 ₴ on Jan 31), no crash in the crash log; no pace hint yet, as designed (payday week).
+  - Built with `./gradlew bundleRelease` in a clean worktree from `main` 52c10eef plus this PR. On the Desktop as `Rytm-2.32.0-vc99.aab`. Next versionCode 100.
 - **«Пульс» sees the week's pace: a saving week lowers the line, an overspending week warns (2026-12-18)** — owner: the card kept forecasting ~900 ₴/day after he saw 5 000 left and cut back; asked for nudges like «ти розігнався, пора економити».
   - Backtest on the owner's own data (Firestore read through the Firebase MCP, scratchpad script, spendable wallets, expenses without `rec_` ids; every start day Sep 15 – Dec 18, spending until the next income ≥ 5 000 ₴). 45 starts where the last 7 days ran under 75 % of the usual: the week's pace was off by 1 077 ₴/day on average (bias +4), the 60-day habit by 1 801 (bias +1 168). A week above the usual predicts nothing (mostly the payday week; 7-day pace there off by 4 946/day vs 2 175 for the habit), and over a 30-day horizon the habit stays best (MAE 28 % vs 48 % with the switch), so the switch holds only until the next payday.
   - `SpendingHabit.recentPerDay` (last 7 days, null with fewer than 2 spending days, so a week of nothing logged never draws a flat line); `savingPace` when it is < 75 % of the usual. `CashForecast.compute` spends at that pace until the next planned income (or to the end without one), the usual after it; `pace`/`paceUntil`/`spendOn()`/`paceDays`, `todayRest` uses the pace too. The sheet's sum line splits the two rates, «Як рахуємо» says why.
