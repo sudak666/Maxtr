@@ -24,6 +24,9 @@ data class ForecastDay(val date: LocalDate, val balance: Double, val events: Lis
  * over [windowDays] days with the single biggest day cut down to the next
  * biggest one ([cappedFrom] → [cappedTo], equal when nothing was cut);
  * [topCategories] are the categories behind it, biggest first, in UAH.
+ * [recentPerDay] is the same spending over the last [RECENT_DAYS] days before
+ * today, or null when fewer than two of them had any (nothing logged reads as
+ * no spending, and a flat line from it would promise money that is not there).
  */
 data class SpendingHabit(
     val perDay: Double,
@@ -31,7 +34,24 @@ data class SpendingHabit(
     val cappedFrom: Double = 0.0,
     val cappedTo: Double = 0.0,
     val topCategories: List<Pair<String, Double>> = emptyList(),
-)
+    val recentPerDay: Double? = null,
+) {
+    /**
+     * The week's pace when it is clearly below the usual: the user is saving.
+     * Backtest on the owner's data, 2026-12-18 (Sep–Dec, every start day, the
+     * spending until the next payday): in the 45 starts where the last week ran
+     * under 75 % of the usual, the week's pace was off by 1 077 ₴/day on
+     * average (bias +4), the usual by 1 801 (bias +1 168: it saw spending the
+     * user had already cut). A week above the usual predicts nothing: it is
+     * mostly the week after payday, and the days after it are quiet.
+     */
+    val savingPace: Double? get() = recentPerDay?.takeIf { it < perDay * SAVING_SHARE }
+
+    companion object {
+        const val RECENT_DAYS = 7L
+        const val SAVING_SHARE = 0.75
+    }
+}
 
 /**
  * The balance day by day until the month's last day [end], built so the sheet
@@ -48,7 +68,7 @@ data class CashForecast(
     val habit: SpendingHabit?,
     val plannedIn: Double,
     val plannedOut: Double,
-    /** [SpendingHabit.perDay] times [unplannedDays], the days left after today, plus [todayRest]. */
+    /** [spendOn] summed over [unplannedDays], the days left after today, plus [todayRest]. */
     val unplannedSpend: Double,
     val unplannedDays: Int,
     /**
@@ -65,8 +85,26 @@ data class CashForecast(
     val lowestDate: LocalDate?,
     /** Every day from today to [end], so the screen can draw the path and pick the days that matter. */
     val path: List<ForecastDay> = emptyList(),
+    /**
+     * [SpendingHabit.savingPace] while it counts: the days before [paceUntil]
+     * (the next planned income, or past [end] without one) spend at it, the
+     * rest at the usual. Null when the week is not below the usual.
+     */
+    val pace: Double? = null,
+    val paceUntil: LocalDate? = null,
+    /** The last income big enough to matter (a week of usual spending or more), for the «Пульс» hint. */
+    val lastIncomeDate: LocalDate? = null,
 ) {
     val dailySpend: Double? get() = habit?.perDay
+
+    /** The usual spending expected on [day] after today: the saving pace before [paceUntil], the habit after. */
+    fun spendOn(day: LocalDate): Double {
+        val until = paceUntil
+        return if (pace != null && until != null && day.isBefore(until)) pace else habit?.perDay ?: 0.0
+    }
+
+    /** Days after today spent at [pace]; the rest of [unplannedDays] go at the usual. */
+    val paceDays: Int get() = if (pace == null || paceUntil == null) 0 else path.count { it.date != path.firstOrNull()?.date && it.date.isBefore(paceUntil) }
 
     /**
      * The days worth a row: planned events, the day the money runs out, the
@@ -103,6 +141,8 @@ data class CashForecast(
     companion object {
         private const val WINDOW_DAYS = 60L
         private const val MIN_HISTORY_DAYS = 14L
+        /** Days with spending the last week needs before its pace counts. */
+        private const val MIN_RECENT_DAYS = 2
         private const val GUARD = 62
         private const val TOP_CATEGORIES = 3
         private const val RECURRING_MARK = "повторювана"
@@ -148,10 +188,18 @@ data class CashForecast(
             val planned = ExpectedIncomes.forForecast(recurring.filter { it.walletId in spendable }, expected, today) + loanPlans(debts, today, toUah)
             val habit = habit(expenses, today, toUah, planned)
             val spentToday = habitSpending(expenses, planned).filter { it.date.take(10) == today.toString() }.sumOf { toUah(it.amount, it.currency) }
+            val todayPace = habit?.let { it.savingPace ?: it.perDay } ?: 0.0
+            val lastIncome = habit?.let { h ->
+                transactions.forStats(wallets)
+                    .filter { it.type == TxType.INCOME && it.walletId in spendable && toUah(it.amount, it.currency) >= h.perDay * SpendingHabit.RECENT_DAYS }
+                    .mapNotNull { runCatching { LocalDate.parse(it.date.take(10)) }.getOrNull() }
+                    .filter { !it.isAfter(today) }
+                    .maxOrNull()
+            }
             return compute(
                 balance, planned, { id -> wallets.firstOrNull { it.id == id }?.currency }, today, end, habit, toUah,
-                todayRest = todayRest(habit?.perDay ?: 0.0, spentToday, dayLeft),
-            )
+                todayRest = todayRest(todayPace, spentToday, dayLeft),
+            ).copy(lastIncomeDate = lastIncome)
         }
 
         /** The share of the day still ahead at [now]: 1 at midnight, near 0 late at night. */
@@ -192,7 +240,12 @@ data class CashForecast(
                 }
             }.groupBy { it.date }
 
-            val daily = habit?.perDay ?: 0.0
+            val pace = habit?.savingPace
+            // The saving pace holds until the next money comes in: after payday
+            // the usual spending is back (the backtest above, KDoc of savingPace).
+            val paceUntil = pace?.let { planned.keys.filter { d -> planned.getValue(d).any { it.amount > 0 } && d.isAfter(today) }.minOrNull() ?: end.plusDays(1) }
+            val dailyOn = { d: LocalDate -> if (pace != null && paceUntil != null && d.isBefore(paceUntil)) pace else habit?.perDay ?: 0.0 }
+            var unplanned = todayRest
             val events = mutableListOf<CashEvent>()
             val path = mutableListOf<ForecastDay>()
             var balance = balanceUah
@@ -202,7 +255,8 @@ data class CashForecast(
             var day = today
             while (!day.isAfter(end)) {
                 // What went out today is in the balance already; only the rest of the day is to come.
-                balance -= if (day == today) todayRest else daily
+                if (day != today) unplanned += dailyOn(day)
+                balance -= if (day == today) todayRest else dailyOn(day)
                 val dayEvents = planned[day].orEmpty().map { p ->
                     balance += p.amount
                     CashEvent(p.date, p.label, p.amount, balance, p.late)
@@ -220,7 +274,7 @@ data class CashForecast(
                 habit = habit,
                 plannedIn = events.filter { it.amountUah > 0 }.sumOf { it.amountUah },
                 plannedOut = -events.filter { it.amountUah < 0 }.sumOf { it.amountUah },
-                unplannedSpend = daily * days + todayRest,
+                unplannedSpend = unplanned,
                 unplannedDays = days,
                 todayRest = todayRest,
                 events = events,
@@ -229,6 +283,8 @@ data class CashForecast(
                 shortfall = -lowest,
                 lowestDate = lowestDate,
                 path = path,
+                pace = pace,
+                paceUntil = paceUntil,
             )
         }
 
@@ -338,7 +394,10 @@ data class CashForecast(
             val sum = totals.values.sum() - cappedFrom + cappedTo
             // Whole kopecks, so the sheet's sum adds up to the last digit.
             val perDay = kotlin.math.round(sum / days * 100) / 100
-            return SpendingHabit(perDay, days.toInt(), cappedFrom, cappedTo, top)
+            val recentFrom = today.minusDays(SpendingHabit.RECENT_DAYS)
+            val recent = totals.filterKeys { !it.isBefore(recentFrom) }.filterValues { it > 0 }
+            val recentPerDay = if (recent.size < MIN_RECENT_DAYS) null else kotlin.math.round(recent.values.sum() / SpendingHabit.RECENT_DAYS * 100) / 100
+            return SpendingHabit(perDay, days.toInt(), cappedFrom, cappedTo, top, recentPerDay)
         }
 
         fun dailySpend(expenses: List<Transaction>, today: LocalDate, toUah: (Double, String) -> Double, planned: List<Recurring> = emptyList()): Double? =

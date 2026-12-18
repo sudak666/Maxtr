@@ -650,9 +650,12 @@
     <string name="cash_forecast_habit">Звичні витрати</string>
     <string name="cash_forecast_habit_hint">%1$s\u00A0₴ на день × %2$d дн.</string>
     <string name="cash_forecast_habit_hint_today">%1$s ₴ на день × %2$d дн. + сьогодні ще %3$s ₴</string>
+    <string name="cash_forecast_habit_hint_pace">%1$s\u00A0₴ на день × %2$d дн., далі %3$s\u00A0₴ × %4$d дн.</string>
+    <string name="cash_forecast_habit_hint_pace_today">%1$s\u00A0₴ на день × %2$d дн., далі %3$s\u00A0₴ × %4$d дн. + сьогодні ще %5$s\u00A0₴</string>
     <string name="cash_forecast_end">На %1$s</string>
     <string name="cash_forecast_habit_title">Звичні витрати</string>
     <string name="cash_forecast_habit_explain">Середнє за %1$d дн., без регулярних платежів.</string>
+    <string name="cash_forecast_habit_pace_explain">Цього тижня ти тратиш ≈%1$s\u00A0₴ на день, помітно менше звичного. До&#160;%2$s прогноз рахує цей темп, далі знову звичні витрати.</string>
     <string name="cash_forecast_habit_capped">Найдорожчий день (%1$s ₴) рахується як наступний за ним (%2$s ₴), щоб одна велика покупка не роздула прогноз.</string>
     <string name="cash_forecast_habit_top">Найбільше: %1$s</string>
     <string name="cash_forecast_shifts_title">Зміни</string>
@@ -999,6 +1002,9 @@ iPhone: відкрий %2$s і натисни «Підписатися».</strin
     <string name="pulse_basis_habit">витрати ≈%1$s\u00A0₴/день</string>
     <string name="pulse_basis_no_habit">звичні витрати ще невідомі</string>
     <string name="pulse_basis_no_income">без виплат</string>
+    <string name="pulse_basis_pace">темп тижня ≈%1$s\u00A0₴/день</string>
+    <string name="pulse_hint_fast">Цього тижня ти тратиш ≈%1$s\u00A0₴ на день. З таким темпом грошей не вистачить до&#160;%2$s.</string>
+    <string name="pulse_hint_saving">Цього тижня ти тратиш ≈%1$s\u00A0₴ на день, менше звичних ≈%2$s\u00A0₴. Прогноз до&#160;%3$s рахує цей темп.</string>
     <string name="pulse_due_expected">Очікується %1$s</string>
     <string name="pulse_due_today">Очікується сьогодні</string>
     <string name="pulse_due_late">Чекаю з %1$s</string>

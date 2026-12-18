@@ -6,6 +6,9 @@ import ua.rytm.app.ui.screens.shifts.ShiftType
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
+/** What the «Пульс» card says about the last week's pace ([Pulse.paceHint]). */
+enum class PaceHint { FAST, SAVING }
+
 /** How a day stands in the shift calendar, for the «Пульс» card. */
 enum class ShiftMarkKind { WORKED, PLANNED, SCHEDULE, LEAVE }
 
@@ -50,6 +53,13 @@ data class Pulse(
     val due: DueIncome? = null,
     /** False without any recurring income: the card asks for the next payday. */
     val incomePlanned: Boolean = true,
+    /** The last week's spending per day ([SpendingHabit.recentPerDay]). */
+    val recentPerDay: Double? = null,
+    /** The saving pace the line uses until [paceUntil] ([CashForecast.pace]). */
+    val pace: Double? = null,
+    val paceUntil: LocalDate? = null,
+    /** [CashForecast.lastIncomeDate]. */
+    val lastIncomeDate: LocalDate? = null,
 ) {
     val daysToIncome: Int? get() = nextIncome?.let { ChronoUnit.DAYS.between(today, it.date).toInt() }
 
@@ -59,6 +69,26 @@ data class Pulse(
      * «мінус» warning (owner, 2026-12-05: the two read as a contradiction).
      */
     val shortBeforeIncome: Boolean get() = shortfallDate != null && shortfallDate.isBefore(perDayUntil)
+
+    /**
+     * One line on the week's pace (owner, 2026-12-18: «ти розігнався, пора
+     * економити» — and the other way, a forecast that sees the saving).
+     * [PaceHint.FAST]: the last week ran over [perDay] by more than a margin,
+     * so at that pace the money ends before [perDayUntil] — true by how
+     * [perDay] is built. Not in the week after a big income ([lastIncomeDate]
+     * inside the week): that week is the payday shopping, and the backtest
+     * showed it says nothing about the days after. [PaceHint.SAVING]: the line
+     * counts the lower pace ([pace]).
+     */
+    val paceHint: PaceHint? get() {
+        val recent = recentPerDay ?: return null
+        val afterPayday = lastIncomeDate != null && !lastIncomeDate.isBefore(today.minusDays(SpendingHabit.RECENT_DAYS))
+        return when {
+            !afterPayday && recent > perDay * FAST_MARGIN && recent - perDay >= FAST_MIN_UAH -> PaceHint.FAST
+            pace != null -> PaceHint.SAVING
+            else -> null
+        }
+    }
 
     /**
      * Whether the shift band under the line tells anything: not when every
@@ -73,6 +103,9 @@ data class Pulse(
     }
 
     companion object {
+        /** The week's pace must beat the allowance by this share and [FAST_MIN_UAH] to say «розігнався». */
+        const val FAST_MARGIN = 1.15
+        const val FAST_MIN_UAH = 50.0
         const val WEEK_DAYS = 7L
         /** How far back the line starts: a week, or the month's first day if later. */
         const val PAST_DAYS = 7L
@@ -114,6 +147,10 @@ data class Pulse(
                 payments = forecast.events.count { it.amountUah < 0 },
                 due = due,
                 incomePlanned = incomePlanned,
+                recentPerDay = forecast.habit?.recentPerDay,
+                pace = forecast.pace,
+                paceUntil = forecast.paceUntil,
+                lastIncomeDate = forecast.lastIncomeDate,
             )
         }
 

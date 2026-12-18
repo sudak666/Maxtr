@@ -116,4 +116,24 @@ class PulseTest {
         assertEquals(d(1), Pulse.lineStart(today, d(1)))
         assertEquals(d(13), Pulse.lineStart(d(20), d(1)))
     }
+
+    private fun paced(perDay: Double, recent: Double?, pace: Double? = null, lastIncome: LocalDate? = null) =
+        Pulse(d(1), today, d(31), emptyList(), emptyList(), null, perDay, d(10), 0.0, null, emptyList(), emptyMap(),
+            habitPerDay = 900.0, recentPerDay = recent, pace = pace, paceUntil = pace?.let { d(10) }, lastIncomeDate = lastIncome)
+
+    // Owner, 2026-12-18: «ти розігнався, пора економити».
+    @Test fun aWeekOverTheAllowanceWarns() {
+        assertEquals(ua.rytm.app.ui.screens.finance.PaceHint.FAST, paced(500.0, 1_300.0).paceHint)
+        assertNull(paced(500.0, 560.0).paceHint)
+    }
+
+    @Test fun thePaydayWeekIsNotAWarning() {
+        assertNull(paced(500.0, 1_300.0, lastIncome = today.minusDays(3)).paceHint)
+        assertEquals(ua.rytm.app.ui.screens.finance.PaceHint.FAST, paced(500.0, 1_300.0, lastIncome = today.minusDays(8)).paceHint)
+    }
+
+    @Test fun aSavingPaceIsSaid() {
+        assertEquals(ua.rytm.app.ui.screens.finance.PaceHint.SAVING, paced(500.0, 300.0, pace = 300.0).paceHint)
+        assertNull(paced(500.0, null).paceHint)
+    }
 }

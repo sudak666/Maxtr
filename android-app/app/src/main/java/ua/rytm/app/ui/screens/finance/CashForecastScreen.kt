@@ -148,8 +148,7 @@ fun CashForecastScreen(forecast: CashForecast, shiftsLeft: Double, onBack: () ->
                         stringResource(R.string.cash_forecast_habit),
                         "−" + formatMoney(forecast.unplannedSpend),
                         // Masked too: the daily rate times the days is the sum itself.
-                        if (forecast.todayRest > 0) stringResource(R.string.cash_forecast_habit_hint_today, maskedAmount(formatMoney(habit.perDay)), forecast.unplannedDays, maskedAmount(formatMoney(forecast.todayRest)))
-                        else stringResource(R.string.cash_forecast_habit_hint, maskedAmount(formatMoney(habit.perDay)), forecast.unplannedDays),
+                        habitHint(forecast, habit),
                         color = RytmSemantic.signed(-1.0),
                     )
                 }
@@ -202,6 +201,15 @@ fun CashForecastScreen(forecast: CashForecast, shiftsLeft: Double, onBack: () ->
                         Explain(stringResource(R.string.cash_forecast_no_history))
                     } else {
                         Explain(stringResource(R.string.cash_forecast_habit_explain, habit.windowDays))
+                        val pace = forecast.pace
+                        val paceUntil = forecast.paceUntil
+                        if (pace != null && paceUntil != null) Explain(
+                            stringResource(
+                                R.string.cash_forecast_habit_pace_explain,
+                                maskedAmount(formatMoney(pace)),
+                                formatDayMonth(paceUntil.takeIf { !it.isAfter(forecast.end) } ?: forecast.end),
+                            ),
+                        )
                         if (habit.cappedFrom > habit.cappedTo) Explain(
                             stringResource(R.string.cash_forecast_habit_capped, maskedAmount(formatMoney(habit.cappedFrom)), maskedAmount(formatMoney(habit.cappedTo))),
                         )
@@ -228,6 +236,28 @@ fun CashForecastScreen(forecast: CashForecast, shiftsLeft: Double, onBack: () ->
 }
 
 /**
+ * The rate times the days, as the sum line shows it: with a saving pace, its
+ * days first and the usual after (masked too: the rate times the days is the sum).
+ */
+@Composable
+private fun habitHint(forecast: CashForecast, habit: SpendingHabit): String {
+    val pace = forecast.pace
+    val paceDays = forecast.paceDays
+    val usualDays = forecast.unplannedDays - paceDays
+    val today = maskedAmount(formatMoney(forecast.todayRest))
+    return when {
+        pace != null && paceDays > 0 && usualDays > 0 ->
+            if (forecast.todayRest > 0) stringResource(R.string.cash_forecast_habit_hint_pace_today, maskedAmount(formatMoney(pace)), paceDays, maskedAmount(formatMoney(habit.perDay)), usualDays, today)
+            else stringResource(R.string.cash_forecast_habit_hint_pace, maskedAmount(formatMoney(pace)), paceDays, maskedAmount(formatMoney(habit.perDay)), usualDays)
+        else -> {
+            val rate = if (pace != null && paceDays > 0) pace else habit.perDay
+            if (forecast.todayRest > 0) stringResource(R.string.cash_forecast_habit_hint_today, maskedAmount(formatMoney(rate)), forecast.unplannedDays, today)
+            else stringResource(R.string.cash_forecast_habit_hint, maskedAmount(formatMoney(rate)), forecast.unplannedDays)
+        }
+    }
+}
+
+/**
  * One day that matters: its planned events (or the usual spending, on a day
  * with none) and the balance after it, with what makes the day special —
  * the money runs out, the deepest point, back above zero.
@@ -245,7 +275,7 @@ private fun KeyDayRow(day: ForecastDay, forecast: CashForecast) {
     for (event in day.events) labels += localizedDomainText(event.label)
     val title = if (labels.isNotEmpty()) labels.joinToString(" · ") else stringResource(R.string.cash_forecast_habit)
     val today = forecast.path.firstOrNull()?.date
-    val usual = if (day.date == today) forecast.todayRest else forecast.habit?.perDay ?: 0.0
+    val usual = if (day.date == today) forecast.todayRest else forecast.spendOn(day.date)
     val amount = if (day.events.isNotEmpty()) day.events.sumOf { it.amountUah } else -usual
     val gap = marker != null && day.balance < 0
     val locale = LocalConfiguration.current.locales[0]

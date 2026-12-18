@@ -203,6 +203,48 @@ class CashForecastTest {
         assertEquals(10.0, CashForecast.dailySpend(history, today, uah)!!, 0.01)
     }
 
+    // Owner, 2026-12-18: the card kept counting ~900 a day after he cut back.
+    @Test fun recentPaceIsTheLastWeek() {
+        val history = (1..30).map { spent("t$it", today.minusDays(it.toLong()).toString(), if (it <= 7) 200.0 else 1_000.0) }
+        val h = CashForecast.habit(history, today, uah)!!
+        assertEquals(200.0, h.recentPerDay!!, 0.01)
+        assertEquals(200.0, h.savingPace!!, 0.01)
+    }
+
+    @Test fun recentPaceNeedsTwoDaysWithSpending() {
+        val history = (8..30).map { spent("t$it", today.minusDays(it.toLong()).toString(), 1_000.0) } + spent("q", today.minusDays(2).toString(), 300.0)
+        val h = CashForecast.habit(history, today, uah)!!
+        assertNull(h.recentPerDay)
+        assertNull(h.savingPace)
+    }
+
+    // Backtest 2026-12-18: a week above the usual is the payday week, it says nothing ahead.
+    @Test fun aWeekAboveTheUsualKeepsTheUsual() {
+        val f = CashForecast.compute(10_000.0, emptyList(), { "UAH" }, today, end, SpendingHabit(1_000.0, 60, recentPerDay = 1_500.0), uah)
+        assertNull(f.pace)
+        assertEquals(20 * 1_000.0, f.unplannedSpend, 0.01)
+    }
+
+    @Test fun savingPaceHoldsUntilPaydayThenTheUsualIsBack() {
+        val salary = rent(5_000.0, "2026-11-15", TxType.INCOME)
+        val f = CashForecast.compute(10_000.0, listOf(salary), { "UAH" }, today, end, SpendingHabit(1_000.0, 60, recentPerDay = 200.0), uah)
+        assertEquals(200.0, f.pace!!, 0.0)
+        assertEquals(LocalDate.parse("2026-11-15"), f.paceUntil)
+        assertEquals(4, f.paceDays)
+        assertEquals(200.0, f.spendOn(LocalDate.parse("2026-11-14")), 0.0)
+        assertEquals(1_000.0, f.spendOn(LocalDate.parse("2026-11-15")), 0.0)
+        assertEquals(4 * 200.0 + 16 * 1_000.0, f.unplannedSpend, 0.01)
+        assertEquals(f.startBalance + f.plannedIn - f.plannedOut - f.unplannedSpend, f.endBalance, 0.001)
+        assertEquals(10_000.0 - 4 * 200.0, f.path.first { it.date == LocalDate.parse("2026-11-14") }.balance, 0.01)
+    }
+
+    @Test fun savingPaceWithoutPaydayRunsToTheEnd() {
+        val f = CashForecast.compute(10_000.0, emptyList(), { "UAH" }, today, end, SpendingHabit(1_000.0, 60, recentPerDay = 300.0), uah)
+        assertEquals(end.plusDays(1), f.paceUntil)
+        assertEquals(20, f.paceDays)
+        assertEquals(20 * 300.0, f.unplannedSpend, 0.01)
+    }
+
     // Backtest 2026-12-07: the owner's priciest days were big grocery runs,
     // not one-offs; dropping them put the habit 43 % below real spending.
     @Test fun bigUsualDaysStayInTheAverage() {
