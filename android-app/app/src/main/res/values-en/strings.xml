@@ -640,9 +640,12 @@
     <string name="cash_forecast_habit">Usual spending</string>
     <string name="cash_forecast_habit_hint">%1$s\u00A0₴ a day × %2$d days</string>
     <string name="cash_forecast_habit_hint_today">%1$s ₴ a day × %2$d days + %3$s ₴ more today</string>
+    <string name="cash_forecast_habit_hint_pace">%1$s\u00A0₴ a day × %2$d days, then %3$s\u00A0₴ × %4$d days</string>
+    <string name="cash_forecast_habit_hint_pace_today">%1$s\u00A0₴ a day × %2$d days, then %3$s\u00A0₴ × %4$d days + %5$s\u00A0₴ more today</string>
     <string name="cash_forecast_end">On %1$s</string>
     <string name="cash_forecast_habit_title">Usual spending</string>
     <string name="cash_forecast_habit_explain">Average over %1$d days, without recurring payments.</string>
+    <string name="cash_forecast_habit_pace_explain">This week you spend ≈%1$s\u00A0₴ a day, well below the usual. Until %2$s the forecast counts this pace, then the usual spending again.</string>
     <string name="cash_forecast_habit_capped">The priciest day (%1$s ₴) counts as the next one (%2$s ₴), so one big purchase does not inflate the forecast.</string>
     <string name="cash_forecast_habit_top">Most: %1$s</string>
     <string name="cash_forecast_shifts_title">Shifts</string>
@@ -973,6 +976,9 @@ iPhone: open %2$s and tap Subscribe.</string>
     <string name="pulse_basis_habit">spending ≈%1$s\u00A0₴/day</string>
     <string name="pulse_basis_no_habit">usual spending not known yet</string>
     <string name="pulse_basis_no_income">no paydays</string>
+    <string name="pulse_basis_pace">this week\'s pace ≈%1$s\u00A0₴/day</string>
+    <string name="pulse_hint_fast">This week you spend ≈%1$s\u00A0₴ a day. At this pace the money runs out before %2$s.</string>
+    <string name="pulse_hint_saving">This week you spend ≈%1$s\u00A0₴ a day, below the usual ≈%2$s\u00A0₴. The forecast to %3$s counts this pace.</string>
     <string name="pulse_due_expected">Expected %1$s</string>
     <string name="pulse_due_today">Expected today</string>
     <string name="pulse_due_late">Awaited since %1$s</string>

@@ -94,6 +94,7 @@ internal fun PulseCard(
             Column(verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
                 PulsePerDay(pulse)
                 PulseBasis(pulse)
+                PulsePaceHint(pulse)
             }
             if (canEdit) pulse.due?.let { PulseDue(it, onReceive) }
             if (canEdit && showIncomeAsk) PulseAsk(onAskIncome, onDismissAsk)
@@ -382,13 +383,46 @@ private fun PulseBasis(pulse: Pulse) {
         }
         if (!pulse.incomePlanned) add(stringResource(R.string.pulse_basis_no_income))
         if (pulse.payments > 0) add(pluralStringResource(R.plurals.pulse_basis_payments, pulse.payments, pulse.payments))
-        add(pulse.habitPerDay?.let { stringResource(R.string.pulse_basis_habit, maskedAmount(formatMoney(it))) } ?: stringResource(R.string.pulse_basis_no_habit))
+        val pace = pulse.pace
+        when {
+            pace != null -> add(stringResource(R.string.pulse_basis_pace, maskedAmount(formatMoney(pace))))
+            else -> add(pulse.habitPerDay?.let { stringResource(R.string.pulse_basis_habit, maskedAmount(formatMoney(it))) } ?: stringResource(R.string.pulse_basis_no_habit))
+        }
     }
     Text(
         stringResource(R.string.pulse_basis, parts.joinToString(" · ")),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 3,
+    )
+}
+
+/**
+ * The week's pace in words ([Pulse.paceHint]): a warning when it outruns the
+ * allowance, a calm note when the line counts a lower pace.
+ */
+@Composable
+private fun PulsePaceHint(pulse: Pulse) {
+    val recent = pulse.recentPerDay ?: return
+    val hint = pulse.paceHint ?: return
+    val text = when (hint) {
+        PaceHint.FAST -> stringResource(R.string.pulse_hint_fast, maskedAmount(formatMoney(recent)), formatDayMonth(pulse.perDayUntil).replace(' ', '\u00A0'))
+        PaceHint.SAVING -> {
+            // Without a payday ahead the pace runs to the forecast's last day.
+            val until = pulse.paceUntil?.takeIf { !it.isAfter(pulse.end) } ?: pulse.end
+            stringResource(
+                R.string.pulse_hint_saving,
+                maskedAmount(formatMoney(recent)),
+                maskedAmount(formatMoney(pulse.habitPerDay ?: recent)),
+                formatDayMonth(until).replace(' ', '\u00A0'),
+            )
+        }
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = if (hint == PaceHint.FAST) FontWeight.SemiBold else null,
+        color = if (hint == PaceHint.FAST) RytmSemantic.warning else MaterialTheme.colorScheme.onSurface,
     )
 }
 
