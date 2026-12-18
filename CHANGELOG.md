@@ -8,6 +8,7 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **Session wrap-up (2026-12-18)** — owner uploaded vc99 to closed testing and is installing it; checkpoint at the top of `ANDROID_MIGRATION.md` now says vc99 is in Play, next versionCode 100. Open on the A51: the «Пульс» pace hint after Dec 22 (item 4a). Local: only `main`, no worktrees; scratchpad backtest scripts and phone screenshots deleted; the owner's transaction export the backtest read (MCP tool-result files in this session's folder) deleted too.
 - **2.32.0 (vc99) AAB built (2026-12-18)** — owner: «збери». vc98 (2.31.1) is in closed testing, uploaded by the owner 2026-12-18 («наче все робить»).
   - Contents: vc98 plus #1079 (below). Minor bump: a visible new behavior on «Пульс».
   - Before the build, the QA build of #1079 was checked on the owner's A51 with his live data (nothing saved): card and «Прогноз грошей» render, the sheet adds up (−34 088,32 ₴ on Jan 31), no crash in the crash log; no pace hint yet, as designed (payday week).
