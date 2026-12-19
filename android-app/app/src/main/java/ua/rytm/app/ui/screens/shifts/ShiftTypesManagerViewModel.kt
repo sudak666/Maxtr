@@ -90,6 +90,11 @@ class ShiftTypesManagerViewModel(
         persist { repository.updateShiftType(uid, profileId, type.copy(code = clean)) }
     }
 
+    fun updateColor(type: ShiftType, colorHex: Long) {
+        if (colorHex == type.colorHex) return
+        persist { repository.updateShiftType(uid, profileId, type.copy(colorHex = colorHex)) }
+    }
+
     fun updateAmount(type: ShiftType, amount: Double) {
         persist { repository.updateShiftType(uid, profileId, type.copy(amount = amount)) }
     }

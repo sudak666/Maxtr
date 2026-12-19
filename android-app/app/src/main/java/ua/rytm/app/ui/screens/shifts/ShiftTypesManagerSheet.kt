@@ -4,6 +4,9 @@ import ua.rytm.app.ui.components.RytmModalBottomSheet
 import androidx.compose.foundation.layout.navigationBarsPadding
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,9 +63,8 @@ import ua.rytm.app.ui.icons.Edit
 
 // Mirrors js/settings-managers.js's shift-types-modal (openShiftTypesManager()/
 // renderShiftTypesList()) — same collapsed-summary-row-with-pencil-toggle-to-expand
-// shape the PWA uses for auto-rules/recurring managers. Color is fixed at creation
-// (PALETTE rotation), no interactive picker yet — same disclosed scope as
-// WalletsManagerSheet's swatch.
+// shape the PWA uses for auto-rules/recurring managers. Color starts from the
+// PALETTE rotation and is picked in the expanded row, like WalletsManagerSheet's swatch.
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,6 +135,7 @@ fun ShiftTypesManagerContent(viewModel: ShiftTypesManagerViewModel, showTitle: B
                 onToggleEdit = { viewModel.toggleEdit(type.id) },
                 onNameChange = { viewModel.updateName(type, it) },
                 onCodeChange = { viewModel.updateCode(type, it) },
+                onColorChange = { viewModel.updateColor(type, it) },
                 onAmountChange = { viewModel.updateAmount(type, it) },
                 onHoursChange = { viewModel.updateHours(type, it) },
                 onIsOffChange = { viewModel.updateIsOff(type, it) },
@@ -192,6 +195,7 @@ fun ShiftTypesManagerContent(viewModel: ShiftTypesManagerViewModel, showTitle: B
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ShiftTypeRow(
     type: ShiftType,
@@ -199,6 +203,7 @@ private fun ShiftTypeRow(
     onToggleEdit: () -> Unit,
     onNameChange: (String) -> Unit,
     onCodeChange: (String) -> Unit,
+    onColorChange: (Long) -> Unit,
     onAmountChange: (Double) -> Unit,
     onHoursChange: (Double) -> Unit,
     onIsOffChange: (Boolean) -> Unit,
@@ -258,6 +263,24 @@ private fun ShiftTypeRow(
             androidx.compose.runtime.LaunchedEffect(codeText) {
                 kotlinx.coroutines.delay(400)
                 if (codeText != type.code) onCodeChange(codeText)
+            }
+
+            // The calendar token's color (owner, 2026-12-19: the default pink was unwanted).
+            Text(stringResource(R.string.shift_type_color), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(RytmSpacing.xs), verticalArrangement = Arrangement.spacedBy(RytmSpacing.xs)) {
+                ua.rytm.app.ui.screens.finance.PALETTE.forEach { color ->
+                    val selected = color == type.colorHex
+                    Box(
+                        Modifier
+                            .size(RytmDimens.TouchTarget)
+                            .clip(CircleShape)
+                            .clickable(role = Role.RadioButton) { if (!selected) onColorChange(color) }
+                            .semantics { this.selected = selected },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.size(28.dp).background(Color(color), CircleShape).then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier))
+                    }
+                }
             }
 
             // Same Switch as the create form; a day off has no pay or hours to edit.

@@ -35,6 +35,7 @@
     <string name="wallet_delete_body">Delete this wallet?</string>
     <string name="wallet_last_required">At least one wallet must remain</string>
     <string name="wallet_color">Wallet color</string>
+    <string name="shift_type_color">Color</string>
     <string name="common_save_retry">Could not save changes. Try again.</string>
     <string name="tx_income">Income</string><string name="tx_expense">Expense</string><string name="tx_type">Type</string><string name="tx_category">Category</string>
     <string name="auto_rules_title">Automatic rules</string>

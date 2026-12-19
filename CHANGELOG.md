@@ -8,6 +8,9 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **Shift type color is now pickable on Android (2026-12-19)** — owner: «можна міняти колір змін бо мені рожевий не треба». Until now the color was set once at creation (PALETTE rotation) and could not be changed.
+  - `ShiftTypesManagerSheet`'s expanded row gained a «Колір» swatch row (the same 9-color `PALETTE` and swatch as the wallet editor); `ShiftTypesManagerViewModel.updateColor()` writes it through `updateShiftType()`, which already syncs the `color` field the PWA reads. No schema change.
+  - Local: `assembleDebug` + `testDebugUnitTest` pass. Reaches the owner's phone with the next AAB (vc100).
 - **Session wrap-up (2026-12-18)** — owner uploaded vc99 to closed testing and is installing it; checkpoint at the top of `ANDROID_MIGRATION.md` now says vc99 is in Play, next versionCode 100. Open on the A51: the «Пульс» pace hint after Dec 22 (item 4a). Local: only `main`, no worktrees; scratchpad backtest scripts and phone screenshots deleted; the owner's transaction export the backtest read (MCP tool-result files in this session's folder) deleted too.
 - **2.32.0 (vc99) AAB built (2026-12-18)** — owner: «збери». vc98 (2.31.1) is in closed testing, uploaded by the owner 2026-12-18 («наче все робить»).
   - Contents: vc98 plus #1079 (below). Minor bump: a visible new behavior on «Пульс».
