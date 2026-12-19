@@ -8,6 +8,10 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **2.33.0 (vc100) AAB built (2026-12-19)** — owner: «а де ааб».
+  - Contents: vc99 plus #1083 (shift type color picker, below). Minor bump: a visible new option.
+  - Built with `./gradlew bundleRelease` in a clean worktree from `main` 54d2b872 plus this PR. Upload key SHA-256 `7C:A2:AF:88…` (checked with `keytool -printcert -jarfile`), manifest carries 2.33.0 / `ua.rytm.app`.
+  - On the Desktop as `Rytm-2.33.0-vc100.aab`. Next versionCode 101.
 - **Shift type color is now pickable on Android (2026-12-19)** — owner: «можна міняти колір змін бо мені рожевий не треба». Until now the color was set once at creation (PALETTE rotation) and could not be changed.
   - `ShiftTypesManagerSheet`'s expanded row gained a «Колір» swatch row (the same 9-color `PALETTE` and swatch as the wallet editor); `ShiftTypesManagerViewModel.updateColor()` writes it through `updateShiftType()`, which already syncs the `color` field the PWA reads. No schema change.
   - Local: `assembleDebug` + `testDebugUnitTest` pass. Reaches the owner's phone with the next AAB (vc100).
