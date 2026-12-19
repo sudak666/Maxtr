@@ -41,6 +41,7 @@
     <string name="wallet_delete_body">Видалити цей гаманець?</string>
     <string name="wallet_last_required">Має лишитися хоча б один гаманець</string>
     <string name="wallet_color">Колір гаманця</string>
+    <string name="shift_type_color">Колір</string>
     <string name="common_save_retry">Не вдалося зберегти зміни. Спробуй ще раз.</string>
     <string name="tx_income">Дохід</string><string name="tx_expense">Витрата</string><string name="tx_type">Тип</string><string name="tx_category">Категорія</string>
     <string name="auto_rules_title">Автоматичні правила</string>
