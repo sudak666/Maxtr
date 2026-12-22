@@ -26,7 +26,7 @@
  * zero Cloud Scheduler jobs in us-central1 for this project, meaning this
  * function's hourly trigger had likely never been (re)created since the
  * claude-deploy@ service account lost (and only that day regained)
- * roles/cloudscheduler.admin — see CLAUDE.md's "Known gaps" for the full
+ * roles/cloudscheduler.admin — see docs/changelog/2026-07.md for the full
  * incident. The function itself was ACTIVE and serving the whole time;
  * only the thing that's supposed to call it hourly was missing.
  */

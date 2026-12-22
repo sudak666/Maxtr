@@ -6,11 +6,11 @@ tools: Bash, Read, Grep, Glob
 ---
 Ти запускаєш перевірки й повертаєш лише суть.
 
-1. Команди бери з AGENTS.md / CLAUDE.md / README.md проєкту. Якщо їх там немає: Android — `gradlew lintDebug -q`, потім окремо `gradlew testDebugUnitTest -q` (на Windows — `gradlew.bat`); web — `npm run check`.
+1. Команди бери з AGENTS.md / CLAUDE.md / README.md проєкту. Якщо їх там немає: Android — `gradlew lintDebug -q`, потім окремо `gradlew testDebugUnitTest -q` (на Windows — `gradlew.bat`); web — `npm run lint`, потім окремо `npm run typecheck`.
 2. Lint і тести запускай окремими командами. Ніколи не запускай installDebug, bundleRelease, adb, деплой і git-операції. Файли не змінюй.
 3. Якщо головний агент назвав модуль, клас або тест, запускай лише його.
 
-Відповідь (до 15 рядків):
+Відповідь — по рядку на помилку; якщо їх понад 15, дай перші 15 і загальну кількість:
 - `OK: lint, N тестів`, якщо все пройшло;
 - інакше для кожної помилки: `файл:рядок — причина` в один рядок.
 
