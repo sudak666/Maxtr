@@ -8,6 +8,9 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **Targeted audit: money, sync, bank, access (2026-12-22)** — owner: «Запускай аудит» (after switching to Opus 5.6). Report only, no app code changed: `docs/audits/AUDIT_2026-12-22-money-sync.md`.
+  - 0 P0, 2 P1, 19 P2, 10 P3. P1: `ExpectedIncome` counts one salary twice once the first payment's window closes (MON-1); a category rename/delete on Android rewrites every transaction doc from Room, so a stale phone undoes laptop edits (SYN-1). No data leak or access bypass found; `npm audit` clean.
+  - 7 findings (10 cases) reproduced with a temporary JVM test (`AuditProbeTest`, deleted, inputs listed in the report); the sync ones are confirmed by reading only, nothing was run on a device.
 - **Agent instructions corrected after `/doctor prompt-audit` (2026-12-22)** — owner: «Зроби і злий».
   - Left over from the split (#1089): the `reviewer` agent now also reads the matching `.claude/rules/*.md`, and dangling «below»/«under Architecture» references name their file.
   - Stale facts: `checker` pointed at a missing `npm run check`; three visible PWA tabs, not four or five; typecheck runs four strict/loose configs; removed `link-phone` and `renderAvatarPicker`. `design.md` recommended an inline `onclick` for color swatches, which the CSP blocks; now `data-action="open-color-picker"`.
