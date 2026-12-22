@@ -24,8 +24,11 @@ object FinanceInsights {
     }
 
     /** Income or expense of [month] in UAH (transfers never count). */
-    fun monthTotalUah(transactions: List<Transaction>, type: TxType, month: YearMonth, toUah: (Double, String) -> Double): Double {
-        return transactions.filter { it.type == type && FinancialMonth.contains(month, it.date) }.sumOf { toUah(it.amount, it.currency) }
+    /** The month up to [today], like the pace line and the month summary: an operation dated ahead is not spent yet. */
+    fun monthTotalUah(transactions: List<Transaction>, type: TxType, today: java.time.LocalDate, toUah: (Double, String) -> Double): Double {
+        val month = FinancialMonth.of(today)
+        val todayIso = today.toString()
+        return transactions.filter { it.type == type && FinancialMonth.contains(month, it.date) && it.date <= todayIso }.sumOf { toUah(it.amount, it.currency) }
     }
 
     /**

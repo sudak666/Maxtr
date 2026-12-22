@@ -517,19 +517,21 @@ async function sweepToken(db, sendPushFn, tokenDoc, now, logFn = () => {}) {
     if (!p || typeof p.id !== 'string' || !SAFE_ID.test(p.id)) return null;
     if (p.kind !== 'shared') return p;
     if (typeof p.ownerUid !== 'string' || !SAFE_ID.test(p.ownerUid) || p.ownerUid === uid) return null;
-    const members = await db.doc(`users/${p.ownerUid}/${DCOL}/shared_members@${p.id}`).get();
+    const members = await db.doc(`users/${p.ownerUid}/${DCOL}/${p.id === 'default' ? 'shared_members' : `shared_members@${p.id}`}`).get();
     const list = members.exists ? members.data()?.members : null;
     return Array.isArray(list) && list.includes(uid) ? p : null;
   }))).filter(Boolean));
   const profileEntries = metaList.length ? metaList : [{ id: 'default' }];
-  const profileIds = profileEntries.map((p) => p.id);
   /** @param {ProfileEntry} p */
   const isSharedProfileEntry = (p) => !!(p && p.kind === 'shared' && p.ownerUid);
+  // Someone's shared profile may be their `default` one, the same id as this
+  // account's own: everything below is keyed by profile, not by bare id.
   /** @param {ProfileEntry} p */
-  const dataOwnerFor = (p) => (isSharedProfileEntry(p) ? /** @type {string} */ (p.ownerUid) : uid);
-  /** @type {Record<string, string>} */
-  const dataOwnerByProfile = { default: uid };
-  profileEntries.forEach((p) => { dataOwnerByProfile[p.id] = dataOwnerFor(p); });
+  const profileKey = (p) => (isSharedProfileEntry(p) && p.id === 'default' ? `${p.ownerUid}|default` : p.id);
+  /** @type {{key: string, id: string, ownerUid: string, name?: string}[]} */
+  const profiles = profileEntries.map((p) => ({
+    key: profileKey(p), id: p.id, ownerUid: isSharedProfileEntry(p) ? /** @type {string} */ (p.ownerUid) : uid, name: p.name,
+  }));
 
   // For accounts with more than one profile (including any shared ones),
   // fetch every *other* profile's finance/debt docs in parallel too
@@ -537,13 +539,13 @@ async function sweepToken(db, sendPushFn, tokenDoc, now, logFn = () => {}) {
   // still runs sequentially since a dead token found partway through must
   // stop the remaining profiles, but there's no reason the reads
   // themselves can't all be in flight together first.
-  const otherProfileIds = profileIds.filter((id) => id !== 'default');
+  const otherProfiles = profiles.filter((p) => p.key !== 'default');
   const [otherFinanceSnaps, otherDebtSnaps] = await Promise.all([
-    Promise.all(otherProfileIds.map((id) => db.doc(`users/${dataOwnerByProfile[id]}/${DCOL}/${financeDocName(id)}`).get())),
-    Promise.all(otherProfileIds.map((id) => db.doc(`users/${dataOwnerByProfile[id]}/${DCOL}/${debtDocName(id)}`).get())),
+    Promise.all(otherProfiles.map((p) => db.doc(`users/${p.ownerUid}/${DCOL}/${financeDocName(p.id)}`).get())),
+    Promise.all(otherProfiles.map((p) => db.doc(`users/${p.ownerUid}/${DCOL}/${debtDocName(p.id)}`).get())),
   ]);
-  const otherTransactionsSnaps = await Promise.all(otherProfileIds.map((id, i) => (needsTransactions(otherFinanceSnaps[i])
-    ? recentTransactions(db, `users/${dataOwnerByProfile[id]}/${DCOL}/${financeDocName(id)}/transactions`, now)
+  const otherTransactionsSnaps = await Promise.all(otherProfiles.map((p, i) => (needsTransactions(otherFinanceSnaps[i])
+    ? recentTransactions(db, `users/${p.ownerUid}/${DCOL}/${financeDocName(p.id)}/transactions`, now)
     : Promise.resolve(null))));
   /** @type {Record<string, FinanceDocSnap>} */
   const financeSnapByProfile = { default: defaultFinanceSnap };
@@ -551,10 +553,10 @@ async function sweepToken(db, sendPushFn, tokenDoc, now, logFn = () => {}) {
   const debtSnapByProfile = { default: defaultDebtSnap };
   /** @type {Record<string, TransactionsQuerySnap>} */
   const transactionsSnapByProfile = { default: defaultTransactionsSnap };
-  otherProfileIds.forEach((id, i) => {
-    financeSnapByProfile[id] = otherFinanceSnaps[i];
-    debtSnapByProfile[id] = otherDebtSnaps[i];
-    transactionsSnapByProfile[id] = otherTransactionsSnaps[i];
+  otherProfiles.forEach(({ key }, i) => {
+    financeSnapByProfile[key] = otherFinanceSnaps[i];
+    debtSnapByProfile[key] = otherDebtSnaps[i];
+    transactionsSnapByProfile[key] = otherTransactionsSnaps[i];
   });
 
   const nextProfileState = { ...(profileState || {}) };
@@ -588,7 +590,7 @@ async function sweepToken(db, sendPushFn, tokenDoc, now, logFn = () => {}) {
   const dailyNeededProfileIds = [];
   /** @type {Record<string, string|null>} */
   const dailyTodayByProfile = {};
-  for (const profileId of profileIds) {
+  for (const { key: profileId } of profiles) {
     const { needed, today: profileToday } = dailyReminderNeeded(
       financeSnapByProfile[profileId], transactionsSnapByProfile[profileId], prevStateFor(profileId), now,
     );
@@ -596,11 +598,7 @@ async function sweepToken(db, sendPushFn, tokenDoc, now, logFn = () => {}) {
     if (needed) dailyNeededProfileIds.push(profileId);
   }
   if (dailyNeededProfileIds.length) {
-    /** @type {Record<string, string|undefined>} */
-    const profileNameById = Object.fromEntries(
-      metaList.filter((/** @type {ProfileEntry} */ p) => p.name).map((/** @type {ProfileEntry} */ p) => [p.id, p.name]),
-    );
-    const names = dailyNeededProfileIds.map((id) => profileNameById[id]);
+    const names = dailyNeededProfileIds.map((key) => profiles.find((p) => p.key === key)?.name);
     const body = dailyNeededProfileIds.length > 1 && names.every(Boolean)
       ? `Не забудь записати сьогоднішні операції: ${names.join(', ')}.`
       : 'Не забудь записати сьогоднішні операції.';
@@ -622,13 +620,13 @@ async function sweepToken(db, sendPushFn, tokenDoc, now, logFn = () => {}) {
   }
 
   if (!tokenInvalid) {
-    for (const profileId of profileIds) {
+    for (const { key: profileId, id: docProfileId, ownerUid } of profiles) {
       const prevState = prevStateFor(profileId);
 
       const result = await sweepProfile(
-        db, sendToAll, uid, profileId, token, prevState, now, financeSnapByProfile[profileId], debtSnapByProfile[profileId], transactionsSnapByProfile[profileId],
+        db, sendToAll, uid, docProfileId, token, prevState, now, financeSnapByProfile[profileId], debtSnapByProfile[profileId], transactionsSnapByProfile[profileId],
         dailyNeededProfileIds.includes(profileId), // skipDaily — already covered by the consolidated push above
-        dataOwnerByProfile[profileId],
+        ownerUid,
       );
       if (!result) continue;
       const { updates: profileUpdates, tokenInvalid: invalid } = result;

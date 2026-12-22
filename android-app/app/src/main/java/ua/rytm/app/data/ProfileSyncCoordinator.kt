@@ -87,7 +87,7 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
         val server = com.google.firebase.firestore.Source.SERVER
         val col = FirebaseFirestore.getInstance().collection("users").document(ownerUid).collection("max_tracker")
         val financeRef = col.document(profileDocName("finance", profileId))
-        val financeGone = !financeRef.get(server).await().exists()
+        val financeGone = !financeRef.get(server).await().exists() && !app.financeDoc.isNew(ownerUid, profileId)
         val shiftsGone = !col.document(profileDocName("shifts", profileId)).get(server).await().exists()
         val debtGone = !col.document(profileDocName("debt", profileId)).get(server).await().exists()
         val txGone = financeRef.collection("transactions").limit(1).get(server).await().isEmpty
@@ -96,11 +96,40 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
             (txGone && app.database.transactionDao().getAllOnce().isNotEmpty())
         if (!stale) return
         android.util.Log.i("RytmSync", "Remote profile was wiped elsewhere; dropping stale cache")
-        app.database.clearAllProfileScopedTables()
+        if (financeGone) app.financeDoc.forget(ownerUid, profileId)
+        clearCache()
         if ((financeGone || shiftsGone) && ownerUid == uid) {
             app.financeRepository.seedFreshProfileDefaults()
             app.shiftsRepository.seedFreshProfileDefaults()
         }
+    }
+
+    /**
+     * Empties Room for another profile (or a reload). A running monobank sync
+     * is stopped first, and nothing that writes under the lock is half-way.
+     */
+    private suspend fun clearCache() {
+        app.monobankSyncCoordinator.stop()
+        LocalWriteLock.mutex.withLock {
+            app.database.clearAllProfileScopedTables()
+            app.financeDoc.cacheCleared()
+        }
+    }
+
+    /** Room as the last sync and the unsent edits left it: see [FinanceDoc.prime]. */
+    private suspend fun primeFinanceDoc(ownerUid: String, profileId: String) {
+        if (!syncMarks().getBoolean(markKey(ownerUid, profileId), false)) return
+        LocalWriteLock.mutex.withLock {
+            app.financeDoc.prime(ownerUid, profileId, app.financeSyncRepository.local() + app.categoriesSyncRepository.local() +
+                app.budgetsSyncRepository.local() + app.tagsSyncRepository.local() + app.autoRulesSyncRepository.local() +
+                app.recurringSyncRepository.local() + app.goalsSyncRepository.local())
+        }
+    }
+
+    /** The cloud refused an edit Room already shows (e.g. the right to edit was taken away): show what is saved. */
+    suspend fun undoRejectedEdit(ownerUid: String, profileId: String) {
+        if (activeTarget != ownerUid to profileId) return
+        runCatching { syncDomains(ownerUid, profileId, setOf(SyncDomain.FINANCE)) }
     }
 
     // Realtime changes re-sync only the domains whose source doc changed —
@@ -110,6 +139,7 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
         LocalWriteLock.mutex.withLock { syncDomainsLocked(uid, profileId, domains) }
 
     private suspend fun syncDomainsLocked(uid: String, profileId: String, domains: Set<SyncDomain>) {
+        app.financeDoc.flushAll()
         if (SyncDomain.FINANCE in domains) {
             app.financeSyncRepository.syncWalletsOnSignIn(uid, profileId)
             app.categoriesSyncRepository.syncCategoriesOnSignIn(uid, profileId)
@@ -174,6 +204,7 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
         val dataOwnerUid = app.activeProfileStore.getActiveProfileOwnerUid(uid) ?: uid
         if (listeners.isNotEmpty() && activeTarget == (dataOwnerUid to profileId)) return profileId
         ensureCacheBelongsTo(uid)
+        primeFinanceDoc(dataOwnerUid, profileId)
         // Demo seeding only for the account's own default profile — same rule as
         // switchProfile(). On a restart into any other profile, an empty table
         // got demo shift types that the sync then wiped (seen live flashing in
@@ -235,7 +266,7 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
         val owner = prefs.getString("uid", null)
         if (owner != uid) {
             stopRealtimeSync()
-            app.database.clearAllProfileScopedTables()
+            clearCache()
             prefs.edit().putString("uid", uid).apply()
         }
     }
@@ -253,7 +284,7 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
     // restart resolves the same owner without a second profiles_meta lookup.
     suspend fun switchProfile(uid: String, newProfileId: String, dataOwnerUid: String? = null) {
         stopRealtimeSync()
-        app.database.clearAllProfileScopedTables()
+        clearCache()
         app.activeProfileStore.setActiveProfile(uid, newProfileId, dataOwnerUid)
         val ownerUid = dataOwnerUid ?: uid
         // A profile nobody has opened yet has no finance doc; without a seed the
@@ -298,7 +329,8 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
             profileCollection.document(profileDocName(baseName, profileId)).delete().await()
         }
 
-        app.database.clearAllProfileScopedTables()
+        app.financeDoc.forget(uid, profileId)
+        clearCache()
         app.financeRepository.seedFreshProfileDefaults()
         app.shiftsRepository.seedFreshProfileDefaults()
         syncAllDomains(uid, profileId)
@@ -310,9 +342,10 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
      * used after a cloud-backup restore, and internally when a watched doc
      * (or the whole transactions subcollection) disappears remotely.
      */
-    suspend fun reloadActiveProfile(ownerUid: String, profileId: String) = reloadMutex.withLock {
+    suspend fun reloadActiveProfile(ownerUid: String, profileId: String, financeReplaced: Boolean = true) = reloadMutex.withLock {
         stopRealtimeSync()
-        app.database.clearAllProfileScopedTables()
+        if (financeReplaced) app.financeDoc.forget(ownerUid, profileId)
+        clearCache()
         try {
             syncAllDomains(ownerUid, profileId)
         } finally {
@@ -385,7 +418,7 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
                         // which cancels this one.
                         scope.launch {
                             try {
-                                reloadActiveProfile(ownerUid, profileId)
+                                reloadActiveProfile(ownerUid, profileId, financeReplaced = SyncDomain.FINANCE in gone)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {

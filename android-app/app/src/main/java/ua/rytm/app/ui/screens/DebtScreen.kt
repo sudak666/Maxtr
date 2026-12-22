@@ -300,7 +300,7 @@ fun DebtScreen(
         if (deleted == null) return@LaunchedEffect
         viewModel.consumeDeletedEntry()
         undoScope.launch {
-            if (undoHost?.showUndo(paymentDeleted, undoLabel) == true) viewModel.restoreEntry(deleted.debtId, deleted.entry)
+            if (undoHost?.showUndo(paymentDeleted, undoLabel) == true) viewModel.restoreEntry(deleted)
         }
     }
 
@@ -777,9 +777,12 @@ private fun DebtEntryContent(viewModel: DebtViewModel, entry: DebtEntry, currenc
                     var amount by remember(entry.id) { mutableStateOf(entry.amount) }
                     var balance by remember(entry.id) { mutableStateOf(entry.balance.toString()) }
                     var date by remember(entry.id) { mutableStateOf(entry.date) }
-                    OutlinedTextField(value = amount, onValueChange = { amount = it; viewModel.updateEntryAmount(entry, it) }, singleLine = true, label = { Text(stringResource(R.string.amount_label)) }, modifier = Modifier.fillMaxWidth())
+                    // A new amount recounts the balance; never while the balance itself is typed.
+                    var amountTyped by remember(entry.id) { mutableStateOf(false) }
+                    LaunchedEffect(entry.balance) { if (amountTyped) balance = ua.rytm.app.ui.screens.debt.formatDebtNumber(entry.balance) }
+                    OutlinedTextField(value = amount, onValueChange = { amount = it; amountTyped = true; viewModel.updateEntryAmount(entry, it) }, singleLine = true, label = { Text(stringResource(R.string.amount_label)) }, modifier = Modifier.fillMaxWidth())
                     Row(Modifier.fillMaxWidth().padding(top = RytmSpacing.sm), horizontalArrangement = Arrangement.spacedBy(RytmSpacing.sm)) {
-                        OutlinedTextField(value = balance, onValueChange = { balance = it; viewModel.updateEntryBalance(entry, it) }, singleLine = true, label = { Text(stringResource(R.string.debt_balance)) }, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = balance, onValueChange = { balance = it; amountTyped = false; viewModel.updateEntryBalance(entry, it) }, singleLine = true, label = { Text(stringResource(R.string.debt_balance)) }, modifier = Modifier.weight(1f))
                         DatePickerField(value = date, onValueChange = { date = it; viewModel.updateEntryDate(entry, it) }, label = stringResource(R.string.date_label), modifier = Modifier.weight(1f), allowEmpty = false)
                     }
                     ua.rytm.app.ui.components.RytmTextButton(onClick = { viewModel.toggleEntryEdit(entry.id) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_done)) }

@@ -3,7 +3,7 @@
 // site — everything Firebase Hosting's `public` dir needs, with two
 // surgical patches: index.html's one <script type="module"> tag is
 // rewritten to point at the built bundle, and sw.js's STATIC_ASSETS list
-// (which currently enumerates all 25 module-graph files by hand) is
+// (which currently enumerates all 26 module-graph files by hand) is
 // regenerated to reference that one bundle file instead. This is the whole
 // point of Phase 2: sw.js's precache list can no longer drift out of sync
 // with js/*.js, because it's generated from the actual build output, not
@@ -41,7 +41,7 @@ const EXCLUDE_TOP = new Set([
 ]);
 const EXCLUDE_MD = /\.md$/i;
 
-// The 25 files under sw.js's "module graph" STATIC_ASSETS comment — see
+// The 26 files under sw.js's "module graph" STATIC_ASSETS comment — see
 // CLAUDE.md's "js/ module layout". Kept as a literal list (not derived)
 // because sw.js's own module-graph-vs-classic-scripts split is a manual,
 // documented distinction (js/theme-preinit.js etc. are deliberately NOT in
@@ -49,7 +49,7 @@ const EXCLUDE_MD = /\.md$/i;
 // unrelated file to js/.
 const MODULE_GRAPH_FILES = new Set([
   'app.js', 'state.js', 'core.js', 'firebase-sync.js', 'recurring.js', 'color-picker.js',
-  'auth.js', 'app-init.js', 'ui-widgets.js', 'calendar.js', 'category-cascade.js',
+  'auth.js', 'app-init.js', 'ui-widgets.js', 'calendar.js', 'category-cascade.js', 'merge-fields.js',
   'settings-managers.js', 'goals-profile.js', 'notifications.js',
   'finance.js', 'tx-validation.js', 'receipt-ocr.js', 'analytics-csv.js',
   'debt.js', 'privacy-cache.js',
@@ -112,7 +112,7 @@ if (!html.includes(originalTag)) throw new Error(`build-site.mjs: expected to fi
 html = html.replace(originalTag, `<script type="module" src="./js/${bundleFile}">`);
 writeFileSync(indexPath, html);
 
-// Patch sw.js: replace the hand-maintained 25-file module-graph block in
+// Patch sw.js: replace the hand-maintained 26-file module-graph block in
 // STATIC_ASSETS with the one real bundle file, and give this dist-only
 // variant its own content-derived CACHE_NAME (distinct from the source
 // tree's manually-bumped rytm-vNN scheme, which still governs whatever
@@ -126,7 +126,7 @@ const swPath = join(DIST, 'sw.js');
 // confirmed live, not hypothetical.
 let sw = readFileSync(swPath, 'utf8').replace(/\r\n/g, '\n');
 const literalBlock = "  './js/app.js',\n" + [...MODULE_GRAPH_FILES].filter(f => f !== 'app.js').map(f => `  './js/${f}',`).join('\n');
-if (!sw.includes(literalBlock)) throw new Error('build-site.mjs: expected sw.js\'s STATIC_ASSETS module-graph block to match the known 25-file list — sw.js may have changed shape upstream, update this script');
+if (!sw.includes(literalBlock)) throw new Error('build-site.mjs: expected sw.js\'s STATIC_ASSETS module-graph block to match the known 26-file list — sw.js may have changed shape upstream, update this script');
 sw = sw.replace(literalBlock, `  './js/${bundleFile}',`);
 
 // Strip any always-bundled vendor dependency's own STATIC_ASSETS line

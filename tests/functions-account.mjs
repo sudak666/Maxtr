@@ -47,7 +47,8 @@ function fakeDb(seed) {
 
 const uid = 'u1';
 const db = fakeDb({
-  [`users/${uid}/max_tracker/profiles_meta`]: { list: [{ id: 'default' }, { id: 'p2' }, { id: 'sh', kind: 'shared', ownerUid: 'o1' }, { id: 'x', kind: 'shared', ownerUid: 'o9' }] },
+  [`users/${uid}/max_tracker/profiles_meta`]: { list: [{ id: 'default' }, { id: 'p2' }, { id: 'sh', kind: 'shared', ownerUid: 'o1' }, { id: 'x', kind: 'shared', ownerUid: 'o9' }, { id: 'default', kind: 'shared', ownerUid: 'o5' }] },
+  'users/o5/max_tracker/shared_members': { members: ['o5', uid], roles: {} },
   [`users/${uid}/max_tracker/finance`]: { a: 1 },
   [`users/${uid}/max_tracker/finance@p2`]: { a: 1 },
   ...Object.fromEntries(Array.from({ length: 700 }, (_, i) => [`users/${uid}/max_tracker/finance/transactions/t${i}`, { id: i }])),
@@ -71,6 +72,7 @@ assert.ok(!left.some((p) => p.startsWith(`users/${uid}/`)), 'every doc under the
 assert.ok(!db.docs.has(`push_tokens/${uid}`) && !db.docs.has(`error_reports/${uid}`), 'push token and error log deleted');
 assert.ok(!db.docs.has('profile_invites/ABC') && db.docs.has('profile_invites/KEEP'), 'only own invites deleted');
 assert.deepEqual(db.docs.get('users/o1/max_tracker/shared_members@sh').members, ['o1'], 'removed from joined shared profile');
+assert.deepEqual(db.docs.get('users/o5/max_tracker/shared_members').members, ['o5'], "removed from an owner's shared default profile");
 assert.deepEqual(db.docs.get('users/o1/max_tracker/shared_members@sh').roles, {}, 'role entry removed');
 assert.ok(!db.docs.has(`ai_usage/${uid}`), 'cached AI summaries deleted');
 assert.deepEqual(db.docs.get('users/o9/max_tracker/shared_members@x').members, ['o9', 'u3'], 'a claimed but not real membership leaves the owner doc alone');

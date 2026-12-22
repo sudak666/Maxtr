@@ -185,9 +185,14 @@ data class CashForecast(
             // An expected income counts from its first occurrence not yet received (ExpectedIncome).
             val currencyOf = { id: String -> wallets.firstOrNull { it.id == id }?.currency }
             val expected = ExpectedIncomes.statuses(recurring, transactions, currencyOf, today)
-            val planned = ExpectedIncomes.forForecast(recurring.filter { it.walletId in spendable }, expected, today) + loanPlans(debts, today, toUah)
-            val habit = habit(expenses, today, toUah, planned)
-            val spentToday = habitSpending(expenses, planned).filter { it.date.take(10) == today.toString() }.sumOf { toUah(it.amount, it.currency) }
+            val regular = ExpectedIncomes.forForecast(recurring.filter { it.walletId in spendable }, expected, today)
+            val loans = loanPlans(debts, today, toUah)
+            // A loan kept both in «Позики» and as a recurring payment leaves the
+            // wallet once: the recurring one stays, with the amount the user set.
+            val planned = regular + loans.filterNot { l -> recurring.any { paysLoan(it, l, toUah(it.amount, currencyOf(it.walletId) ?: "UAH")) } }
+            val habitPlans = regular + loans
+            val habit = habit(expenses, today, toUah, habitPlans)
+            val spentToday = habitSpending(expenses, habitPlans).filter { it.date.take(10) == today.toString() }.sumOf { toUah(it.amount, it.currency) }
             val todayPace = habit?.let { it.savingPace ?: it.perDay } ?: 0.0
             val lastIncome = habit?.let { h ->
                 transactions.forStats(wallets)
@@ -333,6 +338,16 @@ data class CashForecast(
                 if (paid != null && !paid.isBefore(due.minusDays(LOAN_PAID_EARLY_DAYS))) due = nextRecurringDate(due, "monthly", anchor)
                 Recurring("$LOAN_PREFIX${d.id}", TxType.EXPENSE, toUah(amount, d.currency), d.name, "", "monthly", due.toString(), true, "", anchor)
             }
+
+        /** A monthly recurring expense that is this loan's payment: the same sum and day, by [repeatsLoan]'s measure. */
+        private fun paysLoan(r: Recurring, loan: Recurring, amountUah: Double): Boolean {
+            if (!r.active || r.type != TxType.EXPENSE || r.frequency != "monthly") return false
+            val due = loan.anchorDay ?: return false
+            val day = r.anchorDay ?: runCatching { LocalDate.parse(r.nextDate).dayOfMonth }.getOrNull() ?: return false
+            // The 31st and the 1st are a day apart.
+            val apart = abs(day - due).let { minOf(it, 31 - it) }
+            return abs(amountUah - loan.amount) <= loan.amount * 0.2 && apart <= 3
+        }
 
         /**
          * An expense that looks like a loan payment: within a fifth of the

@@ -23,8 +23,10 @@ class FinanceInsightsTest {
             tx("2", TxType.EXPENSE, 1.0, "2026-10-06", cur = "USD"),
             tx("3", TxType.EXPENSE, 999.0, "2026-09-30"),
             tx("4", TxType.INCOME, 50.0, "2026-10-01"),
+            tx("5", TxType.EXPENSE, 7.0, "2026-10-21"), // dated ahead: not in the total before its day (P3-3)
         )
-        assertEquals(140.0, FinanceInsights.monthTotalUah(txs, TxType.EXPENSE, YearMonth.of(2026, 10), uah), 0.001)
+        assertEquals(140.0, FinanceInsights.monthTotalUah(txs, TxType.EXPENSE, java.time.LocalDate.of(2026, 10, 20), uah), 0.001)
+        assertEquals(147.0, FinanceInsights.monthTotalUah(txs, TxType.EXPENSE, java.time.LocalDate.of(2026, 10, 21), uah), 0.001)
     }
 
     @Test fun contributionsNeedTwoPeopleAndPutMeFirst() {

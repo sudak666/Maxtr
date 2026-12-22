@@ -278,16 +278,32 @@ class DebtViewModel(
         newEntrySheetOpen = false
     }
 
-    fun toggleEntryEdit(id: Long) { entryEditId = if (entryEditId == id) null else id }
+    fun toggleEntryEdit(id: Long) {
+        entryEditId = if (entryEditId == id) null else id
+        editBaseline = if (entryEditId == id) currentDebt else null
+    }
 
+    /** The loan as it was when an entry's editor opened; null once its balance was typed by hand. */
+    private var editBaseline: Debt? = null
+
+    /** The balance follows the new amount, and so do the later ones that were counted from it ([recountedByAmount]). */
     fun updateEntryAmount(entry: DebtEntry, amount: String) {
         val cd = currentDebt ?: return
-        mutate(cd.id, dropIfBusy = false) { repository.updateEntry(cd.id, entry.copy(amount = amount)) }
+        val recounted = editBaseline?.takeIf { it.id == cd.id }?.recountedByAmount(entry.id, amount)?.associate { it.id to it.balance }
+        mutate(cd.id, dropIfBusy = false) {
+            repository.updateEntry(cd.id, entry.copy(amount = amount, balance = recounted?.get(entry.id) ?: entry.balance))
+            val now = currentDebt?.takeIf { it.id == cd.id } ?: cd
+            now.entries.forEach { e ->
+                val balance = if (e.id == entry.id) null else recounted?.get(e.id)
+                if (balance != null && balance != e.balance) repository.updateEntry(cd.id, e.copy(balance = balance))
+            }
+        }
     }
 
     fun updateEntryBalance(entry: DebtEntry, balanceText: String) {
         val cd = currentDebt ?: return
         val balance = ua.rytm.app.ui.screens.finance.parseMoneyEdit(balanceText) ?: return
+        editBaseline = null
         mutate(cd.id, dropIfBusy = false) { repository.updateEntry(cd.id, entry.copy(balance = balance)) }
     }
 
@@ -303,13 +319,17 @@ class DebtViewModel(
      */
     /** Starts deleting [entry]; false when it is refused up front (no loan, a save or another delete in flight). */
     fun deleteEntry(entry: DebtEntry): Boolean {
-        val debtId = currentDebt?.id ?: return false
+        val cd = currentDebt ?: return false
+        val debtId = cd.id
         if (saving || pendingDeleteEntryId != null) return false
         pendingDeleteEntryId = entry.id
+        // Later balances go back up by what this payment took off.
+        val moved = cd.shiftedByDeleting(entry.id)
+        val movedIds = moved.mapTo(HashSet()) { it.id }
         viewModelScope.launch {
             val deleted = try {
                 saveMutex.lock()
-                try { mutateLocked(currentDebtId, { repository.deleteEntry(entry.id) }) } finally { saveMutex.unlock() }
+                try { mutateLocked(currentDebtId, { repository.deleteEntry(entry.id); moved.forEach { repository.updateEntry(debtId, it) } }) } finally { saveMutex.unlock() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -318,17 +338,21 @@ class DebtViewModel(
             if (!deleted) pendingDeleteEntryId = null
             if (deleted) {
                 if (entryEditId == entry.id) entryEditId = null
-                deletedEntry = DeletedEntry(debtId, entry)
+                deletedEntry = DeletedEntry(debtId, entry, cd.entries.filter { it.id in movedIds })
             }
         }
         return true
     }
 
-    /** Puts back a payment [deleteEntry] removed, with the same id, date and balance. */
-    fun restoreEntry(debtId: Long, entry: DebtEntry) {
+    /** Puts back a payment [deleteEntry] removed, with the same id, date and balance, and the balances it moved. */
+    fun restoreEntry(deleted: DeletedEntry) {
+        val (debtId, entry, shifted) = deleted
         viewModelScope.launch {
             saveMutex.lock()
-            try { mutateLocked(currentDebtId, { repository.addEntry(debtId, entry) }) } finally { saveMutex.unlock() }
+            try { mutateLocked(currentDebtId, {
+                repository.addEntry(debtId, entry)
+                shifted.forEach { repository.updateEntry(debtId, it) }
+            }) } finally { saveMutex.unlock() }
         }
     }
 

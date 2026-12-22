@@ -168,7 +168,7 @@ export const AppState = {
   /** @type {{kind: string, id: string} | null} */
   colorPickTarget: null,
   /** @type {string | null} */
-  avatarPickTargetProfileId: null,
+  avatarPickTargetProfileKey: null,
   /** @type {Record<string, number>} */
   lastKnownUpdatedAt: {shifts:0, finance:0, debt:0},
   authMode: 'login',

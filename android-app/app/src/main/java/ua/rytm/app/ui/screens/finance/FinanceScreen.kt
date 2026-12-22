@@ -608,6 +608,7 @@ fun FinanceScreen(
                 repository = app.financeRepository,
                 syncRepository = app.financeSyncRepository,
                 recurringSyncRepository = app.recurringSyncRepository,
+                goalsSyncRepository = app.goalsSyncRepository,
                 uid = activeProfileOwnerUid ?: accountUid,
                 profileId = activeProfileId,
                 focusId = focus,

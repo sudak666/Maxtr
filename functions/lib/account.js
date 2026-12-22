@@ -26,7 +26,8 @@ async function deleteAccountData(db, uid) {
   const list = (meta.exists && Array.isArray(meta.get('list'))) ? meta.get('list') : [];
   for (const p of list) {
     if (!p || p.kind !== 'shared' || typeof p.ownerUid !== 'string' || typeof p.id !== 'string') continue;
-    const ref = db.doc(`users/${p.ownerUid}/max_tracker/shared_members@${p.id}`);
+    // The default profile's docs have no suffix.
+    const ref = db.doc(`users/${p.ownerUid}/max_tracker/${p.id === 'default' ? 'shared_members' : `shared_members@${p.id}`}`);
     const snap = await ref.get();
     if (!snap.exists) continue;
     // profiles_meta is client-written: only touch an owner's doc this

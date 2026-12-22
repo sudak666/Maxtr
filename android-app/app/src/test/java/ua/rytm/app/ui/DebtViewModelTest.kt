@@ -105,6 +105,32 @@ class DebtViewModelTest {
         assertEquals(799.5, entry.balance, 0.001)
     }
 
+    // Audit 2026-12-22, MON-8.
+    @Test fun deletingAPaymentMovesTheLaterBalanceAndUndoPutsItBack() {
+        val vm = newVm(FakeDebtSaver())
+        fun balances() = vm.currentDebt!!.entries.map { it.balance }
+        vm.updateInfo("Loan", "", "UAH", 1000.0, "")
+        waitUntil { vm.currentDebt?.startAmount == 1000.0 && !vm.saving }
+        vm.addEntry("100", "", "")
+        waitUntil { vm.currentDebt?.entries?.size == 1 && !vm.saving }
+        vm.addEntry("200", "", "")
+        waitUntil { vm.currentDebt?.entries?.size == 2 && !vm.saving }
+        assertEquals(listOf(900.0, 700.0), balances())
+
+        val first = vm.currentDebt!!.entries.first()
+        vm.toggleEntryEdit(first.id)
+        listOf("15", "150").forEach { vm.updateEntryAmount(first, it) }
+        waitUntil { balances() == listOf(850.0, 650.0) && !vm.saving }
+        assertEquals(listOf(850.0, 650.0), balances())
+
+        vm.deleteEntry(vm.currentDebt!!.entries.first())
+        waitUntil { vm.deletedEntry != null && balances() == listOf(800.0) }
+        assertEquals(listOf(800.0), balances())
+        vm.restoreEntry(vm.deletedEntry!!)
+        waitUntil { balances() == listOf(850.0, 650.0) }
+        assertEquals(listOf(850.0, 650.0), balances())
+    }
+
     @Test fun readOnlyProfileRefusesEdits() {
         val saver = FakeDebtSaver()
         val vm = newVm(saver)

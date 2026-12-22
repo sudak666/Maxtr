@@ -74,7 +74,7 @@ class TagsManagerViewModel(private val repository: FinanceRepository, private va
     fun cancelDelete() { pendingDeleteId = null }
 
     private fun mutateAndSync(mutation: suspend () -> Unit) {
-        lastMutation = viewModelScope.launch { mutationMutex.withLock {
+        lastMutation = viewModelScope.launch { mutationMutex.withLock { ua.rytm.app.data.LocalWriteLock.mutex.withLock {
             val before = repository.tagsRollbackSnapshot()
             try {
                 mutation()
@@ -87,6 +87,6 @@ class TagsManagerViewModel(private val repository: FinanceRepository, private va
                 repository.restoreTagsSnapshot(before)
                 errorMessageRes = R.string.tags_save_failed
             }
-        } }
+        } } }
     }
 }

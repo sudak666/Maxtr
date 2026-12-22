@@ -69,13 +69,14 @@ fun WalletOrderSheet(
     repository: FinanceRepository,
     syncRepository: FinanceSyncRepository,
     recurringSyncRepository: ua.rytm.app.data.RecurringSyncRepository,
+    goalsSyncRepository: ua.rytm.app.data.GoalsSyncRepository,
     uid: String,
     profileId: String,
     focusId: String?,
     onDismiss: () -> Unit,
     viewModel: WalletsManagerViewModel = viewModel(
         key = "wallets-$uid-$profileId",
-        factory = WalletsManagerViewModel.factory(repository, syncRepository, recurringSyncRepository, uid, profileId),
+        factory = WalletsManagerViewModel.factory(repository, syncRepository, recurringSyncRepository, goalsSyncRepository, uid, profileId),
     ),
 ) {
     RytmModalBottomSheet(onDismissRequest = onDismiss) {

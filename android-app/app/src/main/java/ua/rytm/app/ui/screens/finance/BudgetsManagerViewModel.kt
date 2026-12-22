@@ -77,7 +77,7 @@ class BudgetsManagerViewModel(private val repository: FinanceRepository, private
     }
 
     fun updateBudget(category: String, amount: Double) {
-        viewModelScope.launch { mutationMutex.withLock {
+        viewModelScope.launch { mutationMutex.withLock { ua.rytm.app.data.LocalWriteLock.mutex.withLock {
             val before = repository.budgetRollbackSnapshot()
             try {
                 repository.setBudget(category, amount)
@@ -86,6 +86,6 @@ class BudgetsManagerViewModel(private val repository: FinanceRepository, private
                 repository.replaceBudgets(before)
                 errorMessageRes = R.string.budgets_save_failed
             }
-        } }
+        } } }
     }
 }

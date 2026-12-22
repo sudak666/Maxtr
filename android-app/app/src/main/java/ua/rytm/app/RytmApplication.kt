@@ -118,22 +118,30 @@ class RytmApplication : Application() {
     val debtRepository: DebtRepository by lazy { DebtRepository(database) }
     val settingsStore: SettingsStore by lazy { SettingsStore(this) }
     val pinStore: PinStore by lazy { PinStore(this) }
-    val financeSyncRepository: FinanceSyncRepository by lazy { FinanceSyncRepository(database, FirebaseFirestore.getInstance()) }
+    val financeDoc: ua.rytm.app.data.FinanceDoc by lazy {
+        ua.rytm.app.data.FinanceDoc(FirebaseFirestore.getInstance(), ua.rytm.app.data.PrefsOutboxStorage(this), appScope, { FirebaseAuth.getInstance().currentUser?.uid }) { uid, profileId ->
+            appScope.launch(Dispatchers.IO) { profileSyncCoordinator.undoRejectedEdit(uid, profileId) }
+        }
+    }
+    val financeSyncRepository: FinanceSyncRepository by lazy { FinanceSyncRepository(database, financeDoc) }
     val shiftsSyncRepository: ShiftsSyncRepository by lazy { ShiftsSyncRepository(database, FirebaseFirestore.getInstance()) }
-    val categoriesSyncRepository: CategoriesSyncRepository by lazy { CategoriesSyncRepository(database, FirebaseFirestore.getInstance()) }
+    val categoriesSyncRepository: CategoriesSyncRepository by lazy { CategoriesSyncRepository(database, financeDoc) }
     val transactionsSyncRepository: TransactionsSyncRepository by lazy { TransactionsSyncRepository(database, FirebaseFirestore.getInstance()) }
     val debtSyncRepository: DebtSyncRepository by lazy { DebtSyncRepository(database, FirebaseFirestore.getInstance()) }
-    val budgetsSyncRepository: BudgetsSyncRepository by lazy { BudgetsSyncRepository(database, FirebaseFirestore.getInstance()) }
-    val tagsSyncRepository: TagsSyncRepository by lazy { TagsSyncRepository(database, FirebaseFirestore.getInstance()) }
-    val recurringSyncRepository: RecurringSyncRepository by lazy { RecurringSyncRepository(database, FirebaseFirestore.getInstance()) }
-    val goalsSyncRepository: GoalsSyncRepository by lazy { GoalsSyncRepository(database, FirebaseFirestore.getInstance()) }
+    val budgetsSyncRepository: BudgetsSyncRepository by lazy { BudgetsSyncRepository(database, financeDoc) }
+    val tagsSyncRepository: TagsSyncRepository by lazy { TagsSyncRepository(database, financeDoc) }
+    val recurringSyncRepository: RecurringSyncRepository by lazy { RecurringSyncRepository(database, financeDoc) }
+    val goalsSyncRepository: GoalsSyncRepository by lazy { GoalsSyncRepository(database, financeDoc) }
     val currencyRatesSyncRepository: CurrencyRatesSyncRepository by lazy { CurrencyRatesSyncRepository(database, FirebaseFirestore.getInstance()) }
     val transactionsCsvRepository: ua.rytm.app.data.TransactionsCsvRepository by lazy { ua.rytm.app.data.TransactionsCsvRepository(database, FirebaseFirestore.getInstance()) }
     /** Process-lifetime scope for work that must outlive any single screen. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val premiumRepository: ua.rytm.app.data.PremiumRepository by lazy { ua.rytm.app.data.PremiumRepository(this, settingsStore, appScope) }
-    val monobankRepository: ua.rytm.app.data.MonobankRepository by lazy { ua.rytm.app.data.MonobankRepository(database, com.google.firebase.firestore.FirebaseFirestore.getInstance(), com.google.firebase.auth.FirebaseAuth.getInstance(), settingsStore) }
-    val monobankSyncCoordinator: ua.rytm.app.data.MonobankSyncCoordinator by lazy { ua.rytm.app.data.MonobankSyncCoordinator(monobankRepository, appScope) }
+    val monobankRepository: ua.rytm.app.data.MonobankRepository by lazy { ua.rytm.app.data.MonobankRepository(database, com.google.firebase.firestore.FirebaseFirestore.getInstance(), com.google.firebase.auth.FirebaseAuth.getInstance(), settingsStore, financeDoc) }
+    val monobankSyncCoordinator: ua.rytm.app.data.MonobankSyncCoordinator by lazy { ua.rytm.app.data.MonobankSyncCoordinator(monobankRepository, appScope) { ownerUid, profileId ->
+        val me = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+        me != null && activeProfileStore.getActiveProfileId(me) == profileId && (activeProfileStore.getActiveProfileOwnerUid(me) ?: me) == ownerUid
+    } }
 
     /**
      * One-shot action requested from outside the UI (home-screen widget "+").
@@ -145,7 +153,7 @@ class RytmApplication : Application() {
     /** «До операцій» from the Analytics tab: the history filter Finance applies once it shows. */
     val pendingHistoryJump = kotlinx.coroutines.flow.MutableStateFlow<ua.rytm.app.ui.screens.finance.HistoryJump?>(null)
     val widgetSettingsSyncRepository: WidgetSettingsSyncRepository by lazy { WidgetSettingsSyncRepository(settingsStore, FirebaseFirestore.getInstance()) }
-    val autoRulesSyncRepository: AutoRulesSyncRepository by lazy { AutoRulesSyncRepository(database, FirebaseFirestore.getInstance()) }
+    val autoRulesSyncRepository: AutoRulesSyncRepository by lazy { AutoRulesSyncRepository(database, financeDoc) }
     val pushRepository: PushRepository by lazy { PushRepository(FirebaseFirestore.getInstance()) }
     val scheduleFeedRepository: ua.rytm.app.data.ScheduleFeedRepository by lazy { ua.rytm.app.data.ScheduleFeedRepository(FirebaseFirestore.getInstance()) }
     val backupsRepository: BackupsRepository by lazy {

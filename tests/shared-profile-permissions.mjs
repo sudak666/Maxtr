@@ -55,6 +55,7 @@ export async function setDoc(ref, data){ if (!_ignoreUndefinedProperties) _asser
 export async function deleteDoc(ref){ _docs.delete(ref.path); }
 export async function getDocs(ref){ const prefix = ref.path + '/'; const items = []; for (const [k, v] of _docs) { if (k.startsWith(prefix) && !k.slice(prefix.length).includes('/')) items.push({ id: k.slice(prefix.length), data: () => v }); } return { docs: items, forEach(fn){ items.forEach(fn); }, empty: items.length === 0, size: items.length }; }
 export function writeBatch(){ const ops = []; return { set(ref, data){ if (!_ignoreUndefinedProperties) _assertNoUndefinedFields(data); ops.push(() => _docs.set(ref.path, data)); }, delete(ref){ ops.push(() => _docs.delete(ref.path)); }, async commit(){ ops.forEach((fn) => fn()); } }; }
+export async function runTransaction(db, fn){ const ops = []; const result = await fn({ get: (ref) => getDoc(ref), set(ref, data, opts){ ops.push(() => setDoc(ref, data, opts)); }, update(ref, data){ ops.push(() => updateDoc(ref, data)); } }); for (const op of ops) await op(); return result; }
 export async function updateDoc(ref, data){
   const existing = _docs.get(ref.path) || {};
   const merged = { ...existing };
@@ -191,6 +192,68 @@ async function main() {
       if (!/лише перегляд/.test(toastText)) throw new Error(`expected a read-only toast, got: "${toastText}"`);
       console.log('[ok] calling addTransaction() directly (simulating a bypassed UI) is still blocked with a read-only toast');
 
+      if (pageErrors.length) throw new Error(`uncaught page errors: ${pageErrors.join(' | ')}`);
+      await context.close();
+    }
+
+    // ── ACC-1: joining, renaming and leaving a profile that is its owner's `default` one ──
+    {
+      const seed = {
+        'users/me/max_tracker/profiles_meta': { list: [{ id: 'default', name: 'Мій' }], updatedAt: Date.now() },
+        'users/me/max_tracker/finance': { wallets: [], categories: {}, updatedAt: Date.now() },
+        'users/boss/max_tracker/shared_members': { members: ['boss'], updatedAt: Date.now() },
+        'profile_invites/ABCDEFGH': { ownerUid: 'boss', createdBy: 'boss', profileId: 'default', profileName: 'Дім', createdAt: Date.now(), expiresAt: Date.now() + 3600000, usedBy: null },
+      };
+      const { context, page, pageErrors } = await newPage(browser, 'me', seed);
+      const list = () => page.evaluate(() => window.__RYTM_TEST_HOOKS__.AppState.profilesMeta.list.map((p) => `${p.ownerUid || ''}/${p.id}/${p.name}`));
+      await page.click('#btn-settings');
+      await page.waitForTimeout(300);
+      await page.click('[data-action="open-profiles-manager"]');
+      await page.click('[data-action="join-shared-profile"]');
+      await page.fill('#ui-dlg-input', 'ABCDEFGH');
+      await page.click('#ui-dlg-ok');
+      await page.waitForTimeout(400);
+      if ((await list()).join() !== '/default/Мій,boss/default/Дім') throw new Error(`joining a shared default profile failed: ${await list()}`);
+      await page.locator('[data-action="rename-profile"]').nth(1).click();
+      await page.fill('#ui-dlg-input', 'Родина');
+      await page.click('#ui-dlg-ok');
+      await page.waitForTimeout(300);
+      if ((await list()).join() !== '/default/Мій,boss/default/Родина') throw new Error(`renaming the shared profile touched the wrong one: ${await list()}`);
+      await page.locator('[data-action="leave-shared-profile"]').click();
+      await page.click('#ui-dlg-ok');
+      await page.waitForTimeout(400);
+      if ((await list()).join() !== '/default/Мій') throw new Error(`leaving a shared default profile failed: ${await list()}`);
+      console.log('[ok] a shared default profile can be joined, renamed and left without touching the own default one');
+      if (pageErrors.length) throw new Error(`uncaught page errors: ${pageErrors.join(' | ')}`);
+      await context.close();
+    }
+
+    // ── SYN-6/P3-9: another device edited the settings meanwhile (its clock is behind) ──
+    {
+      const wallets = [{ id: 'a', name: 'Перший', currency: 'UAH' }, { id: 'b', name: 'Другий', currency: 'UAH' }];
+      const seed = {
+        'users/me/max_tracker/profiles_meta': { list: [{ id: 'default', name: 'Мій' }], updatedAt: 1000 },
+        'users/me/max_tracker/finance': { wallets, budgets: { 'Їжа': 900 }, categories: { income: ['Зарплата'], expense: ['Їжа'] }, catLegacyMerged: true, catBackfillDone: true, updatedAt: 1000 },
+      };
+      const { context, page, pageErrors } = await newPage(browser, 'me', seed);
+      const result = await page.evaluate(async () => {
+        const fs = await import('https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js');
+        const { AppState, scheduleSave, flushPendingSave } = window.__RYTM_TEST_HOOKS__;
+        await flushPendingSave();
+        const ref = fs.doc({}, 'users', 'me', 'max_tracker', 'finance');
+        const now = (await fs.getDoc(ref)).data();
+        const theirs = structuredClone(now.wallets);
+        theirs[1].name = 'Другий на телефоні';
+        await fs.setDoc(ref, { ...now, wallets: theirs, budgets: { ...now.budgets, 'Дім': 50 }, updatedAt: 500 });
+        AppState.wallets.find((w) => w.id === 'a').name = 'Перший на ноутбуці';
+        scheduleSave();
+        await flushPendingSave();
+        const saved = (await fs.getDoc(ref)).data();
+        return { cloud: saved.wallets.map((w) => w.name), budgets: saved.budgets, here: AppState.wallets.map((w) => w.name), dialog: document.getElementById('ui-dialog')?.offsetParent != null };
+      });
+      const want = 'Перший на ноутбуці,Другий на телефоні';
+      if (result.cloud.join() !== want || result.here.join() !== want || result.budgets['Дім'] !== 50 || result.dialog) throw new Error(`edits were not joined: ${JSON.stringify(result)}`);
+      console.log('[ok] edits of different wallets on two devices are both kept, without a question');
       if (pageErrors.length) throw new Error(`uncaught page errors: ${pageErrors.join(' | ')}`);
       await context.close();
     }

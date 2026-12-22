@@ -68,6 +68,7 @@ class MonobankRepository(
     private val firestore: FirebaseFirestore,
     private val auth: FirebaseAuth,
     private val settingsStore: ua.rytm.app.data.local.SettingsStore,
+    private val financeDoc: FinanceDoc,
 ) {
     private val requestMutex = Mutex()
     private var lastRequestAt = 0L
@@ -111,9 +112,22 @@ class MonobankRepository(
         val info = request("client-info", emptyMap(), token) as? JSONObject ?: error("Некоректна відповідь Monobank")
         val accounts = buildAccounts(info)
         if (accounts.isEmpty()) throw MonobankNoAccountsException()
+        secretRef(uid, profileId).set(mapOf("token" to token, "updatedAt" to System.currentTimeMillis())).await()
+        val remembered = financeRef(uid, profileId).get().await().get("integrations").let { remembered(it as? Map<*, *>) }
+        return LocalWriteLock.mutex.withLock { attach(uid, profileId, MonobankConnection(token, info.optString("name"), accounts, emptyMap(), null), remembered) }
+    }
+
+    /**
+     * Gives every account its wallet: the one it filled before, or a new one.
+     * Connecting again after «Відключити» used to add a second set of wallets
+     * with the same balances and doubled the capital (audit 2026-12-22, BNK-5).
+     */
+    private suspend fun attach(uid: String, profileId: String, connection: MonobankConnection, remembered: MonobankMemory): MonobankConnection {
         val existing = db.walletDao().getAllOnce()
+        val reused = reuseWallets(connection.accounts, existing, remembered.mapping)
         val palette = listOf(0xFF8B5CF6, 0xFF10B981, 0xFF3B82F6, 0xFFF59E0B, 0xFFEC4899, 0xFF06B6D4)
-        val wallets = accounts.mapIndexed { index, account ->
+        val fresh = connection.accounts.filter { it.id !in reused }
+        val wallets = fresh.mapIndexed { index, account ->
             WalletEntity(
                 id = UUID.randomUUID().toString(),
                 name = MonobankNames.walletName(account),
@@ -125,22 +139,29 @@ class MonobankRepository(
                 openingBalance = account.balance ?: 0.0,
             )
         }
-        secretRef(uid, profileId).set(mapOf("token" to token, "updatedAt" to System.currentTimeMillis())).await()
         db.walletDao().insertAll(wallets)
-        val connection = MonobankConnection(token, info.optString("name"), accounts, accounts.mapIndexed { i, a -> a.id to wallets[i].id }.toMap(), null)
-        try {
-            save(uid, profileId, connection, existing + wallets)
-        } catch (error: Throwable) {
-            wallets.forEach { db.walletDao().deleteById(it.id) }
-            throw error
-        }
-        return connection
+        val mapped = connection.copy(
+            mapping = reused + fresh.mapIndexed { i, a -> a.id to wallets[i].id },
+            // The same wallets go on from where they stopped, so nothing is
+            // missed in between; with a new one among them it is a first sync.
+            lastSyncAt = remembered.lastSyncAt?.takeIf { fresh.isEmpty() },
+        )
+        save(uid, profileId, mapped, if (wallets.isEmpty()) null else existing + wallets)
+        return mapped
     }
 
+    /** Forgets the token and the connection, but not which wallet each account filled ([reuseWallets]). */
     suspend fun disconnect(uid: String, profileId: String) {
+        val remembered = ua.rytm.app.data.suspendRunCatching { remembered(financeRef(uid, profileId).get().await().get("integrations") as? Map<*, *>) }.getOrNull()
         ua.rytm.app.data.suspendRunCatching { secretRef(uid, profileId).delete().await() }
         financeRef(uid, profileId).set(
-            mapOf("integrations" to mapOf("monobank" to null), "updatedAt" to System.currentTimeMillis()),
+            mapOf(
+                "integrations" to buildMap {
+                    put("monobank", null)
+                    if (remembered != null) put(MEMORY_FIELD, mapOf("mapping" to remembered.mapping, "lastSyncAt" to remembered.lastSyncAt))
+                },
+                "updatedAt" to System.currentTimeMillis(),
+            ),
             SetOptions.merge(),
         ).await()
     }
@@ -148,10 +169,14 @@ class MonobankRepository(
     suspend fun sync(
         uid: String,
         profileId: String,
-        connection: MonobankConnection,
+        full: MonobankConnection,
+        stillActive: suspend () -> Boolean = { true },
         onProgress: (MonobankSyncProgress) -> Unit,
     ): Pair<MonobankConnection, Int> {
-        if (connection.token.isBlank()) throw MonobankOwnerOnlyException()
+        if (full.token.isBlank()) throw MonobankOwnerOnlyException()
+        // An account whose wallet was deleted (or merged into another) is no
+        // longer imported: its operations went to a wallet nobody can see (BNK-3).
+        val connection = full.withWallets(db.walletDao().getAllOnce().mapTo(HashSet()) { it.id })
         val entries = connection.mapping.entries.toList()
         if (entries.isEmpty()) throw MonobankNoAccountsException()
         val nowSec = System.currentTimeMillis() / 1000L
@@ -160,7 +185,6 @@ class MonobankRepository(
         // statements below wait their own minute anyway.
         val bankAccounts = runCatching { buildAccounts(request("client-info", emptyMap(), connection.token) as JSONObject) }
             .getOrNull().orEmpty()
-        val bankBalances = bankAccounts.associate { it.id to it.balance }
         val knownIds = MonobankMerge.knownIds(db.transactionDao().getAllMonobankIds())
         // A rule may still name a category that was deleted since.
         val known = db.categoryDao().getAllOnce().mapTo(HashSet()) { it.type to it.name }
@@ -194,6 +218,26 @@ class MonobankRepository(
                 chunks++
             }
         }
+        // The statements took minutes at the bank's pace. Room holds the active
+        // profile only, so after a switch these rows belong to another one (BNK-4).
+        return LocalWriteLock.mutex.withLock {
+            if (!stillActive()) throw kotlinx.coroutines.CancellationException("Profile switched")
+            store(uid, profileId, connection, fetched, holds, bankAccounts, nowSec)
+        }
+    }
+
+    /** Room and the queued cloud writes, in one step under [LocalWriteLock]. */
+    private suspend fun store(
+        uid: String, profileId: String, fetchedFor: MonobankConnection, fetchedRows: List<MonobankMerge.Row>, heldRows: List<MonobankMerge.Row>,
+        bankAccounts: List<MonobankAccount>, nowSec: Long,
+    ): Pair<MonobankConnection, Int> {
+        val bankBalances = bankAccounts.associate { it.id to it.balance }
+        // Deleted, or saved by another device, while the statements were loading.
+        val walletIds = db.walletDao().getAllOnce().mapTo(HashSet()) { it.id }
+        val connection = fetchedFor.withWallets(walletIds)
+        val savedIds = MonobankMerge.knownIds(db.transactionDao().getAllMonobankIds())
+        val fetched = fetchedRows.filter { it.tx.walletId in walletIds && it.tx.monobankId !in savedIds }
+        val holds = heldRows.filter { it.tx.walletId in walletIds }
         // Own-account moves become transfers; operations already saved from a
         // bank push only gain the bank id instead of being added again.
         val merged = MonobankMerge.merge(fetched, db.transactionDao().getAllOnce())
@@ -204,7 +248,7 @@ class MonobankRepository(
             changed.chunked(450).forEach { chunk ->
                 val batch = firestore.batch()
                 chunk.forEach { batch.set(collection.document(it.id), it.toRemoteMap()) }
-                batch.commit().await()
+                batch.commit().enqueue()
             }
             db.transactionDao().insertAll(changed)
         }
@@ -291,13 +335,15 @@ class MonobankRepository(
         )
     }
 
-    private suspend fun save(uid: String, profileId: String, value: MonobankConnection, wallets: List<WalletEntity>? = null) {
-        val body = mutableMapOf<String, Any?>(
+    /** The connection is replaced as a whole: a deep merge kept accounts already gone from its mapping. */
+    private fun save(uid: String, profileId: String, value: MonobankConnection, wallets: List<WalletEntity>? = null) {
+        if (wallets != null) financeDoc.save(uid, profileId, mapOf("wallets" to wallets.map { it.toRemoteMap() }))
+        val body = mapOf(
             "integrations" to mapOf("monobank" to value.toRemoteMap()),
             "updatedAt" to System.currentTimeMillis(),
         )
-        if (wallets != null) body["wallets"] = wallets.map { it.toRemoteMap() }
-        financeRef(uid, profileId).set(body, SetOptions.merge()).await()
+        val fields = listOf("integrations.monobank", "updatedAt")
+        financeRef(uid, profileId).set(body, SetOptions.mergeFields(fields)).enqueue()
     }
 
     private suspend fun request(action: String, params: Map<String, String>, token: String): Any = requestMutex.withLock {
@@ -364,6 +410,13 @@ class MonobankRepository(
     )
 
 
+    private fun remembered(integrations: Map<*, *>?): MonobankMemory {
+        val memory = integrations?.get(MEMORY_FIELD) as? Map<*, *>
+        val live = (integrations?.get("monobank") as? Map<*, *>)?.let(::parseConnection)
+        val old = (memory?.get("mapping") as? Map<*, *>).orEmpty().entries.mapNotNull { (k, v) -> (k as? String)?.let { key -> (v as? String)?.let { key to it } } }.toMap()
+        return MonobankMemory(old + live?.mapping.orEmpty(), live?.lastSyncAt ?: (memory?.get("lastSyncAt") as? Number)?.toLong())
+    }
+
     private fun currency(code: Int) = java.util.Currency.getAvailableCurrencies().firstOrNull { it.numericCode == code }?.currencyCode ?: "UAH"
     private fun encode(value: String) = URLEncoder.encode(value, Charsets.UTF_8.name())
 
@@ -371,5 +424,30 @@ class MonobankRepository(
         const val MAX_WINDOW_SEC = 2_682_000L
         const val REQUEST_GAP_MS = 61_000L
         const val MAX_CHUNKS = 14
+        const val MEMORY_FIELD = "monobankMemory"
     }
+}
+
+/** What outlives a disconnect: which wallet each account filled and how far its statement was read. */
+data class MonobankMemory(val mapping: Map<String, String>, val lastSyncAt: Long?)
+
+/** Only the accounts whose wallet still exists. */
+internal fun MonobankConnection.withWallets(walletIds: Set<String>): MonobankConnection = copy(mapping = mapping.filterValues { it in walletIds })
+
+/**
+ * The wallets these accounts already have: the remembered one, or (for a
+ * connection dropped before the app remembered them) one still carrying the
+ * name and currency the app itself gave that card.
+ */
+internal fun reuseWallets(accounts: List<MonobankAccount>, wallets: List<WalletEntity>, remembered: Map<String, String>): Map<String, String> {
+    val reused = LinkedHashMap<String, String>()
+    accounts.forEach { a ->
+        wallets.firstOrNull { it.id == remembered[a.id] && it.currency == a.currency && it.id !in reused.values }?.let { reused[a.id] = it.id }
+    }
+    accounts.filter { it.id !in reused }.forEach { a ->
+        wallets.firstOrNull { w ->
+            w.id !in reused.values && w.currency == a.currency && (w.name == MonobankNames.walletName(a) || MonobankNames.isLegacyDefault(w.name, a))
+        }?.let { reused[a.id] = it.id }
+    }
+    return reused
 }

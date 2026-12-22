@@ -15,10 +15,15 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import ua.rytm.app.RytmApplication
 import ua.rytm.app.data.FinanceRepository
+import ua.rytm.app.data.LocalWriteLock
 import ua.rytm.app.data.toMatchEntry
 import ua.rytm.app.data.BuiltinCategories
 import ua.rytm.app.data.TransactionsSyncRepository
@@ -326,9 +331,11 @@ class FinanceViewModel(
         dismissedSubscriptions = dismissedSubscriptions + c.key // hide at once; the new recurring also covers it
         viewModelScope.launch {
             runCatching {
-                repository.addRecurringFrom(c)
-                val (ownerUid, profileId) = activeProfilePath()
-                recurringSync?.saveRecurringSnapshot(ownerUid, profileId)
+                LocalWriteLock.mutex.withLock {
+                    repository.addRecurringFrom(c)
+                    val (ownerUid, profileId) = activeProfilePath()
+                    recurringSync?.saveRecurringSnapshot(ownerUid, profileId)
+                }
                 pendingMessage = FinanceMessage(R.string.subscription_added, listOf(c.comment))
             }.onFailure { pendingMessage = FinanceMessage(R.string.common_save_failed) }
         }
@@ -447,13 +454,11 @@ class FinanceViewModel(
             settingsStore?.monthSummarySeen(uid)?.onEach { monthSummarySeen = it }?.catch { }?.launchIn(viewModelScope)
             settingsStore?.yearSummarySeen(uid)?.onEach { yearSummarySeen = it }?.catch { }?.launchIn(viewModelScope)
             settingsStore?.passthroughLast?.onEach { passthroughLast = it }?.catch { }?.launchIn(viewModelScope)
-            if (settingsStore != null) viewModelScope.launch {
-                val (ownerUid, profileId) = runCatching { activeProfilePath() }.getOrNull() ?: return@launch
-                settingsStore.bankBalances(ownerUid, profileId).catch { }.collect { bankBalances = it }
-            }
-            if (settingsStore != null) viewModelScope.launch {
-                val (ownerUid, profileId) = runCatching { activeProfilePath() }.getOrNull() ?: return@launch
-                settingsStore.bankCardWallets(ownerUid, profileId).catch { }.collect { bankCards = it }
+            // Follows a profile switch: read once, the last profile's bank balances stayed on screen.
+            if (settingsStore != null) {
+                val path = combine(activeProfileStore.activeProfileOwnerUid(uid), activeProfileStore.activeProfileId(uid)) { owner, id -> (owner ?: uid) to id }.distinctUntilChanged()
+                path.flatMapLatest { (owner, id) -> settingsStore.bankBalances(owner, id).catch { emit(emptyList()) } }.onEach { bankBalances = it }.catch { }.launchIn(viewModelScope)
+                path.flatMapLatest { (owner, id) -> settingsStore.bankCardWallets(owner, id).catch { emit(emptyMap()) } }.onEach { bankCards = it }.catch { }.launchIn(viewModelScope)
             }
         }
     }
@@ -508,7 +513,7 @@ class FinanceViewModel(
     fun saveStartingBalances(amounts: Map<String, Double>) {
         val changed = wallets.filter { w -> amounts[w.id]?.let { it != w.openingBalance } == true }
         if (changed.isEmpty()) return
-        viewModelScope.launch {
+        viewModelScope.launch { LocalWriteLock.mutex.withLock {
             val before = repository.walletSnapshot()
             try {
                 changed.forEach { w -> repository.updateWallet(w.copy(openingBalance = amounts.getValue(w.id))) }
@@ -518,7 +523,7 @@ class FinanceViewModel(
                 repository.replaceWallets(before)
                 pendingMessage = FinanceMessage(R.string.common_save_failed)
             }
-        }
+        } }
     }
 
     /** Drops the wallet and amount filters, keeping the rest. */
@@ -799,7 +804,7 @@ class FinanceViewModel(
         // that entry with the real amount and date (RecurringBankMatch), so
         // saving confirms it instead of adding a second one.
         if (prefill != null && prefill.bank != null && !prefill.isTransfer && amount.isNotEmpty()) {
-            val today = java.time.LocalDate.now().toString()
+            val today = ua.rytm.app.bank.BankNotificationListener.dateFor(prefill.at)
             val category = prefill.category ?: ""
             val hit = ua.rytm.app.data.RecurringBankMatch.occurrenceFor(
                 transactions.map { it.toMatchEntry() }, txType.name, walletId, prefill.amount, today, category, prefill.comment,
@@ -812,6 +817,8 @@ class FinanceViewModel(
             }
         }
         form.openNew(txType, walletId, targetId, amount)
+        // A push of 23:50 opened in the morning is still yesterday's operation.
+        prefill?.at?.let { form.onDateChange(ua.rytm.app.bank.BankNotificationListener.dateFor(it)) }
         formForeignPrefill = prefill?.takeIf { amount.isEmpty() && it.amount > 0 && it.currency != walletCurrency }?.let { ForeignPrefill(it.amount, it.currency) }
         // Through the normal setter so keyword auto-rules pick the category.
         prefill?.comment?.let { form.onCommentChange(it) }
@@ -863,12 +870,12 @@ class FinanceViewModel(
             subcategoriesOf(type, parent).firstOrNull { it.equals(clean, ignoreCase = true) }?.let { form.onCategoryChange(parent); form.onSubcategoryChange(it); return }
         }
         viewModelScope.launch {
-            runCatching {
+            runCatching { LocalWriteLock.mutex.withLock {
                 if (parent == null) repository.addCategory(type, clean) else repository.addSubcategory(type, parent, clean)
                 if (parent == null) form.onCategoryChange(clean) else { form.onCategoryChange(parent); form.onSubcategoryChange(clean) }
                 val (ownerUid, profileId) = activeProfilePath()
                 categoriesSync?.saveCategoriesAndSubcategoriesSnapshot(ownerUid, profileId)
-            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; pendingMessage = FinanceMessage(R.string.categories_sync_failed) }
+            } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; pendingMessage = FinanceMessage(R.string.categories_sync_failed) }
         }
     }
 
@@ -878,12 +885,12 @@ class FinanceViewModel(
         if (clean.isEmpty()) return
         tags.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.let { if (it.id !in form.selectedTagIds) form.toggleTag(it.id); return }
         viewModelScope.launch {
-            runCatching {
+            runCatching { LocalWriteLock.mutex.withLock {
                 val id = repository.addTag(clean, PALETTE[tags.size % PALETTE.size])
                 form.toggleTag(id)
                 val (ownerUid, profileId) = activeProfilePath()
                 tagsSync?.saveTagsSnapshot(ownerUid, profileId)
-            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; pendingMessage = FinanceMessage(R.string.tags_save_failed) }
+            } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; pendingMessage = FinanceMessage(R.string.tags_save_failed) }
         }
     }
 
@@ -997,45 +1004,33 @@ class FinanceViewModel(
             date = form.date, comment = draft.comment.ifBlank { null },
             tags = form.selectedTagIds,
         )
+        val extras = splitParts.mapIndexed { i, part ->
+            toSave.copy(
+                id = java.util.UUID.randomUUID().toString(), amount = splitAmounts[i],
+                category = part.category, subcategory = null, createdAt = toSave.createdAt + i + 1,
+            )
+        }
         isSaving = true
         viewModelScope.launch {
             runCatching {
                 val (ownerUid, profileId) = activeProfilePath()
                 syncRepository.saveTransaction(ownerUid, profileId, toSave.toEntity())
                 repository.upsertTransaction(toSave)
-                splitParts.forEachIndexed { i, part ->
-                    val extra = toSave.copy(
-                        id = java.util.UUID.randomUUID().toString(), amount = splitAmounts[i],
-                        category = part.category, subcategory = null, createdAt = toSave.createdAt + i + 1,
-                    )
+                extras.forEach { extra ->
                     syncRepository.saveTransaction(ownerUid, profileId, extra.toEntity())
                     repository.upsertTransaction(extra)
                 }
             }.onSuccess {
                 if (existing == null) newTxPrefill?.let { rememberBankCards(it, toSave) }
                 newTxPrefill = null
-                val budgetFeedback = if (toSave.type == TxType.EXPENSE) {
-                    budgetExceededFeedback(
-                        category = toSave.category,
-                        limit = budgets[toSave.category].takeIf { wallets.none { w -> w.id == toSave.walletId && !w.inStats } },
-                        existingMonthAmountsUah = transactions.forStats(wallets).asSequence()
-                            .filter { it.id != toSave.id && it.type == TxType.EXPENSE && it.category == toSave.category && ua.rytm.app.data.FinancialMonth.contains(currentMonth, it.date) }
-                            .map { toUah(it.amount, it.currency) }
-                            .toList(),
-                        savedAmountUah = toUah(toSave.amount, toSave.currency),
-                    )
-                } else null
-                    ?: toSave.subcategory?.takeIf { toSave.type == TxType.EXPENSE }?.let { sub ->
-                        budgetExceededFeedback(
-                            category = "${toSave.category}: $sub",
-                            limit = budgets[ua.rytm.app.data.subBudgetKey(toSave.category, sub)].takeIf { wallets.none { w -> w.id == toSave.walletId && !w.inStats } },
-                            existingMonthAmountsUah = transactions.forStats(wallets).asSequence()
-                                .filter { it.id != toSave.id && it.type == TxType.EXPENSE && it.category == toSave.category && it.subcategory == sub && ua.rytm.app.data.FinancialMonth.contains(currentMonth, it.date) }
-                                .map { toUah(it.amount, it.currency) }
-                                .toList(),
-                            savedAmountUah = toUah(toSave.amount, toSave.currency),
-                        )
-                    }
+                val budgetFeedback = brokenLimit(
+                    saved = listOf(toSave) + extras,
+                    counted = transactions.forStats(wallets),
+                    budgets = budgets,
+                    countsIn = { t -> wallets.none { w -> w.id == t.walletId && !w.inStats } },
+                    inMonth = { ua.rytm.app.data.FinancialMonth.contains(currentMonth, it) },
+                    toUah = ::toUah,
+                )
                 pendingMessage = budgetFeedback?.let {
                     FinanceMessage(R.string.transaction_budget_exceeded, listOf(it.category, formatMoney(it.spent), formatMoney(it.limit)))
                 } ?: when {
@@ -1089,7 +1084,7 @@ class FinanceViewModel(
                     currency = currency,
                     icon = "card",
                     kind = "credit",
-                ).also { w ->
+                ).also { w -> LocalWriteLock.mutex.withLock {
                     val before = repository.walletSnapshot()
                     try {
                         repository.addWallet(w)
@@ -1098,7 +1093,7 @@ class FinanceViewModel(
                         repository.replaceWallets(before)
                         throw e
                     }
-                }
+                } }
                 if (mine > 0) {
                     val income = Transaction(
                         id = java.util.UUID.randomUUID().toString(), type = TxType.INCOME, amount = mine, currency = currency,
@@ -1195,9 +1190,11 @@ class FinanceViewModel(
     fun addExpectedIncome(amount: Double, category: String, walletId: String, frequency: String, date: LocalDate) {
         viewModelScope.launch {
             runCatching {
-                repository.addRecurring(TxType.INCOME, amount, category, walletId, frequency, date, "")
-                val (ownerUid, profileId) = activeProfilePath()
-                recurringSync?.saveRecurringSnapshot(ownerUid, profileId)
+                LocalWriteLock.mutex.withLock {
+                    repository.addRecurring(TxType.INCOME, amount, category, walletId, frequency, date, "")
+                    val (ownerUid, profileId) = activeProfilePath()
+                    recurringSync?.saveRecurringSnapshot(ownerUid, profileId)
+                }
                 pendingMessage = FinanceMessage(R.string.pulse_income_added)
             }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; pendingMessage = FinanceMessage(R.string.common_save_failed) }
         }
@@ -1228,9 +1225,9 @@ class FinanceViewModel(
     val isMultiCurrency: Boolean by derivedStateOf { wallets.map { it.currency }.distinct().size > 1 }
 
 
-    val monthIncomeUah: Double by derivedStateOf { FinanceInsights.monthTotalUah(transactions.forStats(wallets), TxType.INCOME, currentMonth, ::toUah) }
+    val monthIncomeUah: Double by derivedStateOf { FinanceInsights.monthTotalUah(transactions.forStats(wallets), TxType.INCOME, today, ::toUah) }
 
-    val monthExpenseUah: Double by derivedStateOf { FinanceInsights.monthTotalUah(transactions.forStats(wallets), TxType.EXPENSE, currentMonth, ::toUah) }
+    val monthExpenseUah: Double by derivedStateOf { FinanceInsights.monthTotalUah(transactions.forStats(wallets), TxType.EXPENSE, today, ::toUah) }
 
     /** This month's spending so far vs. last month at the same point; null with no last month to compare. */
     val monthPaceUah: Pair<Double, Double>? by derivedStateOf { FinanceInsights.monthPaceUah(transactions.forStats(wallets), today, ::toUah) }

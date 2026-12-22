@@ -74,3 +74,71 @@ export function whatIfPayment(typical){
   const step=typical<100 ? 10 : typical<1000 ? 50 : 100;
   return Math.ceil(typical*2/step)*step;
 }
+
+/** @typedef {{id: number, amount?: string, balance: number, date?: string, kind?: string}} ChainEntry */
+
+/**
+ * The entry's change to the balance as its amount says it: a payment lowers
+ * it, Android's interest raises it, an adjustment carries its own sign. Null
+ * for free text. Same as Android's DebtEntry.signedChange().
+ * @param {ChainEntry} e
+ * @returns {number|null}
+ */
+function signedChange(e){
+  const t=String(e.amount??'').trim().replace('−','-').replace(',','.');
+  if(!(e.kind==='adjust' ? /^[+-]?\d+(\.\d+)?$/ : /^\d+(\.\d+)?$/).test(t)) return null;
+  const n=Number(t);
+  return e.kind==='adjust'||e.kind==='interest' ? n : -n;
+}
+
+/** @param {number} v */
+const cents=v=>Math.round(v*100)/100;
+
+/**
+ * Balances after `index` that were counted from the one before, moved by
+ * delta; the first one typed by hand and everything after it stay.
+ * @param {ChainEntry[]} entries @param {number} index @param {number} delta
+ * @returns {ChainEntry[]}
+ */
+function shiftAfter(entries,index,delta){
+  let before=Number(entries[index].balance), moving=Math.abs(delta)>=0.005;
+  return entries.map((e,i)=>{
+    if(i<=index || !moving) return e;
+    const change=signedChange(e);
+    if(change===null || Math.abs(before+change-e.balance)>=0.005){ moving=false; return e; }
+    before=e.balance;
+    return {...e, balance:cents(e.balance+delta)};
+  });
+}
+
+/**
+ * The loan's entries without `id`: later balances go back up by what it took
+ * off (audit 2026-12-22, MON-8). Mirrors Android's Debt.shiftedByDeleting.
+ * @template {ChainEntry} T
+ * @param {number} start @param {T[]} entries @param {number} id
+ * @returns {T[]}
+ */
+export function entriesWithout(start,entries,id){
+  const i=entries.findIndex(e=>e.id===id);
+  if(i<0) return entries;
+  const before=i?entries[i-1].balance:start;
+  return /** @type {T[]} */ (shiftAfter(entries,i,before-entries[i].balance).filter(e=>e.id!==id));
+}
+
+/**
+ * The entries with a new amount for `id`, its balance and the later ones
+ * recounted; null when its balance was typed by hand (then only the amount
+ * changes). Mirrors Android's Debt.recountedByAmount.
+ * @template {ChainEntry} T
+ * @param {number} start @param {T[]} entries @param {number} id @param {string} amount
+ * @returns {T[]|null}
+ */
+export function entriesWithAmount(start,entries,id,amount){
+  const i=entries.findIndex(e=>e.id===id);
+  if(i<0) return null;
+  const old=signedChange(entries[i]);
+  const before=i?entries[i-1].balance:start;
+  if(old===null || Math.abs(before+old-entries[i].balance)>=0.005) return null;
+  const delta=(signedChange({...entries[i],amount})??old)-old;
+  return /** @type {T[]} */ (shiftAfter(entries,i,delta).map((e,j)=>j===i?{...e,amount,balance:cents(e.balance+delta)}:e));
+}

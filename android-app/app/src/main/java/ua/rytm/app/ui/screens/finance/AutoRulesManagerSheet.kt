@@ -46,6 +46,7 @@ import androidx.annotation.StringRes
 import ua.rytm.app.R
 import ua.rytm.app.ui.localizedDomainText
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import ua.rytm.app.data.AutoRulesSyncRepository
 import ua.rytm.app.data.FinanceRepository
 import ua.rytm.app.data.local.AutoRuleEntity
@@ -79,7 +80,7 @@ fun AutoRulesManagerSheet(repository: FinanceRepository, sync: AutoRulesSyncRepo
             saveMutex.lock()
             try {
                 saving = true
-                runCatching { block(); sync.save(uid, profileId) }.onFailure { if (it !is kotlinx.coroutines.CancellationException) errorVisible = true }
+                runCatching { ua.rytm.app.data.LocalWriteLock.mutex.withLock { block(); sync.save(uid, profileId) } }.onFailure { if (it !is kotlinx.coroutines.CancellationException) errorVisible = true }
             } finally { saving = false; saveMutex.unlock() }
         }
     }

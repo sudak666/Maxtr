@@ -1,10 +1,5 @@
 package ua.rytm.app.data
 
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
-import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import ua.rytm.app.data.local.CategoryEntity
 import ua.rytm.app.data.local.CategoryIconEntity
 import ua.rytm.app.data.local.RytmDatabase
@@ -23,24 +18,17 @@ import java.util.UUID
 // remote counterpart and is never written to Firestore. Identity for sync
 // purposes is (type, name) — the same pair the PWA itself uses to dedupe.
 //
-// Uses SetOptions.merge(true) and only ever touches the `categories`/`updatedAt`
+// Goes through FinanceDoc and only ever touches the `categories`/`updatedAt`
 // keys — never a full-doc setDoc(..., {merge:false}) — so this can never wipe
 // out subcategories/categoryIcons/budgets/tags/etc., none of which Android has
 // Room models for yet (chesno not done, same disclosed scope as wallets/shift
 // types before it).
-class CategoriesSyncRepository(private val db: RytmDatabase, private val firestore: FirebaseFirestore) {
-
-    private val saveMutex = Mutex()
-
-    private fun financeDocRef(uid: String, profileId: String) =
-        firestore.collection("users").document(uid).collection("max_tracker").document(profileDocName("finance", profileId))
+class CategoriesSyncRepository(private val db: RytmDatabase, private val doc: FinanceDoc) {
 
     suspend fun syncCategoriesOnSignIn(uid: String, profileId: String = DEFAULT_PROFILE_ID) {
-        val docRef = financeDocRef(uid, profileId)
-        val snapshot = docRef.get().await()
-        val remoteCategories = snapshot.get("categories") as? Map<*, *>
+        val remoteCategories = doc.read(uid, profileId)["categories"] as? Map<*, *>
         // An empty remote set is treated as "not seeded yet" (see switchProfile's fresh-profile seed).
-        if (snapshot.exists() && remoteCategories != null && remoteCategories.values.any { (it as? List<*>)?.isNotEmpty() == true }) {
+        if (remoteCategories != null && remoteCategories.values.any { (it as? List<*>)?.isNotEmpty() == true }) {
             // Remote wins on cold sign-in — same bootstrap direction as wallets/shift types.
             val entities = mutableListOf<CategoryEntity>()
             (remoteCategories["income"] as? List<*>)?.forEach { name ->
@@ -50,15 +38,11 @@ class CategoriesSyncRepository(private val db: RytmDatabase, private val firesto
                 (name as? String)?.let { entities += CategoryEntity(id = UUID.randomUUID().toString(), type = "EXPENSE", name = it) }
             }
             db.categoryDao().replaceAll(entities)
+            doc.synced(uid, profileId, "categories", entities.toRemoteCategories())
         } else {
             // First-time account (no finance doc yet, or one predating categories
             // syncing) — push this device's local categories up as the seed.
-            val local = db.categoryDao().getAllOnce()
-            val remoteMap = mapOf(
-                "income" to local.filter { it.type == "INCOME" }.map { it.name },
-                "expense" to local.filter { it.type == "EXPENSE" }.map { it.name },
-            )
-            docRef.setFields(mapOf("categories" to remoteMap, "updatedAt" to System.currentTimeMillis())).enqueue()
+            doc.seed(uid, profileId, localCategories())
         }
     }
 
@@ -69,13 +53,10 @@ class CategoriesSyncRepository(private val db: RytmDatabase, private val firesto
     // TxType.name). This lower/upper-case translation is the one real gotcha
     // here — get it wrong and every subcategory silently fails to round-trip
     // with a real PWA account even though it round-trips fine
-    // Android-to-Android. Same SetOptions.merge() safety rule, touching only
-    // `subcategories`/`updatedAt`.
+    // Android-to-Android. Goes through FinanceDoc too.
     suspend fun syncSubcategoriesOnSignIn(uid: String, profileId: String = DEFAULT_PROFILE_ID) {
-        val docRef = financeDocRef(uid, profileId)
-        val snapshot = docRef.get().await()
-        val remoteSubs = snapshot.get("subcategories") as? Map<*, *>
-        if (snapshot.exists() && remoteSubs != null) {
+        val remoteSubs = doc.read(uid, profileId)["subcategories"] as? Map<*, *>
+        if (remoteSubs != null) {
             val entities = mutableListOf<SubcategoryEntity>()
             remoteSubs.forEach { (key, names) ->
                 val parts = (key as? String)?.split(":", limit = 2) ?: return@forEach
@@ -87,10 +68,9 @@ class CategoriesSyncRepository(private val db: RytmDatabase, private val firesto
                 }
             }
             db.subcategoryDao().replaceAll(entities)
+            doc.synced(uid, profileId, "subcategories", entities.toRemoteSubcategories())
         } else {
-            val local = db.subcategoryDao().getAllOnce()
-            val remoteMap = local.groupBy({ "${it.categoryType.lowercase()}:${it.categoryName}" }, { it.name })
-            docRef.setFields(mapOf("subcategories" to remoteMap, "updatedAt" to System.currentTimeMillis())).enqueue()
+            doc.seed(uid, profileId, localSubcategories())
         }
     }
 
@@ -99,56 +79,35 @@ class CategoriesSyncRepository(private val db: RytmDatabase, private val firesto
     // iconName>` — confirmed by reading js/settings-managers.js's
     // selectCategoryIcon()). No type prefix, same as budgets — see
     // CategoryIconEntity's own doc comment for why a name-only key matches
-    // the PWA's own (lack of) type-scoping here. Same SetOptions.merge()
-    // safety rule, touching only `categoryIcons`/`updatedAt`.
+    // the PWA's own (lack of) type-scoping here. Goes through FinanceDoc too.
     suspend fun syncCategoryIconsOnSignIn(uid: String, profileId: String = DEFAULT_PROFILE_ID) {
-        val docRef = financeDocRef(uid, profileId)
-        val snapshot = docRef.get().await()
-        val remoteIcons = snapshot.get("categoryIcons") as? Map<*, *>
-        if (snapshot.exists() && remoteIcons != null) {
+        val remoteIcons = doc.read(uid, profileId)["categoryIcons"] as? Map<*, *>
+        if (remoteIcons != null) {
             val entities = remoteIcons.mapNotNull { (name, icon) ->
                 val categoryName = name as? String ?: return@mapNotNull null
                 val iconName = icon as? String ?: return@mapNotNull null
                 CategoryIconEntity(categoryName, iconName)
             }
             db.categoryIconDao().replaceAll(entities)
+            doc.synced(uid, profileId, "categoryIcons", entities.associate { it.categoryName to it.iconName })
         } else {
-            val local = db.categoryIconDao().getAllOnce()
-            val remoteMap = local.associate { it.categoryName to it.iconName }
-            docRef.setFields(mapOf("categoryIcons" to remoteMap, "updatedAt" to System.currentTimeMillis())).enqueue()
+            doc.seed(uid, profileId, localIcons())
         }
     }
 
-    suspend fun saveCategoriesSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
-        val local = db.categoryDao().getAllOnce()
-        val remote = mapOf(
-            "income" to local.filter { it.type == "INCOME" }.map { it.name },
-            "expense" to local.filter { it.type == "EXPENSE" }.map { it.name },
-        )
-        financeDocRef(uid, profileId).setFields(mapOf("categories" to remote, "updatedAt" to System.currentTimeMillis())).enqueue()
-    }
+    private suspend fun localCategories(): Map<String, Any?> = mapOf("categories" to db.categoryDao().getAllOnce().toRemoteCategories())
+    private suspend fun localSubcategories(): Map<String, Any?> = mapOf("subcategories" to db.subcategoryDao().getAllOnce().toRemoteSubcategories())
+    private suspend fun localIcons(): Map<String, Any?> = mapOf("categoryIcons" to db.categoryIconDao().getAllOnce().associate { it.categoryName to it.iconName })
+    suspend fun local(): Map<String, Any?> = localCategories() + localSubcategories() + localIcons()
 
-    suspend fun saveSubcategoriesSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
-        val remote = db.subcategoryDao().getAllOnce().groupBy({ "${it.categoryType.lowercase()}:${it.categoryName}" }, { it.name })
-        financeDocRef(uid, profileId).setFields(mapOf("subcategories" to remote, "updatedAt" to System.currentTimeMillis())).enqueue()
-    }
+    suspend fun saveCategoriesSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID) = doc.save(uid, profileId, localCategories())
 
-    suspend fun saveCategoriesAndSubcategoriesSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
-        val local = db.categoryDao().getAllOnce()
-        financeDocRef(uid, profileId).setFields(mapOf(
-            "categories" to mapOf(
-                "income" to local.filter { it.type == "INCOME" }.map { it.name },
-                "expense" to local.filter { it.type == "EXPENSE" }.map { it.name },
-            ),
-            "subcategories" to db.subcategoryDao().getAllOnce().groupBy({ "${it.categoryType.lowercase()}:${it.categoryName}" }, { it.name }),
-            "updatedAt" to System.currentTimeMillis(),
-        )).enqueue()
-    }
+    suspend fun saveSubcategoriesSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID) = doc.save(uid, profileId, localSubcategories())
 
-    suspend fun saveCategoryIconsSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
-        val remote = db.categoryIconDao().getAllOnce().associate { it.categoryName to it.iconName }
-        financeDocRef(uid, profileId).setFields(mapOf("categoryIcons" to remote, "updatedAt" to System.currentTimeMillis())).enqueue()
-    }
+    suspend fun saveCategoriesAndSubcategoriesSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID) =
+        doc.save(uid, profileId, localCategories() + localSubcategories())
+
+    suspend fun saveCategoryIconsSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID) = doc.save(uid, profileId, localIcons())
 
     /**
      * A rename or delete: the category lists plus only what [change] touched.
@@ -157,24 +116,15 @@ class CategoriesSyncRepository(private val db: RytmDatabase, private val firesto
      * operations deleted there (audit 2026-12-22, SYN-1), while the renamed
      * limits and recurring payments never reached the cloud at all (SYN-2).
      */
-    suspend fun saveCategoryChange(uid: String, profileId: String, change: FinanceRepository.CategoryChange) = saveMutex.withLock {
-        val categories = db.categoryDao().getAllOnce()
-        val subcategories = db.subcategoryDao().getAllOnce()
-        val icons = db.categoryIconDao().getAllOnce()
-        financeDocRef(uid, profileId).setFields(buildMap {
-            put("categories", mapOf(
-                "income" to categories.filter { it.type == "INCOME" }.map { it.name },
-                "expense" to categories.filter { it.type == "EXPENSE" }.map { it.name },
-            ))
-            put("subcategories", subcategories.groupBy({ "${it.categoryType.lowercase()}:${it.categoryName}" }, { it.name }))
-            put("categoryIcons", icons.associate { it.categoryName to it.iconName })
+    suspend fun saveCategoryChange(uid: String, profileId: String, change: FinanceRepository.CategoryChange) {
+        doc.save(uid, profileId, buildMap {
+            putAll(local())
             if (change.budgets) put("budgets", db.budgetDao().getAllOnce().associate { it.category to it.amount })
             if (change.recurring) put("recurring", db.recurringDao().getAllOnce().map { it.toRemoteMap() })
             if (change.autoRules) put("autoRules", db.autoRuleDao().getAllOnce().map { it.toRemoteMap() })
-            put("updatedAt", System.currentTimeMillis())
-        }).enqueue()
-        val newName = change.newName ?: return@withLock
-        val txCollection = financeDocRef(uid, profileId).collection("transactions")
+        })
+        val newName = change.newName ?: return
+        val txCollection = doc.transactions(uid, profileId)
         // One update per doc, not a batch: a batch fails as a whole when one of
         // its operations was meanwhile deleted on another device.
         change.transactionIds.forEach { id ->
@@ -183,3 +133,11 @@ class CategoriesSyncRepository(private val db: RytmDatabase, private val firesto
         }
     }
 }
+
+private fun List<CategoryEntity>.toRemoteCategories(): Map<String, Any?> = mapOf(
+    "income" to filter { it.type == "INCOME" }.map { it.name },
+    "expense" to filter { it.type == "EXPENSE" }.map { it.name },
+)
+
+private fun List<SubcategoryEntity>.toRemoteSubcategories(): Map<String, Any?> =
+    groupBy({ "${it.categoryType.lowercase()}:${it.categoryName}" }, { it.name })

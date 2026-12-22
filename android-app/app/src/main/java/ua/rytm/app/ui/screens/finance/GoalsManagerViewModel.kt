@@ -107,7 +107,7 @@ class GoalsManagerViewModel(
 
     private fun mutateAndSync(mutation: suspend () -> Unit) {
         viewModelScope.launch {
-            mutationMutex.withLock {
+            mutationMutex.withLock { ua.rytm.app.data.LocalWriteLock.mutex.withLock {
                 val before = repository.goalsSnapshot()
                 isSaving = true
                 errorMessageRes = null
@@ -120,7 +120,7 @@ class GoalsManagerViewModel(
                 } finally {
                     isSaving = false
                 }
-            }
+            } }
         }
     }
 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,12 +81,13 @@ fun WalletsManagerSheet(
     repository: FinanceRepository,
     syncRepository: FinanceSyncRepository,
     recurringSyncRepository: ua.rytm.app.data.RecurringSyncRepository,
+    goalsSyncRepository: ua.rytm.app.data.GoalsSyncRepository,
     uid: String,
     profileId: String,
     onDismiss: () -> Unit,
     viewModel: WalletsManagerViewModel = viewModel(
         key = "wallets-$uid-$profileId",
-        factory = WalletsManagerViewModel.factory(repository, syncRepository, recurringSyncRepository, uid, profileId),
+        factory = WalletsManagerViewModel.factory(repository, syncRepository, recurringSyncRepository, goalsSyncRepository, uid, profileId),
     ),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -426,19 +428,23 @@ private fun WalletRow(
 @Composable
 private fun WalletAccountingFields(wallet: Wallet, onUpdate: (Wallet) -> Unit) {
     var openingText by remember(wallet.id) { mutableStateOf(if (wallet.openingBalance == 0.0) "" else wallet.openingBalance.toString()) }
+    // Saved once the user leaves the field or the wallet closes, not while
+    // typing: a pause after «1 0» stored 10 as the balance.
+    val commitOpening by androidx.compose.runtime.rememberUpdatedState {
+        val amount = if (openingText.isBlank()) 0.0 else parseMoneyInput(openingText)
+        if (amount != null && amount.isFinite() && amount != wallet.openingBalance) onUpdate(wallet.copy(openingBalance = amount))
+    }
+    androidx.compose.runtime.DisposableEffect(wallet.id) { onDispose { commitOpening() } }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     OutlinedTextField(
         value = openingText,
         onValueChange = { openingText = it },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) commitOpening() },
         singleLine = true,
         label = { Text(stringResource(R.string.wallet_opening_balance)) },
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { focus.clearFocus() }),
     )
-    androidx.compose.runtime.LaunchedEffect(openingText) {
-        kotlinx.coroutines.delay(400)
-        val amount = if (openingText.isBlank()) 0.0 else openingText.replace(',', '.').toDoubleOrNull()
-        if (amount != null && amount != wallet.openingBalance) onUpdate(wallet.copy(openingBalance = amount))
-    }
     WalletKindChips(wallet.kind) { onUpdate(wallet.copy(kind = it)) }
     WalletSwitch(R.string.wallet_in_capital, R.string.wallet_in_capital_hint, wallet.inCapital) { onUpdate(wallet.copy(inCapital = it)) }
     WalletSwitch(R.string.wallet_in_stats, R.string.wallet_in_stats_hint, wallet.inStats) { onUpdate(wallet.copy(inStats = it)) }

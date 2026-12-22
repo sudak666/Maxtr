@@ -26,6 +26,14 @@ function deleteLimits(state, name){
   for(const k of Object.keys(state.budgets)) if(k.startsWith(name+SUB_SEPARATOR)) delete state.budgets[k];
 }
 
+/**
+ * A deleted subcategory takes its limit along.
+ * @param {Pick<CategoryState, 'budgets'>} state @param {string} type @param {string} name @param {string} sub
+ */
+export function cascadeSubcategoryDelete(state, type, name, sub){
+  if(type==='expense') delete state.budgets[name+SUB_SEPARATOR+sub];
+}
+
 /** @param {CategoryState} state @param {string} name */
 function isListed(state, name){
   return Object.values(state.categories).some(list=>Array.isArray(list) && list.includes(name));

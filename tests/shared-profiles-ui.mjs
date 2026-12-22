@@ -79,6 +79,7 @@ export function writeBatch(){
   };
 }
 
+export async function runTransaction(db, fn){ const ops = []; const result = await fn({ get: (ref) => getDoc(ref), set(ref, data, opts){ ops.push(() => setDoc(ref, data, opts)); }, update(ref, data){ ops.push(() => updateDoc(ref, data)); } }); for (const op of ops) await op(); return result; }
 export async function updateDoc(ref, data){
   const existing = _docs.get(ref.path) || {};
   const merged = { ...existing };

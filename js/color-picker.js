@@ -8,11 +8,12 @@ import { nextRecurringDate } from './shift-money.js';
 import { findRecordedCharge, isValidRecurringAmount } from './tx-validation.js';
 import { renderFinance } from './analytics-csv.js';
 import { switchTab } from './app-init.js';
+import { MERGED_FIELDS, mergeValue } from './merge-fields.js';
 import { processAutoFillShifts, renderCalendar, renderFinanceChart, renderIncomeChart } from './calendar.js';
 import { DEFAULT_CATEGORIES, DEFAULT_SALARY_GOAL, DEFAULT_SHIFT_TYPES, DEFAULT_WALLETS, PALETTE, applyWidgetVisibility, compareTransactionsNewest, deleteField, getDoc, localDateStr, normalizeWallets, sanitizeWidgetOrder, setDoc, updateDoc, walletCurrency } from './core.js';
 import { renderDebt } from './debt.js';
 import { setFinanceType, updateTag } from './finance.js';
-import { batchWriteTransactions, createMissingTransactions, leaveSharedProfile, removeSharedMember, listSharedMembers, loadActiveProfileRole, loadTransactionsFromSubcollection, lsKey, redeemSharedInvite, saveActiveProfileId, saveProfilesMeta, setMemberRole, shareCurrentProfile, userDoc } from './firebase-sync.js';
+import { batchWriteTransactions, createMissingTransactions, leaveSharedProfile, removeSharedMember, listSharedMembers, loadActiveProfileRole, loadTransactionsFromSubcollection, lsKey, profileKey, redeemSharedInvite, runDocTransaction, saveActiveProfileId, saveProfilesMeta, setMemberRole, shareCurrentProfile, userDoc } from './firebase-sync.js';
 import { BUILTIN_AVATARS, renderProfileUI } from './goals-profile.js';
 import { renderNotifUI, saveNotifSettings } from './notifications.js';
 import { setCacheItem } from './privacy-cache.js';
@@ -68,9 +69,12 @@ const addProfile = async function(){
   renderProfilesUI();
 };
 
-/** @param {string} id */
-const renameProfile = async function(id){
-  const p=AppState.profilesMeta.list.find(x=>x.id===id); if(!p) return;
+/** @param {string|null} key profileKey() */
+const profileByKey=key=>AppState.profilesMeta.list.find(x=>profileKey(x)===key);
+
+/** @param {string} key */
+const renameProfile = async function(key){
+  const p=profileByKey(key); if(!p) return;
   const name=await uiPrompt(tr('profiles_rename_prompt'), p.name, tr('profiles_rename_title'));
   if(name===null) return;
   const clean=name.trim(); if(!clean) return;
@@ -79,9 +83,9 @@ const renameProfile = async function(id){
   renderProfilesUI();
 };
 
-/** @param {string} id */
-const openProfileAvatarPicker = function(id){
-  AppState.avatarPickTargetProfileId=id;
+/** @param {string} key */
+const openProfileAvatarPicker = function(key){
+  AppState.avatarPickTargetProfileKey=key;
   renderProfileAvatarPickerGrid();
   const modal=document.getElementById('profile-avatar-pick-modal');
   if(modal) modal.style.display='flex';
@@ -89,14 +93,14 @@ const openProfileAvatarPicker = function(id){
 
 function renderProfileAvatarPickerGrid(){
   const box=document.getElementById('profile-avatar-pick-grid'); if(!box) return;
-  const p=AppState.profilesMeta.list.find(x=>x.id===AppState.avatarPickTargetProfileId);
+  const p=profileByKey(AppState.avatarPickTargetProfileKey);
   box.innerHTML=BUILTIN_AVATARS.map(a=>`<div class="avatar-opt${p&&p.avatar==='builtin:'+a.id?' sel':''}" style="background:${a.gradient}" data-action="select-profile-avatar" data-avatar-id="${escapeHtml(a.id)}">${window.Icon(a.icon)}</div>`).join('');
   setupAccessibleClickableDivs(box);
 }
 
 /** @param {string} avatarId */
 const selectProfileAvatar = async function(avatarId){
-  const p=AppState.profilesMeta.list.find(x=>x.id===AppState.avatarPickTargetProfileId); if(!p) return;
+  const p=profileByKey(AppState.avatarPickTargetProfileKey); if(!p) return;
   p.avatar='builtin:'+avatarId;
   await saveProfilesMeta();
   const modal=document.getElementById('profile-avatar-pick-modal');
@@ -324,7 +328,7 @@ export function renderProfilesUI(){
     // tagged so it's clear this data isn't solely this account's own.
     const sharedBadge=isShared?`<span style="font-weight:800;font-size:13px;color:var(--accent2);text-transform:uppercase;letter-spacing:.04em;flex:0 0 auto;white-space:nowrap" data-i18n="profiles_shared_badge">Спільний</span>`:'';
     row.innerHTML=`
-      <div class="profile-row-avatar" style="background:${avatarBg};color:#fff;cursor:pointer" data-action="open-profile-avatar-picker" data-id="${escapeHtml(p.id)}">${avatarContent}</div>
+      <div class="profile-row-avatar" style="background:${avatarBg};color:#fff;cursor:pointer" data-action="open-profile-avatar-picker" data-id="${escapeHtml(profileKey(p))}">${avatarContent}</div>
       <div class="mgr-name-inline">${escapeHtml(p.name)}</div>
       ${sharedBadge}
       ${isActive
@@ -332,7 +336,7 @@ export function renderProfilesUI(){
         : `<button class="btn btn-ghost" style="padding:6px 12px;font-size:13px;flex:0 0 auto" data-action="switch-profile" data-id="${escapeHtml(p.id)}" ${isShared?`data-owner-uid="${escapeHtml(p.ownerUid)}"`:''}>${tr('profiles_switch_btn')}</button>`}
       <div class="profile-row-actions">
         ${!isShared ? `<button class="mgr-del" data-action="open-shared-members-manager" data-id="${escapeHtml(p.id)}" aria-label="${tr('profiles_members_btn')}">${window.Icon('people')}</button>` : ''}
-        <button class="mgr-del" data-action="rename-profile" data-id="${escapeHtml(p.id)}" aria-label="${tr('common_edit')}">${window.Icon('pencil')}</button>
+        <button class="mgr-del" data-action="rename-profile" data-id="${escapeHtml(profileKey(p))}" aria-label="${tr('common_edit')}">${window.Icon('pencil')}</button>
         ${isShared
           ? `<button class="mgr-del" data-action="leave-shared-profile" data-id="${escapeHtml(p.id)}" data-owner-uid="${escapeHtml(p.ownerUid)}" aria-label="${tr('profiles_leave_btn')}">${window.Icon('logout')}</button>`
           : `<button class="mgr-del" data-action="delete-profile" data-id="${escapeHtml(p.id)}">${tr('common_delete')}</button>`}
@@ -481,47 +485,90 @@ function syncedPayloads(){
   };
 }
 
+/** @type {('shifts'|'finance'|'debt')[]} */
+const SYNCED_DOCS=['shifts','finance','debt'];
+
+/**
+ * What to write of each doc, given what the cloud holds now. Settings lists
+ * (js/merge-fields.js) are joined with another device's edits; any other field
+ * changed here replaces the cloud's.
+ * @param {Record<string, import('firebase/firestore').DocumentSnapshot>} snaps
+ * @param {Record<string, any>} payloads
+ * @param {Record<string, Record<string, string>>} next
+ * @returns {{name: 'shifts'|'finance'|'debt', create: boolean, data: Record<string, any>}[]}
+ */
+function plannedWrites(snaps, payloads, next){
+  /** @type {{name: 'shifts'|'finance'|'debt', create: boolean, data: Record<string, any>}[]} */
+  const writes=[];
+  SYNCED_DOCS.forEach(name=>{
+    // A missing doc is created whole; an existing one gets only the fields
+    // that changed. updateDoc replaces each named top-level field as a
+    // whole (no deep merge, so a key removed from a map is removed) and
+    // leaves every other field alone — including any this client doesn't know.
+    if(!snaps[name].exists()){ writes.push({name, create:true, data:payloads[name]}); return; }
+    const before=syncedFields[name];
+    const data=snapshotChanges(before, next[name], payloads[name]);
+    if(name==='finance') MERGED_FIELDS.forEach(f=>{
+      if(!(f in data)) return;
+      const base=before[f]===undefined || before[f]==='undefined' ? null : JSON.parse(before[f]);
+      data[f]=mergeValue(base, data[f], snaps[name].data()?.[f]);
+    });
+    if(Object.keys(data).length) writes.push({name, create:false, data});
+  });
+  return writes;
+}
+
 async function fbSaveNow(){
   if(!AppState.currentUser) return;
   fbSetStatus('loading',tr('sync_saving'));
   try{
-    const [sChk,fChk,dChk]=await Promise.all([
-      getDoc(userDoc('shifts')), getDoc(userDoc('finance')), getDoc(userDoc('debt')),
-    ]);
-    /** @type {Record<string, number>} */
-    const remoteUpdatedAt={
-      shifts:  sChk.exists()?(sChk.data().updatedAt||0):0,
-      finance: fChk.exists()?(fChk.data().updatedAt||0):0,
-      debt:    dChk.exists()?(dChk.data().updatedAt||0):0,
-    };
-    const conflict=Object.keys(remoteUpdatedAt).some(k=>remoteUpdatedAt[k]>AppState.lastKnownUpdatedAt[k]);
-    if(conflict){
-      fbSetStatus('error',tr('sync_conflict'));
-      const overwrite=await uiConfirm(tr('sync_conflict_msg'), {title:tr('sync_conflict_title'), okText:tr('sync_conflict_overwrite'), cancelText:tr('sync_conflict_load_fresh')});
-      if(!overwrite){ await fbLoadNow(); return; }
-    }
     const now=Date.now();
-    const payloads=syncedPayloads();
-    const exists={shifts:sChk.exists(), finance:fChk.exists(), debt:dChk.exists()};
+    // The state as of now: an edit made while the save is under way is the next save's.
+    const payloads=structuredClone(syncedPayloads());
     /** @type {Record<string, Record<string, string>>} */
-    const next={shifts:{}, finance:{}, debt:{}};
-    await Promise.all(/** @type {('shifts'|'finance'|'debt')[]} */ (['shifts','finance','debt']).map(name=>{
-      /** @type {Record<string, any>} */
-      const payload=payloads[name];
-      next[name]=fieldSnapshot(payload, name);
-      // A missing doc is created whole; an existing one gets only the fields
-      // that changed. updateDoc replaces each named top-level field as a
-      // whole (no deep merge, so a key removed from a map is removed) and
-      // leaves every other field alone — including any this client doesn't know.
-      if(!exists[name]) return setDoc(userDoc(name), {...payload, updatedAt:now});
-      /** @type {Record<string, any>} */
-      const changed={};
-      Object.assign(changed, snapshotChanges(syncedFields[name], next[name], payload));
-      if(!Object.keys(changed).length) return null;
-      return updateDoc(userDoc(name), {...changed, updatedAt:now});
-    }));
+    const next={shifts:fieldSnapshot(payloads.shifts, 'shifts'), finance:fieldSnapshot(payloads.finance, 'finance'), debt:fieldSnapshot(payloads.debt, 'debt')};
+    const refs={shifts:userDoc('shifts'), finance:userDoc('finance'), debt:userDoc('debt')};
+    /** @type {Record<string, number>} */
+    let remoteUpdatedAt={};
+    /** @type {Set<string>} */
+    let written=new Set();
+    /** @param {import('firebase/firestore').DocumentSnapshot[]} list */
+    const plan=list=>{
+      const snaps={shifts:list[0], finance:list[1], debt:list[2]};
+      remoteUpdatedAt=Object.fromEntries(SYNCED_DOCS.map(name=>[name, snaps[name].data()?.updatedAt||0]));
+      const writes=plannedWrites(snaps, payloads, next);
+      written=new Set(writes.map(w=>w.name));
+      return writes;
+    };
+    const queueWrites=async()=>{
+      const writes=plan(await Promise.all(SYNCED_DOCS.map(name=>getDoc(refs[name]))));
+      await Promise.all(writes.map(w=>w.create ? setDoc(refs[w.name], {...w.data, updatedAt:now}) : updateDoc(refs[w.name], {...w.data, updatedAt:now})));
+    };
+    if(navigator.onLine===false) await queueWrites();
+    else{
+      try{
+        await runDocTransaction(async transaction=>{
+          const writes=plan(await Promise.all(SYNCED_DOCS.map(name=>transaction.get(refs[name]))));
+          writes.forEach(w=>{
+            if(w.create) transaction.set(refs[w.name], {...w.data, updatedAt:now});
+            else transaction.update(refs[w.name], {...w.data, updatedAt:now});
+          });
+        });
+      }catch(e){
+        // A transaction needs the server; the SDK keeps an ordinary write until it is back.
+        if(/** @type {any} */ (e)?.code!=='unavailable') throw e;
+        await queueWrites();
+      }
+    }
     syncedFields=next;
-    AppState.lastKnownUpdatedAt={shifts:now, finance:now, debt:now};
+    // Compared for equality, never by order: the devices' clocks differ.
+    const changedElsewhere=SYNCED_DOCS.some(name=>remoteUpdatedAt[name]!==AppState.lastKnownUpdatedAt[name]);
+    if(changedElsewhere){
+      fbSetStatus('ok',tr('sync_saved'));
+      await fbLoadNow({unlessEditing:true});
+      return;
+    }
+    SYNCED_DOCS.forEach(name=>{ if(written.has(name)) AppState.lastKnownUpdatedAt[name]=now; });
     fbSetStatus('ok',tr('sync_saved'));
   }catch(e){
     console.error(e);
@@ -625,8 +672,12 @@ function backfillCategories(){
   return changed;
 }
 
-/** @returns {Promise<void>} */
-export async function fbLoadNow(){
+/**
+ * @param {{unlessEditing?: boolean}} [opts] unlessEditing: leave the screen alone when
+ *   something was changed here while the data was loading; that edit's own save loads again.
+ * @returns {Promise<void>}
+ */
+export async function fbLoadNow({unlessEditing=false}={}){
   if(!AppState.currentUser) return;
   fbSetStatus('loading',tr('sync_loading'));
   try{
@@ -635,6 +686,7 @@ export async function fbLoadNow(){
     // subcollection path, not its contents), so it runs in parallel with
     // the other three doc reads rather than after them.
     const [sS,fS,dS,subTx]=await Promise.all([getDoc(userDoc('shifts')),getDoc(userDoc('finance')),getDoc(userDoc('debt')),loadTransactionsFromSubcollection()]);
+    if(unlessEditing && AppState.fbTimer!=null) return;
     const sData=sS.exists()?sS.data():null;
     const fData=fS.exists()?fS.data():null;
     AppState.shifts=sData?(sData.data||{}):{};

@@ -56,6 +56,8 @@ export default [
         atob: "readonly",
         Element: "readonly",
         HTMLElement: "readonly",
+        HTMLInputElement: "readonly",
+        structuredClone: "readonly",
         self: "readonly",
         globalThis: "readonly",
         importScripts: "readonly",

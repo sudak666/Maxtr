@@ -34,6 +34,29 @@ class BankQuickSaveTest {
         assertNull(BankQuickSaveReceiver.confidentCategory(three, cats, true, "Apteka 9"))
     }
 
+    // Audit 2026-12-22, BNK-2: 23:50's payment tapped in the morning landed on the next day.
+    @Test fun aPushKeepsItsOwnDay() {
+        val zone = java.time.ZoneId.systemDefault()
+        val at = LocalDate.of(2026, 12, 20).atTime(23, 50).atZone(zone).toInstant().toEpochMilli()
+        val now = LocalDate.of(2026, 12, 21).atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals("2026-12-20", BankNotificationListener.dateFor(at, now))
+        assertEquals("2026-12-21", BankNotificationListener.dateFor(null, now))
+    }
+
+    @Test fun theSameSuggestionIsOneOperation() {
+        val push = TxPrefill(isIncome = false, amount = 50.0, currency = "UAH", comment = "АТБ", at = 1_000L)
+        assertEquals(BankQuickSaveReceiver.operationId(7, push), BankQuickSaveReceiver.operationId(7, push))
+        org.junit.Assert.assertNotEquals(BankQuickSaveReceiver.operationId(7, push), BankQuickSaveReceiver.operationId(7, push.copy(at = 2_000L)))
+        org.junit.Assert.assertNotEquals(BankQuickSaveReceiver.operationId(7, push.copy(at = null)), BankQuickSaveReceiver.operationId(7, push.copy(at = null)))
+    }
+
+    @Test fun theSameTextAnotherDayIsAnotherPurchase() {
+        val day = 24 * 60 * 60 * 1000L
+        org.junit.Assert.assertTrue(BankNotificationListener.isRepost(0L, 60_000L, sameNotification = false))
+        org.junit.Assert.assertTrue(BankNotificationListener.isRepost(0L, day, sameNotification = true))
+        org.junit.Assert.assertFalse(BankNotificationListener.isRepost(0L, day, sameNotification = false))
+    }
+
     @Test fun merchantKeyIsFirstWord() {
         assertEquals("apteka", BankQuickSaveReceiver.merchantKey("Apteka AGP 56 KIYEV UA"))
         assertNull(BankQuickSaveReceiver.merchantKey("UA"))
