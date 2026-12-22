@@ -187,7 +187,8 @@ service cloud.firestore {
         && d.amount > 0
         && d.amount < 1000000000
         && d.date is string
-        && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        // A real month and a day it can have.
+        && d.date.matches('^[0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|[12][0-9]))$')
         && nullableString(d, 'category', 120)
         && nullableString(d, 'subcategory', 120)
         && nullableString(d, 'comment', 500)

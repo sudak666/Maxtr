@@ -8,7 +8,7 @@ import { isOverBudget, isValidRecurringAmount } from './tx-validation.js';
 import { computeWalletBalances, renderFinance } from './analytics-csv.js';
 import { switchTab } from './app-init.js';
 import { renderCalendar, renderFinanceChart, renderIncomeChart } from './calendar.js';
-import { cascadeCategoryDelete, cascadeCategoryRename } from './category-cascade.js';
+import { cascadeCategoryDelete, cascadeCategoryRename, cascadeSubcategoryDelete } from './category-cascade.js';
 import { openColorPicker, saveConfigLocal, saveDebtLocal, saveLocal, saveRecurringLocal, scheduleSave } from './color-picker.js';
 import { CURRENCY_LIST, MAIN_CURRENCIES, PALETTE, SEED_RATES, roundRate, applyWidgetOrder, applyWidgetVisibility, categoryColor, categoryIcon, convertCurrency, currencySymbol, localDateStr, shiftType, subKey, toBase, walletById } from './core.js';
 import { maybeRefreshCryptoTop } from './dashboard-widgets.js';
@@ -288,6 +288,10 @@ export const updateWallet = function(id,field,value){
   const w=walletById(id); if(!w) return;
   if(field==='name') w.name=String(value).trim()||tr('wallets_default_name');
   else if(field==='openingBalance') w.openingBalance=parseFloat(String(value))||0;
+  else if(field==='currency' && String(value)!==(w.currency||'UAH') && walletInUse(id)){
+    // The amounts of its operations would silently become another currency.
+    showToast(tr('wallet_currency_locked'),'warning'); renderWalletsList(); return;
+  }
   else if(field==='currency'){ w.currency=String(value); const code=String(value); if(code!=='UAH' && AppState.currencyRates[code]===undefined) AppState.currencyRates[code]=SEED_RATES[code]||1; }
   else /** @type {any} */ (w)[field]=value;
   saveConfigLocal(); scheduleSave();
@@ -838,6 +842,7 @@ const deleteSubcategory = async function(idx,si){
   const list=AppState.categories[AppState.catMgrType]; const name=list&&list[idx]; if(!name) return;
   const subs=AppState.subcategories[subKey(AppState.catMgrType,name)]; if(!subs||subs[si]===undefined) return;
   if(!(await uiConfirm(tr('cat_delete_subcat_confirm'),{title:tr('cat_delete_subcat_title'),okText:tr('common_delete'),danger:true}))) return;
+  cascadeSubcategoryDelete(AppState, AppState.catMgrType, name, subs[si]);
   subs.splice(si,1);
   saveConfigLocal(); scheduleSave();
   renderCategoriesList();

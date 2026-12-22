@@ -38,7 +38,9 @@ data class TxPrefill(val isIncome: Boolean, val amount: Double, val currency: St
  * settings (Settings → Сповіщення → «Операції з банківських сповіщень»).
  */
 class BankNotificationListener : NotificationListenerService() {
-    private val seen = LinkedHashSet<String>()
+    /** Text of a push to when it was last seen and which notification it was. */
+    private val seen = LinkedHashMap<String, Seen>()
+    private data class Seen(val at: Long, val postedAs: String)
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!BankNotificationParser.isPaymentNotification(sbn.packageName, sbn.notification?.channelId)) return
@@ -50,12 +52,18 @@ class BankNotificationListener : NotificationListenerService() {
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()
         // Banks re-post/update the same notification; suggest each payment once.
         val dedupeKey = "${sbn.packageName}|$title|$text"
-        if (!seen.add(dedupeKey)) return
-        if (seen.size > 50) seen.remove(seen.first())
-        val suggestion = BankNotificationParser.parse(sbn.packageName, title, text) ?: return
+        // The same text a day later is another purchase, not a repeat: the same
+        // shop and sum, from a bank that writes no balance.
         val now = System.currentTimeMillis()
+        val postedAs = "${sbn.key}|${sbn.notification?.`when` ?: 0L}"
+        val last = seen.remove(dedupeKey)
+        seen[dedupeKey] = Seen(now, postedAs)
+        if (seen.size > 50) seen.remove(seen.keys.first())
+        if (last != null && isRepost(last.at, now, last.postedAs == postedAs)) return
+        val suggestion = BankNotificationParser.parse(sbn.packageName, title, text) ?: return
+        val notificationId = "$dedupeKey|$postedAs".hashCode()
         if (BankNotificationParser.isPhonePay(sbn.packageName)) {
-            suggestPhonePay(suggestion, dedupeKey.hashCode(), now)
+            suggestPhonePay(suggestion, notificationId, now)
             return
         }
         if (!suggestion.isIncome) {
@@ -85,7 +93,7 @@ class BankNotificationListener : NotificationListenerService() {
             suggest(this, suggestion.copy(merchant = route, account = from), pair.id, now, transfer = true, targetAccount = to, bank = fromBank, targetBank = toBank)
             return
         }
-        val id = dedupeKey.hashCode()
+        val id = notificationId
         recent += Recent(sbn.packageName, suggestion, now, id)
         // Google Pay got there first (its push came over 90 s before the bank's):
         // the bank's suggestion replaces it, unless it was already saved.
@@ -147,7 +155,15 @@ class BankNotificationListener : NotificationListenerService() {
         /** The push's time for a new operation's createdAt, or now when it is missing or implausible. */
         fun createdAtFor(at: Long?, now: Long = System.currentTimeMillis()): Long =
             at?.takeIf { it in (now - MAX_PUSH_AGE_MS)..now } ?: now
+
+        /** The day of the payment, by the push's own time: a push of 23:50 tapped in the morning is yesterday's (BNK-2). */
+        fun dateFor(at: Long?, now: Long = System.currentTimeMillis()): String =
+            java.time.Instant.ofEpochMilli(createdAtFor(at, now)).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+
+        private const val REPOST_WINDOW_MS = 10 * 60 * 1000L
         private const val PAIR_WINDOW_MS = 3 * 60 * 1000L
+
+        internal fun isRepost(lastAt: Long, now: Long, sameNotification: Boolean): Boolean = sameNotification || now - lastAt <= REPOST_WINDOW_MS
 
         fun isEnabled(context: Context): Boolean =
             NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
@@ -316,7 +332,10 @@ class BankNotificationListener : NotificationListenerService() {
             val profileId = app.activeProfileStore.getActiveProfileId(uid)
             val owner = app.activeProfileStore.getActiveProfileOwnerUid(uid)
             val learned = app.settingsStore.bankCardWallets(owner ?: uid, profileId).first()
-            return WalletMatcher.ambiguous(app.financeRepository.wallets.first(), s.account, bank, learned, s.currency)
+            val wallets = app.financeRepository.wallets.first()
+            // Nor a payment in another currency than the card's: its real sum is only in the form.
+            if (WalletMatcher.pick(wallets, s.account, bank, s.currency, learned)?.currency != s.currency) return true
+            return WalletMatcher.ambiguous(wallets, s.account, bank, learned, s.currency)
         }
 
         private suspend fun autoSaveCategory(app: RytmApplication, s: BankSuggestion): String? {

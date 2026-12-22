@@ -1,6 +1,6 @@
 // Plain-node tests for js/debt-pace.js. Run: node tests/debt-pace.mjs
 import assert from 'node:assert/strict';
-import { debtPace, finishDate, whatIfPayment } from '../js/debt-pace.js';
+import { debtPace, finishDate, whatIfPayment, entriesWithAmount, entriesWithout } from '../js/debt-pace.js';
 
 // One early lump, then ~monthly small payments — same shape as Android's DebtPaceTest.
 const entries = [
@@ -31,4 +31,17 @@ assert.equal(finishDate(250, 100, 30, 0), 90 * 86400000);
 assert.equal(whatIfPayment(108), 250);
 assert.equal(whatIfPayment(36), 80);
 assert.equal(whatIfPayment(1234), 2500);
+// MON-8: deleting or correcting a payment recounts the later balances (same cases as Android's DebtRecountTest).
+const loan = [{ id: 1, amount: '100', balance: 900 }, { id: 2, amount: '200', balance: 700 }];
+const balances = (list) => list && list.map((e) => [e.id, e.balance]);
+assert.deepEqual(balances(entriesWithout(1000, loan, 1)), [[2, 800]]);
+assert.deepEqual(balances(entriesWithout(1000, loan, 2)), [[1, 900]]);
+// A balance typed by hand stays, and so does what follows it.
+const anchored = [...loan, { id: 3, amount: '50', balance: 640 }, { id: 4, amount: '40', balance: 600 }];
+assert.deepEqual(balances(entriesWithout(1000, anchored, 1)), [[2, 800], [3, 640], [4, 600]]);
+const kinds = [loan[0], { id: 2, amount: '20', balance: 920, kind: 'interest' }, { id: 3, amount: '-120', balance: 800, kind: 'adjust' }];
+assert.deepEqual(balances(entriesWithout(1000, kinds, 1)), [[2, 1020], [3, 900]]);
+assert.deepEqual(balances(entriesWithAmount(1000, loan, 1, '150')), [[1, 850], [2, 650]]);
+assert.deepEqual(balances(entriesWithAmount(1000, loan, 1, '')), [[1, 900], [2, 700]]);
+assert.equal(entriesWithAmount(1000, [{ id: 1, amount: '100', balance: 777 }], 1, '150'), null);
 console.log('debt-pace: OK');

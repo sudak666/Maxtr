@@ -120,6 +120,16 @@ await check('transaction doc with non-positive amount rejected', setDoc(doc(asA,
 await check('transaction doc with malformed date rejected', setDoc(doc(asA, `users/${uidA}/max_tracker/finance/transactions/226`), {
   id: 226, type: 'expense', amount: 100, currency: 'UAH', date: '15.07.2026',
 }), 'deny');
+for (const date of ['2026-99-99', '2026-13-01', '2026-00-10', '2026-07-32', '2026-06-31', '2026-02-30']) {
+  await check(`transaction doc with impossible date ${date} rejected`, setDoc(doc(asA, `users/${uidA}/max_tracker/finance/transactions/228`), {
+    id: 228, type: 'expense', amount: 100, currency: 'UAH', date,
+  }), 'deny');
+}
+for (const date of ['2026-01-31', '2026-10-31', '2026-11-30', '2028-02-29']) {
+  await check(`transaction doc dated ${date} accepted`, setDoc(doc(asA, `users/${uidA}/max_tracker/finance/transactions/229`), {
+    id: 229, type: 'expense', amount: 100, currency: 'UAH', date,
+  }), 'allow');
+}
 await check('transfer transaction missing target fields rejected', setDoc(doc(asA, `users/${uidA}/max_tracker/finance/transactions/227`), {
   id: 227, type: 'transfer', amount: 100, currency: 'UAH', date: '2026-07-15', wallet: 'w1',
 }), 'deny');

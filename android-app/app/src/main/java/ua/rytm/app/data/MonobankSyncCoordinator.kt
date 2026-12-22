@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class MonobankSyncState(
@@ -25,6 +26,8 @@ data class MonobankSyncState(
 class MonobankSyncCoordinator(
     private val repository: MonobankRepository,
     private val appScope: CoroutineScope,
+    /** Whether this data owner's profile is the one Room holds now. */
+    private val isActiveProfile: suspend (String, String) -> Boolean = { _, _ -> true },
 ) {
     private val _state = MutableStateFlow(MonobankSyncState())
     val state: StateFlow<MonobankSyncState> = _state.asStateFlow()
@@ -36,8 +39,10 @@ class MonobankSyncCoordinator(
         _state.value = MonobankSyncState(running = true, profileKey = key)
         job = appScope.launch {
             val outcome = runCatching {
-                repository.sync(uid, profileId, connection) { p -> _state.update { it.copy(progress = p) } }
+                repository.sync(uid, profileId, connection, stillActive = { isActiveProfile(uid, profileId) }) { p -> _state.update { it.copy(progress = p) } }
             }
+            if (!isActive) return@launch // stop() has already cleared the state
+            if (outcome.exceptionOrNull() is kotlinx.coroutines.CancellationException) { _state.value = MonobankSyncState(); return@launch }
             _state.value = MonobankSyncState(
                 running = false,
                 profileKey = key,
@@ -45,6 +50,13 @@ class MonobankSyncCoordinator(
                 error = outcome.exceptionOrNull(),
             )
         }
+    }
+
+    /** The local cache is about to change hands: the rest of the statements would land in another profile. */
+    fun stop() {
+        job?.cancel()
+        job = null
+        _state.value = MonobankSyncState()
     }
 
     /** Clears a finished result/error once the UI has shown it. */

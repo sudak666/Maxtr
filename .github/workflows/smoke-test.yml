@@ -69,6 +69,9 @@ jobs:
       - name: Test category rename and delete cascade
         run: node tests/category-cascade.mjs
 
+      - name: Test joining simultaneous settings edits
+        run: node tests/merge-fields.mjs
+
       - name: Run smart-insights tests
         run: node tests/smart-insights.mjs
 

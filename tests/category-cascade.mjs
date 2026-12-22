@@ -1,6 +1,6 @@
 // Pure Node test of js/category-cascade.js (audit 2026-12-22, MON-3/MON-4).
 import assert from 'node:assert/strict';
-import { cascadeCategoryDelete, cascadeCategoryRename } from '../js/category-cascade.js';
+import { cascadeCategoryDelete, cascadeCategoryRename, cascadeSubcategoryDelete } from '../js/category-cascade.js';
 
 const seed = () => ({
   categories: { income: ['Інше'], expense: ['Інше', 'Їжа'] },
@@ -20,6 +20,13 @@ const seed = () => ({
   assert.deepEqual(s.categoryIcons, { 'Інше': 'gift', 'Продукти': 'cart' });
   assert.equal(s.recurring[0].category, 'Продукти');
   assert.equal(s.autoRules[0].category, 'Продукти');
+}
+{ // P3-1: a deleted subcategory takes its limit along; an income namesake has none.
+  const s = seed();
+  cascadeSubcategoryDelete(s, 'income', 'Інше', 'Кава');
+  assert.deepEqual(s.budgets, seed().budgets);
+  cascadeSubcategoryDelete(s, 'expense', 'Інше', 'Кава');
+  assert.deepEqual(s.budgets, { 'Інше': 500, 'Їжа': 900, 'Їжа › Кафе': 200 });
 }
 { // Income rename leaves the expense namesake's limits and icon alone.
   const s = seed();
@@ -47,4 +54,4 @@ const seed = () => ({
   assert.deepEqual(s.budgets, { 'Їжа': 900, 'Їжа › Кафе': 200 });
   assert.equal(s.categoryIcons['Інше'], undefined);
 }
-console.log('4 category cascade checks passed');
+console.log('5 category cascade checks passed');

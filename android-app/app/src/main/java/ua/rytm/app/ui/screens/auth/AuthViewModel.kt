@@ -274,6 +274,7 @@ class AuthViewModel : ViewModel() {
                 return@launch
             }
             app.pinStore.removePin(uid)
+            app.financeDoc.forgetAccount(uid)
             app.database.clearAllProfileScopedTables()
             auth.signOut()
             isDeletingAccount = false

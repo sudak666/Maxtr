@@ -272,6 +272,20 @@ class CashForecastTest {
         assertEquals("Борг Роману", f.events[0].label)
     }
 
+    // Audit 2026-12-22, MON-7: the loan's payment and the recurring one for it were both taken off.
+    @Test fun aLoanAlsoKeptAsARecurringPaymentIsPlannedOnce() {
+        val wallet = ua.rytm.app.ui.screens.finance.Wallet(id = "w", name = "Картка", colorHex = 0xFF3AA7BF, openingBalance = 50_000.0)
+        val until = LocalDate.parse("2026-12-05")
+        val debt = loan(dueDate = "2026-11-20", paidOn = "20.10.2026")
+        fun planned(r: Recurring) = CashForecast.forProfile(listOf(wallet), emptyList(), listOf(r), today, until, usd, debts = listOf(debt)).events.map { it.amountUah }
+        val same = Recurring("r", TxType.EXPENSE, 6_800.0, "Борги", "w", "monthly", "2026-11-21", true, "", 21)
+        assertEquals(listOf(-6_800.0), planned(same))
+        // A paused one, another day or another sum is a different payment.
+        assertEquals(listOf(-6_720.0), planned(same.copy(active = false)))
+        assertEquals(2, planned(same.copy(nextDate = "2026-11-28", anchorDay = 28)).size)
+        assertEquals(2, planned(same.copy(amount = 3_000.0)).size)
+    }
+
     @Test fun loanPlansSkipWhatIsNotAMonthlyPaymentIOwe() {
         assertTrue(CashForecast.loanPlans(listOf(loan(owed = true), loan(monthly = false), loan(left = 0.0)), today, usd).isEmpty())
         assertEquals(30.0, CashForecast.loanPlans(listOf(loan(left = 30.0)), today, usd).single().amount / 42, 0.001)

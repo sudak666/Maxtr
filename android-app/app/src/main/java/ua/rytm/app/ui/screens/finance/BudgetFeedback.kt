@@ -8,6 +8,35 @@ fun budgetExceededFeedback(category: String, limit: Double?, existingMonthAmount
     return if (isOverBudget(spent, limit)) BudgetExceededFeedback(category, spent, limit) else null
 }
 
+/**
+ * The first limit the just [saved] expenses broke: each category, then its
+ * subcategory. A split entry is several operations, so all its parts count.
+ * [counted] is every stored operation of the wallets that count in statistics
+ * and [countsIn] says whether a saved one does; [inMonth] is the current
+ * financial month. (Until 2026-12-22 the subcategory check sat behind an
+ * `else null ?:` and never ran: audit MON-2.)
+ */
+fun brokenLimit(
+    saved: List<Transaction>,
+    counted: List<Transaction>,
+    budgets: Map<String, Double>,
+    countsIn: (Transaction) -> Boolean,
+    inMonth: (String) -> Boolean,
+    toUah: (Double, String) -> Double,
+): BudgetExceededFeedback? {
+    val fresh = saved.filter { it.type == TxType.EXPENSE && countsIn(it) && inMonth(it.date) }
+    val savedIds = saved.mapTo(HashSet()) { it.id }
+    val before = counted.filter { it.id !in savedIds && it.type == TxType.EXPENSE && inMonth(it.date) }
+    fun check(label: String, key: String, same: (Transaction) -> Boolean) = budgetExceededFeedback(
+        label, budgets[key], before.filter(same).map { toUah(it.amount, it.currency) }, fresh.filter(same).sumOf { toUah(it.amount, it.currency) },
+    )
+    return fresh.firstNotNullOfOrNull { t -> check(t.category, t.category) { it.category == t.category } }
+        ?: fresh.firstNotNullOfOrNull { t ->
+            val sub = t.subcategory ?: return@firstNotNullOfOrNull null
+            check("${t.category}: $sub", ua.rytm.app.data.subBudgetKey(t.category, sub)) { it.category == t.category && it.subcategory == sub }
+        }
+}
+
 /** Compared in kopecks: 16.10 + 70.20 as Doubles is 86.30000000000001, not over an 86.30 limit. Same rule as the PWA and the push sweep. */
 fun isOverBudget(spent: Double, limit: Double): Boolean = Math.round(spent * 100) > Math.round(limit * 100)
 

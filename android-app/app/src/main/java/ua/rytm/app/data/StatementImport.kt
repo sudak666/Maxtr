@@ -12,7 +12,10 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
-data class StatementRow(val date: String, val time: String, val details: String, val amount: Double)
+data class StatementRow(val date: String, val time: String, val details: String, val amount: Double) {
+    /** A file with dates only gets midnight ([GenericStatement]) or nothing here. */
+    val hasTime: Boolean get() = time.isNotBlank() && time != "00:00:00"
+}
 const val MONO_PACKAGE = "com.ftband.mono"
 const val PUMB_PACKAGE = "com.fuib.android.spot.online"
 
@@ -83,7 +86,8 @@ data class StatementPlan(val added: List<TransactionEntity>, val corrected: List
 /**
  * Turns a statement into new transactions. Ids are deterministic, so importing
  * the same file twice adds nothing; an existing operation of the same type,
- * date and amount (a bank-push quick-add) also counts as already there, and
+ * date and amount in the same wallet (a bank-push quick-add), or a transfer
+ * out of or into it, also counts as already there, and
  * one within a few percent in the same wallet (a foreign purchase pushed at an
  * estimate) takes the statement's amount instead of getting a twin
  * ([NearAmountMatch]); so does a row of an earlier statement for the same
@@ -100,28 +104,46 @@ fun Statement.toTransactions(
 ): StatementPlan {
     val target = wallet ?: WalletMatcher.pick(wallets, cardLast4, bankPackage, "UAH") ?: wallets.firstOrNull() ?: return StatementPlan(emptyList(), emptyList())
     val ids = existing.mapTo(HashSet()) { it.id }
-    val taken = existing.groupingBy { Triple(it.type, it.date.take(10), it.amount) }.eachCount().toMutableMap()
+    // Two identical rows (a file without times: two 50 ₴ coffees) are two
+    // operations; the second and later ones get their own ids.
+    val repeats = HashMap<String, Int>()
+    val rowIds = rows.map { row ->
+        val base = statementId(row.date, row.time, row.amount, row.details)
+        val n = repeats.merge(base, 1, Int::plus)!!
+        if (n == 1) base else statementId(row.date, row.time, row.amount, "${row.details}|#$n")
+    }
+    val ownIds = rowIds.toSet()
+    // What this wallet already holds, by day and signed amount: its incomes and
+    // expenses, and either side of a transfer. A cash purchase of the same sum
+    // is another wallet's; a row this file already explains by id is not free.
+    val taken = HashMap<Triple<Boolean, String, Long>, Int>()
+    existing.filter { it.id !in ownIds }.forEach { t ->
+        val day = t.date.take(10)
+        if (t.walletId == target.id) taken.merge(Triple(t.type == TxType.INCOME, day, cents(t.amount)), 1, Int::plus)
+        if (t.type == TxType.TRANSFER && t.targetWalletId == target.id) taken.merge(Triple(true, day, cents(t.targetAmount ?: t.amount)), 1, Int::plus)
+    }
     val correctedIds = HashSet<String>()
     val corrected = mutableListOf<TransactionEntity>()
-    val added = rows.mapNotNull { row ->
+    val added = rows.mapIndexedNotNull { index, row ->
         val type = if (row.amount > 0) TxType.INCOME else TxType.EXPENSE
         val amount = kotlin.math.abs(row.amount)
-        val id = statementId(row.date, row.time, row.amount, row.details)
-        if (id in ids) return@mapNotNull null
+        val id = rowIds[index]
+        if (id in ids) return@mapIndexedNotNull null
         // The same operation in an earlier statement, still held at another amount
         // (date, time and details give the same id): it takes the posted amount.
-        val held = existing.firstOrNull {
-            it.id.startsWith("stmt_") && it.id !in correctedIds && it.type == type &&
+        // Without a time that would be any other purchase in the shop that day.
+        val held = if (!row.hasTime) null else existing.firstOrNull {
+            it.id.startsWith("stmt_") && it.id !in ownIds && it.id !in correctedIds && it.type == type &&
                 it.id == statementId(row.date, row.time, if (type == TxType.INCOME) it.amount else -it.amount, row.details)
         }
         if (held != null) {
             correctedIds += held.id
             corrected += held.copy(amount = amount).toEntity()
-            return@mapNotNull null
+            return@mapIndexedNotNull null
         }
-        val key = Triple(type, row.date, amount)
+        val key = Triple(type == TxType.INCOME, row.date, cents(amount))
         val same = taken[key] ?: 0
-        if (same > 0) { taken[key] = same - 1; return@mapNotNull null }
+        if (same > 0) { taken[key] = same - 1; return@mapIndexedNotNull null }
         val near = NearAmountMatch.closest(
             existing.filter {
                 it.id !in correctedIds && NearAmountMatch.mayCorrect(it.id, it.monobankId) && it.type == type &&
@@ -132,7 +154,7 @@ fun Statement.toTransactions(
         if (near != null) {
             correctedIds += near.id
             corrected += near.copy(amount = amount).toEntity()
-            return@mapNotNull null
+            return@mapIndexedNotNull null
         }
         val cats = categories[type].orEmpty()
         val category = BankQuickSaveReceiver.confidentCategory(existing, cats, type == TxType.INCOME, row.details)
@@ -144,6 +166,8 @@ fun Statement.toTransactions(
     }
     return StatementPlan(added, corrected)
 }
+
+private fun cents(amount: Double): Long = Math.round(amount * 100)
 
 private fun statementId(date: String, time: String, signedAmount: Double, details: String): String =
     "stmt_" + MessageDigest.getInstance("SHA-256").digest("$date $time|$signedAmount|$details".toByteArray())

@@ -146,5 +146,57 @@ fun rechainedEntries(entries: List<DebtEntry>, oldStart: Double, newStart: Doubl
     }
 }
 
-/** A payment removed by a swipe, kept until its undo bar closes. */
-data class DeletedEntry(val debtId: Long, val entry: DebtEntry)
+private fun cents(value: Double): Double = kotlin.math.round(value * 100) / 100
+
+/**
+ * The entries after [index] whose balance was counted from the one before it,
+ * each moved by [delta]. The first one that does not match its own amount was
+ * typed from the lender's statement: it and everything after it stay.
+ */
+private fun Debt.shiftedAfter(index: Int, delta: Double): List<DebtEntry> {
+    if (kotlin.math.abs(delta) < 0.005) return emptyList()
+    val shifted = mutableListOf<DebtEntry>()
+    var before = entries[index].balance
+    for (e in entries.drop(index + 1)) {
+        val change = e.signedChange() ?: break
+        if (kotlin.math.abs(before + change - e.balance) >= 0.005) break
+        before = e.balance
+        shifted += e.copy(balance = cents(e.balance + delta))
+    }
+    return shifted
+}
+
+private fun Debt.balanceBefore(index: Int): Double = if (index == 0) startAmount else entries[index - 1].balance
+
+/**
+ * The later entries whose balance changes when entry [id] is deleted: the loan
+ * is owed that payment again (audit 2026-12-22, MON-8; mirrored in
+ * js/debt-pace.js, keep them in step).
+ */
+fun Debt.shiftedByDeleting(id: Long): List<DebtEntry> {
+    val index = entries.indexOfFirst { it.id == id }
+    if (index < 0) return emptyList()
+    return shiftedAfter(index, balanceBefore(index) - entries[index].balance)
+}
+
+/**
+ * Entry [id] with a new [amount] and the later ones it moves, or null when its
+ * balance did not follow from its amount (typed by hand): then only the amount
+ * changes. Counted from the loan as it was when the edit began, since an edit
+ * is saved on every keystroke; an amount that is not a number yet moves nothing.
+ */
+fun Debt.recountedByAmount(id: Long, amount: String): List<DebtEntry>? {
+    val index = entries.indexOfFirst { it.id == id }
+    if (index < 0) return null
+    val entry = entries[index]
+    val old = entry.signedChange() ?: return null
+    if (kotlin.math.abs(balanceBefore(index) + old - entry.balance) >= 0.005) return null
+    val delta = (entry.copy(amount = amount).signedChange() ?: old) - old
+    val later = shiftedAfter(index, delta).associateBy { it.id }
+    return listOf(entry.copy(amount = amount, balance = cents(entry.balance + delta))) +
+        // Also the ones this keystroke leaves alone: an earlier one may have moved them.
+        entries.drop(index + 1).map { later[it.id] ?: it }
+}
+
+/** A payment removed by a swipe, kept until its undo bar closes; [shifted] are the later entries as they were. */
+data class DeletedEntry(val debtId: Long, val entry: DebtEntry, val shifted: List<DebtEntry> = emptyList())

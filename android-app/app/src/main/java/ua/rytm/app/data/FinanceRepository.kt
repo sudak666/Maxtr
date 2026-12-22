@@ -235,8 +235,10 @@ class FinanceRepository(private val db: RytmDatabase) {
         return true
     }
 
-    suspend fun deleteSubcategory(type: TxType, categoryName: String, name: String) {
+    /** Its limit goes too, or it would come back with a subcategory of the same name. */
+    suspend fun deleteSubcategory(type: TxType, categoryName: String, name: String) = db.withTransaction {
         db.subcategoryDao().deleteOne(type.name, categoryName, name)
+        if (type == TxType.EXPENSE) db.budgetDao().deleteByCategory(subBudgetKey(categoryName, name))
     }
 
     // Mirrors js/settings-managers.js's selectCategoryIcon(): sets a manual
@@ -361,10 +363,12 @@ class FinanceRepository(private val db: RytmDatabase) {
         .toSet()
 
     /**
-     * Moves every operation and recurring payment of [from] to [to] before the
-     * wallet is deleted. Returns the changed transactions for the cloud write.
+     * Moves every operation and recurring payment of [from] to [to] and deletes
+     * [from]. Its opening balance and its goals go along (audit 2026-12-22,
+     * MON-6): the capital used to change by the opening balance. Returns the
+     * changed transactions for the cloud write.
      */
-    suspend fun moveWalletOperations(from: String, to: String): List<TransactionEntity> {
+    suspend fun moveWalletAndDelete(from: String, to: String): List<TransactionEntity> = db.withTransaction {
         val moved = db.transactionDao().usingWallet(from).map {
             it.copy(
                 walletId = if (it.walletId == from) to else it.walletId,
@@ -373,7 +377,12 @@ class FinanceRepository(private val db: RytmDatabase) {
         }
         if (moved.isNotEmpty()) db.transactionDao().insertAll(moved)
         db.recurringDao().usingWallet(from).forEach { db.recurringDao().update(it.copy(walletId = to)) }
-        return moved
+        db.goalDao().getAllOnce().filter { it.walletId == from }.forEach { db.goalDao().update(it.copy(walletId = to)) }
+        val wallets = db.walletDao().getAllOnce()
+        val opening = wallets.firstOrNull { it.id == from }?.openingBalance ?: 0.0
+        wallets.firstOrNull { it.id == to }?.let { db.walletDao().update(it.copy(openingBalance = kotlin.math.round((it.openingBalance + opening) * 100) / 100)) }
+        db.walletDao().deleteById(from)
+        moved
     }
 
     suspend fun replaceWallets(wallets: List<Wallet>) {

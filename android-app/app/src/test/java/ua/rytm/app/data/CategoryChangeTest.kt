@@ -2,12 +2,6 @@ package ua.rytm.app.data
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.google.firebase.firestore.CollectionReference
-import com.google.firebase.firestore.DocumentReference
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
-import io.mockk.every
-import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -37,25 +31,15 @@ class CategoryChangeTest {
     private lateinit var repo: FinanceRepository
     private lateinit var sync: CategoriesSyncRepository
 
-    private val firestore = mockk<FirebaseFirestore>()
-    private val finance = mockk<DocumentReference>(relaxed = true)
-    private val txDocs = mutableMapOf<String, DocumentReference>()
-    private val written = mutableListOf<Map<String, Any?>>()
+    private val cloud = FakeFinanceCloud()
+    private val txDocs get() = cloud.txDocs
+    private val written get() = cloud.written
 
     @Before fun setUp() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), RytmDatabase::class.java)
             .allowMainThreadQueries().build()
         repo = FinanceRepository(db)
-        sync = CategoriesSyncRepository(db, firestore)
-        val transactions = mockk<CollectionReference>()
-        every { transactions.document(any()) } answers { txDocs.getOrPut(firstArg()) { mockk(relaxed = true) } }
-        every { firestore.collection("users").document("u").collection("max_tracker").document("finance") } returns finance
-        every { finance.collection("transactions") } returns transactions
-        every { finance.set(any(), any<SetOptions>()) } answers {
-            @Suppress("UNCHECKED_CAST")
-            written += firstArg<Any>() as Map<String, Any?>
-            mockk(relaxed = true)
-        }
+        sync = CategoriesSyncRepository(db, cloud.financeDoc())
     }
 
     @After fun tearDown() = db.close()
@@ -85,7 +69,7 @@ class CategoryChangeTest {
         assertEquals(setOf("t1"), txDocs.keys)
         verify(exactly = 1) { txDocs.getValue("t1").update(match<Map<String, Any?>> { it.keys == setOf("category", "updatedAt") && it["category"] == "Продукти" }) }
         verify(exactly = 0) { txDocs.getValue("t1").set(any()) }
-        verify(exactly = 0) { firestore.batch() }
+        verify(exactly = 0) { cloud.firestore.batch() }
     }
 
     @Test fun renamingSendsLimitsRecurringAndRules() = runTest {
@@ -102,7 +86,7 @@ class CategoryChangeTest {
         seed()
         sync.saveCategoryChange("u", DEFAULT_PROFILE_ID, repo.deleteCategory("f"))
         assertTrue(txDocs.isEmpty())
-        verify(exactly = 0) { firestore.batch() }
+        verify(exactly = 0) { cloud.firestore.batch() }
         assertFalse("recurring" in written.single())
         assertFalse("Їжа" in (written.single()["budgets"] as Map<*, *>))
     }

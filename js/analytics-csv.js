@@ -460,9 +460,11 @@ export function renderFinance(){
   // computed the same way renderFinanceChart() computes its monthly totals.
   const now=new Date();
   const curMonth=financialMonth();
+  // Up to today, same as Android: an operation dated ahead is not spent yet.
+  const todayIso=localDateStr();
   let monthInc=0,monthExp=0;
   AppState.transactions.forEach(t=>{
-    if(!curMonth.has(t.date)||!inStats(t)) return;
+    if(!curMonth.has(t.date)||t.date>todayIso||!inStats(t)) return;
     if(t.type==='income') monthInc+=toBase(t.amount,t.currency||'UAH');
     else if(t.type==='expense') monthExp+=toBase(t.amount,t.currency||'UAH');
   });

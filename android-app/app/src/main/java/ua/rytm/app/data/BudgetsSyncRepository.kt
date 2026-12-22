@@ -1,10 +1,5 @@
 package ua.rytm.app.data
 
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
-import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import ua.rytm.app.data.local.BudgetEntity
 import ua.rytm.app.data.local.RytmDatabase
 
@@ -13,20 +8,13 @@ import ua.rytm.app.data.local.RytmDatabase
 // (js/state.js's AppState.budgets, `Record<expenseCategoryName, number>` —
 // confirmed by reading js/settings-managers.js's updateBudget(), no type
 // prefix needed since only EXPENSE categories can have a budget on either
-// platform — see BudgetEntity's own doc comment). Uses SetOptions.merge()
-// touching only `budgets`/`updatedAt`, same safety rule as every other
-// synced field on the shared `finance` doc.
-class BudgetsSyncRepository(private val db: RytmDatabase, private val firestore: FirebaseFirestore) {
-    private val saveMutex = Mutex()
-
-    private fun financeDocRef(uid: String, profileId: String) =
-        firestore.collection("users").document(uid).collection("max_tracker").document(profileDocName("finance", profileId))
+// platform — see BudgetEntity's own doc comment). Goes through
+// FinanceDoc, same as every other list on the shared `finance` doc.
+class BudgetsSyncRepository(private val db: RytmDatabase, private val doc: FinanceDoc) {
 
     suspend fun syncBudgetsOnSignIn(uid: String, profileId: String = DEFAULT_PROFILE_ID) {
-        val docRef = financeDocRef(uid, profileId)
-        val snapshot = docRef.get().await()
-        val remoteBudgets = snapshot.get("budgets") as? Map<*, *>
-        if (snapshot.exists() && remoteBudgets != null) {
+        val remoteBudgets = doc.read(uid, profileId)["budgets"] as? Map<*, *>
+        if (remoteBudgets != null) {
             // Remote wins on cold sign-in — same bootstrap direction as every other synced domain.
             val entities = remoteBudgets.mapNotNull { (category, amount) ->
                 val name = category as? String ?: return@mapNotNull null
@@ -34,17 +22,15 @@ class BudgetsSyncRepository(private val db: RytmDatabase, private val firestore:
                 if (value > 0) BudgetEntity(category = name, amount = value) else null
             }
             db.budgetDao().replaceAll(entities)
+            doc.synced(uid, profileId, "budgets", entities.associate { it.category to it.amount })
         } else {
             // First-time account (no finance doc yet, or one predating budgets syncing) —
             // push this device's local budgets up as the seed.
-            val local = db.budgetDao().getAllOnce()
-            val remoteMap = local.associate { it.category to it.amount }
-            docRef.setFields(mapOf("budgets" to remoteMap, "updatedAt" to System.currentTimeMillis())).enqueue()
+            doc.seed(uid, profileId, local())
         }
     }
 
-    suspend fun saveBudgetsSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
-        val budgets = db.budgetDao().getAllOnce().associate { it.category to it.amount }
-        financeDocRef(uid, profileId).setFields(mapOf("budgets" to budgets, "updatedAt" to System.currentTimeMillis())).enqueue()
-    }
+    suspend fun local(): Map<String, Any?> = mapOf("budgets" to db.budgetDao().getAllOnce().associate { it.category to it.amount })
+
+    suspend fun saveBudgetsSnapshot(uid: String, profileId: String = DEFAULT_PROFILE_ID) = doc.save(uid, profileId, local())
 }

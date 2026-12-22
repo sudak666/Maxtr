@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import ua.rytm.app.R
 import ua.rytm.app.RytmApplication
@@ -42,7 +44,16 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
             try {
                 withTimeout(9_000) {
                     when (intent.action) {
-                        ACTION_SAVE -> save(context, app, intent)
+                        // One at a time, and each suggestion once: a second tap
+                        // before the buttons went away saved the payment twice.
+                        ACTION_SAVE -> saveMutex.withLock {
+                            val key = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0) to intent.getLongExtra(BankNotificationListener.EXTRA_PREFILL_AT, 0L)
+                            if (key !in handled) {
+                                save(context, app, intent)
+                                handled += key
+                                if (handled.size > 50) handled.remove(handled.first())
+                            }
+                        }
                         ACTION_UNDO -> undo(context, app, intent)
                     }
                 }
@@ -71,17 +82,19 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
         val learned = app.settingsStore.bankCardWallets(path.first, path.second).first()
         val wallet = WalletMatcher.pick(app.financeRepository.wallets.first(), prefill.account, prefill.bank, prefill.currency, learned)
             ?: return openForm(context, intent)
+        // 10 $ on a hryvnia card is not 10 ₴: the user types what really left it (audit 2026-12-22, BNK-1).
+        if (wallet.currency != prefill.currency) return openForm(context, intent)
         val type = if (prefill.isIncome) TxType.INCOME else TxType.EXPENSE
-        val today = LocalDate.now().toString()
+        val date = BankNotificationListener.dateFor(prefill.at)
         // A recurring payment already recorded this charge (a subscription):
         // the push confirms it with the real amount and date instead of adding
         // a second entry (RecurringBankMatch, owner 2026-12-06).
         val all = app.financeRepository.transactions.first()
         val occurrence = ua.rytm.app.data.RecurringBankMatch.occurrenceFor(
-            all.map { it.toMatchEntry() }, type.name, wallet.id, prefill.amount, today, category, prefill.comment,
+            all.map { it.toMatchEntry() }, type.name, wallet.id, prefill.amount, date, category, prefill.comment,
         )?.let { hit -> all.firstOrNull { it.id == hit.id } }
         if (occurrence != null) {
-            val confirmed = occurrence.copy(amount = prefill.amount, date = today)
+            val confirmed = occurrence.copy(amount = prefill.amount, date = date)
             app.transactionsSyncRepository.saveTransaction(path.first, path.second, confirmed.toEntity())
             app.financeRepository.upsertTransaction(confirmed)
             notifySaved(context, notifId, confirmed, wallet.name, previous = occurrence)
@@ -89,9 +102,9 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
         }
         val me = FirebaseAuth.getInstance().currentUser
         val tx = Transaction(
-            id = java.util.UUID.randomUUID().toString(),
+            id = operationId(notifId, prefill),
             type = type,
-            amount = prefill.amount, currency = wallet.currency, date = today,
+            amount = prefill.amount, currency = wallet.currency, date = date,
             walletId = wallet.id, category = category, subcategory = subcategoryFor(app, prefill.isIncome, prefill.comment, category),
             comment = prefill.comment?.takeIf { it.isNotBlank() },
             // The push's time, not the tap's: an income tapped after a later purchase still came first.
@@ -190,6 +203,13 @@ class BankQuickSaveReceiver : BroadcastReceiver() {
         const val EXTRA_PREV_DATE = "ua.rytm.app.bank.PREV_DATE"
         private const val UNDO_WINDOW_MS = 10 * 60 * 1000L
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val saveMutex = Mutex()
+        private val handled = LinkedHashSet<Pair<Int, Long>>()
+
+        /** The same suggestion always gives the same operation, also after the process was restarted between two taps. */
+        internal fun operationId(notifId: Int, prefill: TxPrefill): String =
+            if (prefill.at == null) java.util.UUID.randomUUID().toString()
+            else java.util.UUID.nameUUIDFromBytes("push|$notifId|${prefill.at}|${prefill.amount}".toByteArray()).toString()
 
         /**
          * Up to three one-tap categories for a suggestion, best guess first:

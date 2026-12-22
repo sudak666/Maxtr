@@ -542,6 +542,32 @@ await test('sweepToken: a shared-profile entry reads its data from the owner\'s 
   assert.equal(tokenDoc.ref._written.profileState.default, undefined);
 });
 
+await test('sweepToken: a joined profile that is its owner\'s default one is swept next to the member\'s own default (ACC-1)', async () => {
+  const notif = { enabled: true, time: '00:00', timeZone: 'UTC' };
+  const rest = { wallets: [], budgets: {}, categories: {}, recurring: [], currencyRates: {} };
+  const docs = new Map([
+    ['users/m3/max_tracker/profiles_meta', { list: [{ id: 'default', name: 'Я' }, { id: 'default', name: 'Дім', kind: 'shared', ownerUid: 'o3' }] }],
+    ['users/m3/max_tracker/finance', { notifSettings: notif, data: [], ...rest }],
+    ['users/o3/max_tracker/shared_members', { members: ['o3', 'm3'] }],
+    ['users/o3/max_tracker/finance', { notifSettings: notif, data: [], ...rest }],
+  ]);
+  const run = async () => {
+    const tokenDoc = fakeTokenDoc('m3', { token: 't' });
+    const sent = [];
+    await sweepToken(fakeDb(docs), async (token, title, body, type) => { sent.push({ body, type }); return { ok: true, invalid: false }; }, tokenDoc, NOW);
+    return { sent, state: tokenDoc.ref._written.profileState };
+  };
+  const both = await run();
+  assert.equal(both.sent.length, 1);
+  assert.match(both.sent[0].body, /Я, Дім/);
+  assert.deepEqual(Object.keys(both.state).sort(), ['default', 'o3|default']);
+  // Logged in the member's own profile only: the shared one still needs its reminder.
+  docs.set('users/m3/max_tracker/finance', { notifSettings: notif, ...rest, data: [{ date: '2026-07-15', type: 'expense', amount: 1, currency: 'UAH' }] });
+  const one = await run();
+  assert.equal(one.sent.length, 1);
+  assert.deepEqual(Object.keys(one.state), ['o3|default']);
+});
+
 await test('sweepToken: a shared-profile budget-exceeded push reads spending from the owner\'s transactions', async () => {
   const memberUid = 'member2';
   const ownerUid = 'owner2';

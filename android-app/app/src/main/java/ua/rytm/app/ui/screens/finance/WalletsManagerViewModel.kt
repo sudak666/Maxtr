@@ -29,13 +29,14 @@ class WalletsManagerViewModel(
     private val repository: FinanceRepository,
     private val syncRepository: FinanceSyncRepository,
     private val recurringSyncRepository: ua.rytm.app.data.RecurringSyncRepository,
+    private val goalsSyncRepository: ua.rytm.app.data.GoalsSyncRepository,
     private val uid: String,
     private val profileId: String,
 ) : ViewModel() {
 
     companion object {
-        fun factory(repository: FinanceRepository, syncRepository: FinanceSyncRepository, recurringSyncRepository: ua.rytm.app.data.RecurringSyncRepository, uid: String, profileId: String) = viewModelFactory {
-            initializer { WalletsManagerViewModel(repository, syncRepository, recurringSyncRepository, uid, profileId) }
+        fun factory(repository: FinanceRepository, syncRepository: FinanceSyncRepository, recurringSyncRepository: ua.rytm.app.data.RecurringSyncRepository, goalsSyncRepository: ua.rytm.app.data.GoalsSyncRepository, uid: String, profileId: String) = viewModelFactory {
+            initializer { WalletsManagerViewModel(repository, syncRepository, recurringSyncRepository, goalsSyncRepository, uid, profileId) }
         }
     }
 
@@ -80,7 +81,12 @@ class WalletsManagerViewModel(
     }
 
     fun changeCurrency(wallet: Wallet, currency: String) {
-        mutateAndSync { repository.updateWallet(wallet.copy(currency = currency)) }
+        if (currency == wallet.currency) return
+        mutateAndSync {
+            // Only the label would change: 1 000 ₴ of operations would become 1 000 $ (audit 2026-12-22, MON-5).
+            if (repository.isWalletInUse(wallet.id)) errorMessageRes = R.string.wallet_currency_locked
+            else repository.updateWallet(wallet.copy(currency = currency))
+        }
     }
 
     fun changeColor(wallet: Wallet, colorHex: Long) {
@@ -147,12 +153,13 @@ class WalletsManagerViewModel(
         viewModelScope.launch {
             mutationMutex.withLock {
                 try {
-                    val moved = ua.rytm.app.data.LocalWriteLock.mutex.withLock {
-                        repository.moveWalletOperations(request.walletId, targetId).also { repository.deleteWallet(request.walletId) }
+                    ua.rytm.app.data.LocalWriteLock.mutex.withLock {
+                        val moved = repository.moveWalletAndDelete(request.walletId, targetId)
+                        syncRepository.saveMovedTransactions(uid, profileId, moved)
+                        recurringSyncRepository.saveRecurringSnapshot(uid, profileId)
+                        goalsSyncRepository.saveGoalsSnapshot(uid, profileId)
+                        syncRepository.saveWalletsSnapshot(uid, profileId)
                     }
-                    syncRepository.saveMovedTransactions(uid, profileId, moved)
-                    recurringSyncRepository.saveRecurringSnapshot(uid, profileId)
-                    syncRepository.saveWalletsSnapshot(uid, profileId)
                 } catch (_: Exception) {
                     errorMessageRes = R.string.common_save_retry
                 }
@@ -162,7 +169,7 @@ class WalletsManagerViewModel(
 
     private fun mutateAndSync(mutation: suspend () -> Unit) {
         viewModelScope.launch {
-            mutationMutex.withLock {
+            mutationMutex.withLock { ua.rytm.app.data.LocalWriteLock.mutex.withLock {
                 val before = repository.walletSnapshot()
                 try {
                     mutation()
@@ -171,7 +178,7 @@ class WalletsManagerViewModel(
                     repository.replaceWallets(before)
                     errorMessageRes = R.string.common_save_retry
                 }
-            }
+            } }
         }
     }
 }

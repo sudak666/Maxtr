@@ -31,6 +31,21 @@ export function userDoc(name){
   return doc(db,'users',ownerUid,DCOL,docName);
 }
 /**
+ * The member list of one profile. The default profile's docs have no suffix:
+ * `shared_members@default` never existed, so joining or leaving one failed.
+ * @param {string} ownerUid
+ * @param {string} profileId
+ */
+function sharedMembersDoc(ownerUid, profileId){
+  return doc(db,'users',ownerUid,DCOL, profileId && profileId!=='default' ? `shared_members@${profileId}` : 'shared_members');
+}
+/**
+ * Every account's own profile may be called `default`, so an id alone does not
+ * tell someone's shared profile from one's own.
+ * @param {{id: string, kind?: string, ownerUid?: string}} p
+ */
+export function profileKey(p){ return p.kind==='shared' ? `${p.ownerUid}|${p.id}` : p.id; }
+/**
  * @param {string} name
  * @returns {string | null}
  */
@@ -102,18 +117,18 @@ export async function loadProfilesMeta(){
  * Writes the profile list. The local copy is loaded once, so a profile the
  * Android app added meanwhile would vanish from a whole-list write: entries
  * only the server has are kept, unless this save is the one removing them.
- * @param {string[]} [removedIds]
+ * @param {string[]} [removedKeys] profileKey() of each
  * @returns {Promise<void>}
  */
-export async function saveProfilesMeta(removedIds=[]){
+export async function saveProfilesMeta(removedKeys=[]){
   const ref=userDoc('profiles_meta');
   try{
     const snap=await getDoc(ref);
     const remote=snap.exists() ? snap.data()?.list : null;
     if(Array.isArray(remote)){
-      const have=new Set(AppState.profilesMeta.list.map(p=>p.id));
+      const have=new Set(AppState.profilesMeta.list.map(profileKey));
       remote.forEach((/** @type {any} */ p)=>{
-        if(p && p.id && !have.has(p.id) && !removedIds.includes(p.id)) AppState.profilesMeta.list.push(p);
+        if(p && p.id && !have.has(profileKey(p)) && !removedKeys.includes(profileKey(p))) AppState.profilesMeta.list.push(p);
       });
     }
   }catch(e){ console.warn('profiles_meta re-read failed', e); }
@@ -171,7 +186,7 @@ export async function shareCurrentProfile(){
   if(!snap.exists()){
     await setDoc(membersRef, {members:[AppState.currentUser.uid], updatedAt:Date.now()}, {merge:false});
   }
-  const profile=AppState.profilesMeta.list.find(p=>p.id===AppState.activeProfileId);
+  const profile=AppState.profilesMeta.list.find(p=>p.id===AppState.activeProfileId && p.kind!=='shared');
   const code=generateInviteCode();
   await setDoc(doc(db,'profile_invites',code), {
     ownerUid: AppState.currentUser.uid,
@@ -217,7 +232,7 @@ export async function redeemSharedInvite(rawCode){
   if(!invite.expiresAt || invite.expiresAt<Date.now()) return {ok:false, reason:'expired'};
   try{
     await updateDoc(inviteRef, {usedBy: AppState.currentUser.uid});
-    await updateDoc(doc(db,'users',invite.ownerUid,DCOL,`shared_members@${invite.profileId}`), {
+    await updateDoc(sharedMembersDoc(invite.ownerUid, invite.profileId), {
       members: arrayUnion(AppState.currentUser.uid),
       updatedAt: Date.now(),
       lastJoinInviteCode: code,
@@ -248,12 +263,12 @@ export async function redeemSharedInvite(rawCode){
  */
 export async function leaveSharedProfile(ownerUid, profileId){
   if(!AppState.currentUser) throw new Error('not-authenticated');
-  await updateDoc(doc(db,'users',ownerUid,DCOL,`shared_members@${profileId}`), {
+  await updateDoc(sharedMembersDoc(ownerUid, profileId), {
     members: arrayRemove(AppState.currentUser.uid),
     updatedAt: Date.now(),
   });
   AppState.profilesMeta.list=AppState.profilesMeta.list.filter(p=>!(p.kind==='shared' && p.id===profileId && p.ownerUid===ownerUid));
-  await saveProfilesMeta([profileId]);
+  await saveProfilesMeta([profileKey({id:profileId, kind:'shared', ownerUid})]);
 }
 
 // ── GRANULAR PERMISSIONS (a later session) ──────────────────────
@@ -300,8 +315,7 @@ export async function loadActiveProfileRole(){
  */
 export async function listSharedMembers(profileId){
   if(!AppState.currentUser) throw new Error('not-authenticated');
-  const name = profileId && profileId!=='default' ? `shared_members@${profileId}` : 'shared_members';
-  const snap=await getDoc(doc(db,'users',AppState.currentUser.uid,DCOL,name));
+  const snap=await getDoc(sharedMembersDoc(AppState.currentUser.uid, profileId));
   if(!snap.exists()) return null;
   const data=snap.data();
   return {members:data.members||[], roles:data.roles||{}};
@@ -320,8 +334,7 @@ export async function listSharedMembers(profileId){
 export async function setMemberRole(profileId, memberUid, role){
   if(!AppState.currentUser) throw new Error('not-authenticated');
   if(AppState.activeProfileOwnerUid) throw new Error('only the profile owner can change member roles');
-  const name = profileId && profileId!=='default' ? `shared_members@${profileId}` : 'shared_members';
-  const ref=doc(db,'users',AppState.currentUser.uid,DCOL,name);
+  const ref=sharedMembersDoc(AppState.currentUser.uid, profileId);
   const snap=await getDoc(ref);
   const data=snap.exists() ? snap.data() : {members:[AppState.currentUser.uid]};
   const roles={...(data.roles||{}), [memberUid]: role};
@@ -338,8 +351,7 @@ export async function removeSharedMember(profileId, memberUid){
   if(!AppState.currentUser) throw new Error('not-authenticated');
   if(AppState.activeProfileOwnerUid) throw new Error('only the profile owner can remove members');
   if(memberUid===AppState.currentUser.uid) return;
-  const name = profileId && profileId!=='default' ? `shared_members@${profileId}` : 'shared_members';
-  const ref=doc(db,'users',AppState.currentUser.uid,DCOL,name);
+  const ref=sharedMembersDoc(AppState.currentUser.uid, profileId);
   const snap=await getDoc(ref);
   if(!snap.exists()) return;
   const data=snap.data();
@@ -452,6 +464,16 @@ export async function batchWriteTransactions(txs){
   }
 }
 /**
+ * Reads and writes in one server transaction. Fails with `unavailable` offline.
+ * @template T
+ * @param {(transaction: import('firebase/firestore').Transaction) => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+export async function runDocTransaction(fn){
+  const { runTransaction }=await import('https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js');
+  return runTransaction(db, fn);
+}
+/**
  * Writes only the transactions whose doc doesn't exist yet. Recurring
  * occurrences have deterministic ids shared with Android, so one Android
  * already created (and maybe edited) must not be overwritten from here.
@@ -462,11 +484,10 @@ export async function batchWriteTransactions(txs){
 export async function createMissingTransactions(txs){
   if(!txs.length) return [];
   const entries=txs.map(t=>({ref:txDocRef(t.id),value:{...t,updatedAt:Date.now()}}));
-  const { runTransaction }=await import('https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js');
   const saved=[];
   for(let i=0;i<entries.length;i+=100){
     const batch=entries.slice(i,i+100);
-    saved.push(...await runTransaction(db, transaction=>writeMissingRecurringTransactions(transaction,batch)));
+    saved.push(...await runDocTransaction(transaction=>writeMissingRecurringTransactions(transaction,batch)));
   }
   return saved;
 }

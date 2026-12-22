@@ -116,8 +116,9 @@ class CategoriesManagerViewModel(
     }
 
     fun deleteSubcategory(categoryName: String, name: String) {
-        mutateAndSync(syncRepository::saveSubcategoriesSnapshot) {
-            repository.deleteSubcategory(activeType, categoryName, name)
+        val type = activeType
+        mutateAndSync({ u, p -> syncRepository.saveCategoryChange(u, p, FinanceRepository.CategoryChange(budgets = type == TxType.EXPENSE)) }) {
+            repository.deleteSubcategory(type, categoryName, name)
             true
         }
     }
