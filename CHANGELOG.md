@@ -8,6 +8,10 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **Agent instructions corrected after `/doctor prompt-audit` (2026-12-22)** — owner: «Зроби і злий».
+  - Left over from the split (#1089): the `reviewer` agent now also reads the matching `.claude/rules/*.md`, and dangling «below»/«under Architecture» references name their file.
+  - Stale facts: `checker` pointed at a missing `npm run check`; three visible PWA tabs, not four or five; typecheck runs four strict/loose configs; removed `link-phone` and `renderAvatarPicker`. `design.md` recommended an inline `onclick` for color swatches, which the CSP blocks; now `data-action="open-color-picker"`.
+  - `functions/index.js`: a comment only, so no functions redeploy is needed.
 - **CLAUDE.md split into path-scoped rules (2026-12-22)** — owner asked for an audit of the agent instructions against the Opus 5.6 guidance, then «продовжуй».
   - Root `CLAUDE.md` went from ~103k to ~11k characters. Details moved verbatim to `.claude/rules/{pwa,design,backend,android,testing}.md`, which Claude Code loads when it works with matching files (checked: opening `firestore.rules` loads `backend.md`). Code comments citing a CLAUDE.md section still resolve through the index at its end.
   - Reworded on purpose: chat replies are short but readable, and the outdated «Android stays unmerged» exception is now «a successful local build first». The Codex division of labor moved to `AGENTS.md`. Docs only, nothing deployed.
