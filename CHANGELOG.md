@@ -8,6 +8,10 @@ Working log, newest first. Older months are archived per month in `docs/changelo
 - [2026-08](docs/changelog/2026-08.md)
 - [2026-07](docs/changelog/2026-07.md)
 
+- **Dependabot batch merged, functions redeployed (2026-12-22)** — owner: «Так, мерджи».
+  - #1085 (web dev deps: eslint 10.17.0, typescript 7.1.2, vite), #1086 (functions: firebase-admin 14.7.0, firebase-functions 7.4.1, google-auth-library 11.4.1), #1087 (Android: core-ktx 1.20.0, KSP 2.3.16). All 5 CI checks green on each; squash-merged without rebases (separate directories).
+  - `firebase deploy --only functions --project maxtr-c238f` from a clean detached worktree at `origin/main` bb135932 (`npm ci` first): all 8 functions updated. Hosting not redeployed (#1085 is build tooling only; the next Hosting deploy picks it up).
+  - #1087 reaches phones with the next AAB (vc101).
 - **2.33.0 (vc100) AAB built (2026-12-19)** — owner: «а де ааб».
   - Contents: vc99 plus #1083 (shift type color picker, below). Minor bump: a visible new option.
   - Built with `./gradlew bundleRelease` in a clean worktree from `main` 54d2b872 plus this PR. Upload key SHA-256 `7C:A2:AF:88…` (checked with `keytool -printcert -jarfile`), manifest carries 2.33.0 / `ua.rytm.app`.
