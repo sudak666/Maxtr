@@ -21,7 +21,10 @@ class AutoRulesSyncRepository(private val db: RytmDatabase, private val firestor
         }) else save(uid, profileId)
     }
     suspend fun save(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
-        val rules = db.autoRuleDao().getAllOnce().map { mapOf("id" to it.id, "type" to it.type.lowercase(), "keyword" to it.keyword, "category" to it.category) }
+        val rules = db.autoRuleDao().getAllOnce().map { it.toRemoteMap() }
         ref(uid, profileId).setFields(mapOf("autoRules" to rules, "updatedAt" to System.currentTimeMillis())).enqueue()
     }
 }
+
+internal fun AutoRuleEntity.toRemoteMap(): Map<String, Any?> =
+    mapOf("id" to id, "type" to type.lowercase(), "keyword" to keyword, "category" to category)

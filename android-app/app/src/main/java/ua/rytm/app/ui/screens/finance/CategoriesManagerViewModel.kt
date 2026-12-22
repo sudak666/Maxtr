@@ -16,6 +16,7 @@ import ua.rytm.app.data.CategoriesSyncRepository
 import androidx.annotation.StringRes
 import ua.rytm.app.R
 import ua.rytm.app.data.FinanceRepository
+import ua.rytm.app.data.LocalWriteLock
 import ua.rytm.app.data.local.CategoryEntity
 import ua.rytm.app.data.subKey
 
@@ -150,8 +151,10 @@ class CategoriesManagerViewModel(
             errorMessageRes = R.string.category_exists
             return
         }
-        mutateAndSync(syncRepository::saveAllCategorySnapshots) {
-            repository.renameCategory(id, activeType, clean)
+        var change = FinanceRepository.CategoryChange()
+        val type = activeType
+        mutateAndSync({ u, p -> syncRepository.saveCategoryChange(u, p, change) }) {
+            change = repository.renameCategory(id, type, clean)
             true
         }
     }
@@ -169,29 +172,31 @@ class CategoriesManagerViewModel(
     }
 
     fun deleteCategory(id: String) {
-        mutateAndSync(syncRepository::saveAllCategorySnapshots) {
-            repository.deleteCategory(id)
+        var change = FinanceRepository.CategoryChange()
+        mutateAndSync({ u, p -> syncRepository.saveCategoryChange(u, p, change) }) {
+            change = repository.deleteCategory(id)
             true
         }
     }
 
     private fun mutateAndSync(save: suspend (String, String) -> Unit, mutate: suspend () -> Boolean) {
         viewModelScope.launch {
-            mutationMutex.withLock {
+            // Also keeps a realtime sync from landing between the edit and its write.
+            mutationMutex.withLock { LocalWriteLock.mutex.withLock {
                 val categoriesBefore = repository.categorySnapshot()
                 val subcategoriesBefore = repository.subcategorySnapshot()
                 val iconsBefore = repository.categoryIconSnapshot()
                 val budgetsBefore = repository.categoryBudgetSnapshot()
                 val recurringBefore = repository.categoryRecurringSnapshot()
                 val transactionsBefore = repository.categoryTransactionSnapshot()
-                if (!mutate()) return@withLock
+                if (!mutate()) return@launch
                 runCatching { save(uid, profileId) }.onFailure {
                     repository.restoreCategoryMutationSnapshot(
                         categoriesBefore, subcategoriesBefore, iconsBefore, budgetsBefore, recurringBefore, transactionsBefore,
                     )
                     errorMessageRes = R.string.categories_sync_failed
                 }
-            }
+            } }
         }
     }
 }

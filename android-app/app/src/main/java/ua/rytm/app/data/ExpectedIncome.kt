@@ -19,7 +19,8 @@ import kotlin.math.abs
  * shifts pays 30 or 31 thousand) and related by category or a word of the
  * name, or within 5 % whatever its category (a bank push saved as «Інше»).
  * Each operation covers one occurrence, the earliest occurrence first, so two
- * salaries a month never share one payment. Daily incomes are still recorded
+ * salaries a month never share one payment, not even after the first one's
+ * date has moved on to the next month. Daily incomes are still recorded
  * on their date ([isExpected]).
  *
  * The PWA (js/color-picker.js processRecurring) skips these incomes too and
@@ -79,7 +80,13 @@ object ExpectedIncome {
         if (plans.isEmpty()) return emptyMap()
         val incomes = entries.filter { it.type.equals("INCOME", ignoreCase = true) }
         val taken = HashSet<String>()
-        val cursor = plans.associate { it.id to it.nextDate }.toMutableMap()
+        // Occurrences before the stored date are settled, but their payments may
+        // still lie inside another plan's window: an advance paid on the 15th
+        // would pass for the salary of the 30th once its own date moved on to
+        // the next month. So each plan starts from the earliest occurrence that
+        // could have been paid within anyone's window, and only claims money there.
+        val horizon = plans.minOf { it.nextDate.minusDays(earlyDays(it.frequency)) }
+        val cursor = plans.associate { it.id to firstClaim(it, horizon) }.toMutableMap()
         val steps = HashMap<String, Int>()
         val keep = HashMap<String, LocalDate>()
         val received = plans.associate { it.id to mutableListOf<Pair<LocalDate, LocalDate>>() }
@@ -88,6 +95,12 @@ object ExpectedIncome {
             // The earliest occurrence of all plans goes first: it takes its money before a later one can.
             val plan = plans.filter { it.id !in out }.minByOrNull { cursor.getValue(it.id) } ?: break
             val d = cursor.getValue(plan.id)
+            if (d.isBefore(plan.nextDate)) {
+                cover(plan, d, incomes, taken)?.let { taken += it.id }
+                val next = nextRecurringDate(d, plan.frequency, plan.anchor)
+                cursor[plan.id] = minOf(next, plan.nextDate)
+                continue
+            }
             val closed = d.plusDays(lateDays(plan.frequency)).isBefore(today)
             if (!closed && plan.id !in keep) keep[plan.id] = d
             val hit = cover(plan, d, incomes, taken)
@@ -101,9 +114,22 @@ object ExpectedIncome {
                 taken += hit.id
                 received.getValue(plan.id) += d to hit.date
             }
-            cursor[plan.id] = nextRecurringDate(d, plan.frequency, plan.anchorDay ?: plan.nextDate.dayOfMonth)
+            cursor[plan.id] = nextRecurringDate(d, plan.frequency, plan.anchor)
         }
         return out
+    }
+
+    private val Plan.anchor: Int get() = anchorDay ?: nextDate.dayOfMonth
+
+    private fun firstClaim(plan: Plan, horizon: LocalDate): LocalDate {
+        var d = plan.nextDate
+        var steps = 0
+        while (steps++ < GUARD) {
+            val before = previousRecurringDate(d, plan.frequency, plan.anchor)
+            if (before.plusDays(lateDays(plan.frequency)).isBefore(horizon)) break
+            d = before
+        }
+        return d
     }
 
     private fun cover(plan: Plan, d: LocalDate, incomes: List<Entry>, taken: Set<String>): Entry? {

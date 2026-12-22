@@ -44,7 +44,7 @@ class RecurringSyncRepository(private val db: RytmDatabase, private val firestor
     }
 }
 
-private fun RecurringEntity.toRemoteMap(): Map<String, Any?> = listOfNotNull<Pair<String, Any?>>(
+internal fun RecurringEntity.toRemoteMap(): Map<String, Any?> = listOfNotNull<Pair<String, Any?>>(
     "id" to id,
     "type" to type.lowercase(),
     "amount" to amount,

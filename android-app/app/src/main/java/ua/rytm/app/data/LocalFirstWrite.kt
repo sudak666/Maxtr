@@ -33,6 +33,15 @@ internal fun Task<*>.enqueue() {
     }
 }
 
+/** [enqueue] for an `update()` of a doc another device may have deleted: then there is nothing left to change. */
+internal fun Task<*>.enqueueUnlessDeleted() {
+    addOnFailureListener { e ->
+        if ((e as? com.google.firebase.firestore.FirebaseFirestoreException)?.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.NOT_FOUND) return@addOnFailureListener
+        android.util.Log.w("RytmSync", "Queued write rejected", e)
+        SyncWriteErrors.report(e)
+    }
+}
+
 /**
  * Serializes "edit Room + snapshot it to Firestore" against realtime syncs
  * that overwrite Room from the server. Without it a realtime sync triggered

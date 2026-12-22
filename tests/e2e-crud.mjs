@@ -273,6 +273,37 @@ async function main() {
     if ((await row.count()) !== 0) throw new Error(`expected the transaction row to be gone after delete, found ${await row.count()}`);
     console.log('[ok] delete: confirming the dialog removes the transaction from the list');
 
+    // ── CATEGORY RENAME ── an income category that shares its name with an
+    // expense one must not take that one's limit; its own auto-rule follows
+    // (audit 2026-12-22, MON-3/MON-4).
+    await page.evaluate(() => {
+      const s = window.__RYTM_TEST_HOOKS__.AppState;
+      for (const t of ['income', 'expense']) if (!s.categories[t].includes('Інше')) s.categories[t].push('Інше');
+      s.budgets['Інше'] = 500;
+      s.autoRules.push({ id: 'rule_e2e', type: 'income', keyword: 'x', category: 'Інше' });
+      const act = (action, data = {}) => {
+        const b = document.createElement('button');
+        Object.assign(b.dataset, { action, ...data });
+        document.body.append(b); b.click(); b.remove();
+      };
+      act('open-categories-manager');
+      act('set-cat-mgr-type', { type: 'income' });
+      act('open-cat-action-menu', { idx: String(s.categories.income.indexOf('Інше')) });
+      act('cat-action-edit');
+    });
+    await page.waitForSelector('#ui-dialog', { state: 'visible' });
+    await page.fill('#ui-dlg-input', 'Різне e2e');
+    await page.click('#ui-dlg-ok');
+    await page.waitForTimeout(200);
+    const renamed = await page.evaluate(() => {
+      const s = window.__RYTM_TEST_HOOKS__.AppState;
+      return { income: s.categories.income.includes('Різне e2e'), expense: s.categories.expense.includes('Інше'), limit: s.budgets['Інше'], moved: s.budgets['Різне e2e'], rule: s.autoRules.find((r) => r.id === 'rule_e2e').category };
+    });
+    if (!renamed.income || !renamed.expense || renamed.limit !== 500 || renamed.moved !== undefined || renamed.rule !== 'Різне e2e') {
+      throw new Error(`income category rename: ${JSON.stringify(renamed)}`);
+    }
+    console.log('[ok] category rename: the expense namesake keeps its limit, the auto-rule follows');
+
     // ── SHIFT DAYS ── a save writes only the days this tab changed, so a day
     // another device set after this tab loaded survives (it used to be
     // dropped with the whole `data` map).

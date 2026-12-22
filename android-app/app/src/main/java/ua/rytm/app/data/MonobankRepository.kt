@@ -162,7 +162,9 @@ class MonobankRepository(
             .getOrNull().orEmpty()
         val bankBalances = bankAccounts.associate { it.id to it.balance }
         val knownIds = MonobankMerge.knownIds(db.transactionDao().getAllMonobankIds())
-        val rules = db.autoRuleDao().getAllOnce()
+        // A rule may still name a category that was deleted since.
+        val known = db.categoryDao().getAllOnce().mapTo(HashSet()) { it.type to it.name }
+        val rules = db.autoRuleDao().getAllOnce().filter { (it.type.uppercase() to it.category) in known }
         val currencies = db.walletDao().getAllOnce().associate { it.id to it.currency }
         val fetched = mutableListOf<MonobankMerge.Row>()
         // Pending card payments: already in the bank's balance, not yet final, so not saved.
