@@ -20,6 +20,16 @@ internal fun nextRecurringDate(date: LocalDate, frequency: String, anchorDay: In
     }
 }
 
+/** The occurrence before [date], the inverse of [nextRecurringDate]. */
+internal fun previousRecurringDate(date: LocalDate, frequency: String, anchorDay: Int?): LocalDate = when (frequency) {
+    "daily" -> date.minusDays(1)
+    "weekly" -> date.minusWeeks(1)
+    else -> {
+        val month = YearMonth.from(date).minusMonths(1)
+        month.atDay(minOf(anchorDay?.takeIf { it in 1..31 } ?: date.dayOfMonth, month.lengthOfMonth()))
+    }
+}
+
 /**
  * A start date the user picks in the past moves to its first occurrence from
  * [today] on. Otherwise the app would add every missed one at once (four

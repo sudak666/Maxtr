@@ -166,19 +166,48 @@ class FinanceRepository(private val db: RytmDatabase) {
     // moving AppState.subcategories[subKey(type,oldName)]/
     // AppState.budgets[oldName]/every AppState.recurring entry of this
     // type+name/AppState.categoryIcons[oldName] to the new key.
-    suspend fun renameCategory(id: String, type: TxType, newName: String) {
+    //
+    // Limits belong to expense categories only, and an icon is shared by both
+    // types' category of that name («Інше» is in both preset sets), so neither
+    // may follow a rename of the other type's namesake. A leftover limit or
+    // subcategory under the new name (no such category exists) is replaced.
+    suspend fun renameCategory(id: String, type: TxType, newName: String): CategoryChange = db.withTransaction {
         require(newName.isNotBlank() && newName.length <= 120) { "Category name must contain 1..120 characters" }
         val old = db.categoryDao().getById(id)
         db.categoryDao().insert(CategoryEntity(id = id, type = type.name, name = newName))
-        if (old != null && old.name != newName) {
-            db.subcategoryDao().renameCategoryName(type.name, old.name, newName)
+        if (old == null || old.name == newName) return@withTransaction CategoryChange()
+        db.subcategoryDao().deleteAllForCategory(type.name, newName)
+        db.subcategoryDao().renameCategoryName(type.name, old.name, newName)
+        if (type == TxType.EXPENSE) {
+            deleteLimits(newName)
             db.budgetDao().renameCategory(old.name, newName)
             db.budgetDao().renameSubLimits(old.name + SUB_BUDGET_SEPARATOR, newName + SUB_BUDGET_SEPARATOR)
-            db.recurringDao().renameCategory(type.name, old.name, newName)
-            db.categoryIconDao().renameCategory(old.name, newName)
-            db.transactionDao().renameCategory(type.name, old.name, newName)
         }
+        val categories = db.categoryDao().getAllOnce()
+        val icons = db.categoryIconDao().getAllOnce().associate { it.categoryName to it.iconName }
+        val namesakeHasIcon = newName in icons && categories.any { it.id != id && it.name == newName }
+        icons[old.name]?.let { icon -> if (!namesakeHasIcon) db.categoryIconDao().insert(CategoryIconEntity(newName, icon)) }
+        if (categories.none { it.name == old.name }) db.categoryIconDao().deleteForCategory(old.name)
+        val recurring = db.recurringDao().renameCategory(type.name, old.name, newName)
+        val rules = db.autoRuleDao().renameCategory(type.name, old.name, newName)
+        val moved = db.transactionDao().idsInCategory(type.name, old.name)
+        db.transactionDao().renameCategory(type.name, old.name, newName)
+        CategoryChange(newName, moved, budgets = type == TxType.EXPENSE, recurring = recurring > 0, autoRules = rules > 0)
     }
+
+    private suspend fun deleteLimits(category: String) {
+        db.budgetDao().deleteByCategory(category)
+        db.budgetDao().deleteSubLimits(category + SUB_BUDGET_SEPARATOR)
+    }
+
+    /** What a category edit touched besides the category lists, so that only this is written to the cloud. */
+    data class CategoryChange(
+        val newName: String? = null,
+        val transactionIds: List<String> = emptyList(),
+        val budgets: Boolean = false,
+        val recurring: Boolean = false,
+        val autoRules: Boolean = false,
+    )
 
     // Cascades the delete into subcategories, budgets AND categoryIcons —
     // mirrors js/settings-managers.js's deleteCategory() cascade (see
@@ -188,15 +217,14 @@ class FinanceRepository(private val db: RytmDatabase) {
     // budgets/subcategories/categoryIcons, never AppState.recurring (only
     // renameCategory() reaches that far — see RecurringEntities.kt's own
     // doc comment for the same distinction already made there).
-    suspend fun deleteCategory(id: String) {
-        val category = db.categoryDao().getById(id)
+    suspend fun deleteCategory(id: String): CategoryChange = db.withTransaction {
+        val category = db.categoryDao().getById(id) ?: return@withTransaction CategoryChange()
         db.categoryDao().deleteById(id)
-        if (category != null) {
-            db.subcategoryDao().deleteAllForCategory(category.type, category.name)
-            db.budgetDao().deleteByCategory(category.name)
-            db.budgetDao().deleteSubLimits(category.name + SUB_BUDGET_SEPARATOR)
-            db.categoryIconDao().deleteForCategory(category.name)
-        }
+        db.subcategoryDao().deleteAllForCategory(category.type, category.name)
+        val isExpense = category.type == TxType.EXPENSE.name
+        if (isExpense) deleteLimits(category.name)
+        if (db.categoryDao().getAllOnce().none { it.name == category.name }) db.categoryIconDao().deleteForCategory(category.name)
+        CategoryChange(budgets = isExpense)
     }
 
     /** Mirrors addSubcategory()'s duplicate-name guard in js/settings-managers.js. Returns false if the name already exists under that category. */
@@ -537,26 +565,42 @@ class FinanceRepository(private val db: RytmDatabase) {
     // write in this app — Android has no continuous Firestore push yet (step 19's
     // disclosed scope), so newly materialized transactions stay local until the
     // remote catches up some other way.
-    /** Returns the materialized transactions; the caller must push them (and the advanced recurring dates) to Firestore. */
-    suspend fun processRecurring(): List<TransactionEntity> = runRecurring().created
+    //
+    // Two steps, so an occurrence another device already saved, edited or
+    // deleted is never written over (audit 2026-12-22, SYN-3): [planRecurring]
+    // changes nothing; the caller creates the missing docs in the cloud
+    // (TransactionsSyncRepository.createMissingOccurrences) and passes what it
+    // confirmed to [applyRecurring].
+    /** [created]: due occurrences this device doesn't have. [advances]: the dates that move once they are saved. */
+    class RecurringRun(val created: List<TransactionEntity>, val advances: List<RecurringAdvance>)
 
-    /** [RecurringRun.advanced]: a due date was skipped for a charge already recorded, so the schedule changed with nothing new to save. */
-    class RecurringRun(val created: List<TransactionEntity>, val advanced: Boolean)
+    /** [hasNew]: some of the dates passed are in [RecurringRun.created], so it waits for the cloud. */
+    data class RecurringAdvance(val id: String, val from: String, val to: String, val hasNew: Boolean)
 
-    suspend fun runRecurring(): RecurringRun {
+    /**
+     * Stores [saved], the occurrences the cloud confirmed, and moves the dates.
+     * Null = the cloud could not be asked (offline): payments with something new
+     * keep their date and are tried again on the next sync. True if a date moved.
+     */
+    suspend fun applyRecurring(run: RecurringRun, saved: List<TransactionEntity>?): Boolean = db.withTransaction {
+        if (!saved.isNullOrEmpty()) db.transactionDao().insertAll(saved)
+        run.advances.filter { saved != null || !it.hasNew }.map { db.recurringDao().advance(it.id, it.from, it.to) }.sum() > 0
+    }
+
+    suspend fun planRecurring(): RecurringRun {
         val recurringList = db.recurringDao().getAllOnce()
-        if (recurringList.isEmpty()) return RecurringRun(emptyList(), false)
+        if (recurringList.isEmpty()) return RecurringRun(emptyList(), emptyList())
         val walletCurrency = db.walletDao().getAllOnce().associate { it.id to it.currency }
         val todayStr = java.time.LocalDate.now().toString()
         val newTx = mutableListOf<TransactionEntity>()
-        val updated = mutableListOf<RecurringEntity>()
+        val advances = mutableListOf<RecurringAdvance>()
         var added = 0
         // A charge already saved from the bank push stands for its occurrence
         // (RecurringBankMatch): the date is skipped, not recorded twice.
         val allTx = db.transactionDao().getAllOnce()
         val recorded = allTx.map { it.toMatchEntry() }
+        val present = allTx.mapTo(HashSet()) { it.id }
         val taken = mutableSetOf<String>()
-        var advanced = false
         // An expected income (ExpectedIncome) is never recorded here: its date
         // only moves past occurrences whose window has closed.
         val today = java.time.LocalDate.now()
@@ -570,12 +614,18 @@ class FinanceRepository(private val db: RytmDatabase) {
             if (!r.active || r.amount <= 0) return@forEach
             if (ExpectedIncome.isExpected(r.type, r.frequency)) {
                 val keep = expected[r.id]?.keep?.toString() ?: return@forEach
-                if (keep != r.nextDate) { updated += r.copy(nextDate = keep); advanced = true }
+                if (keep != r.nextDate) advances += RecurringAdvance(r.id, r.nextDate, keep, hasNew = false)
                 return@forEach
             }
             var nextDate = r.nextDate
             var guard = 0
+            var hasNew = false
             while (nextDate <= todayStr && guard < 24) {
+                if (recurringOccurrenceId(r.id, nextDate) in present) {
+                    nextDate = nextRecurringDate(java.time.LocalDate.parse(nextDate), r.frequency, r.anchorDay).toString()
+                    guard++
+                    continue
+                }
                 val already = RecurringBankMatch.recordedChargeFor(
                     recorded, taken, r.frequency, r.type, r.walletId, r.amount, nextDate,
                     r.category.ifBlank { BuiltinCategories.OTHER }, r.comment,
@@ -583,7 +633,6 @@ class FinanceRepository(private val db: RytmDatabase) {
                 if (already != null) {
                     taken += already.id
                     nextDate = nextRecurringDate(java.time.LocalDate.parse(nextDate), r.frequency, r.anchorDay).toString()
-                    advanced = true
                     guard++
                     continue
                 }
@@ -608,14 +657,13 @@ class FinanceRepository(private val db: RytmDatabase) {
                     createdAt = System.currentTimeMillis() + added,
                 )
                 nextDate = nextRecurringDate(java.time.LocalDate.parse(nextDate), r.frequency, r.anchorDay).toString()
+                hasNew = true
                 added++
                 guard++
             }
-            if (guard > 0) updated += r.copy(nextDate = nextDate)
+            if (guard > 0) advances += RecurringAdvance(r.id, r.nextDate, nextDate, hasNew)
         }
-        if (added > 0) db.transactionDao().insertAll(newTx)
-        if (added > 0 || advanced) updated.forEach { db.recurringDao().update(it) }
-        return RecurringRun(newTx, advanced)
+        return RecurringRun(newTx, advances)
     }
 }
 
@@ -634,3 +682,16 @@ internal fun TransactionEntity.toExpectedEntry(): ExpectedIncome.Entry? {
 
 /** Shared with js/color-picker.js's processRecurring() — keep the format identical. */
 internal fun recurringOccurrenceId(recurringId: String, date: String): String = "rec_${recurringId}_$date"
+
+/**
+ * An occurrence missing from the cloud although the cloud's schedule is already
+ * past its date: another device recorded it and the user deleted it there.
+ * [recurring] is the finance doc's `recurring` array.
+ */
+internal fun occurrenceSettledRemotely(tx: TransactionEntity, recurring: Any?): Boolean {
+    val nextDate = (recurring as? List<*>)?.firstNotNullOfOrNull { item ->
+        val map = item as? Map<*, *>
+        (map?.get("nextDate") as? String)?.takeIf { recurringOccurrenceId("${map["id"]}", tx.date) == tx.id }
+    }
+    return nextDate != null && nextDate > tx.date
+}

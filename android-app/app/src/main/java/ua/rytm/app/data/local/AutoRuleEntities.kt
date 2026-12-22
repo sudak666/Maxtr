@@ -19,6 +19,9 @@ interface AutoRuleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsert(rule: AutoRuleEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(rules: List<AutoRuleEntity>)
     @Query("DELETE FROM auto_rules WHERE id = :id") suspend fun deleteById(id: String)
+    // Rules hold the PWA's lowercase type or TxType.name, depending on who wrote them.
+    @Query("UPDATE auto_rules SET category = :newName WHERE UPPER(type) = :type AND category = :oldName")
+    suspend fun renameCategory(type: String, oldName: String, newName: String): Int
     @Query("DELETE FROM auto_rules") suspend fun clearAll()
     @Transaction suspend fun replaceAll(rules: List<AutoRuleEntity>) { clearAll(); insertAll(rules) }
 }

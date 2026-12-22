@@ -150,24 +150,36 @@ class CategoriesSyncRepository(private val db: RytmDatabase, private val firesto
         financeDocRef(uid, profileId).setFields(mapOf("categoryIcons" to remote, "updatedAt" to System.currentTimeMillis())).enqueue()
     }
 
-    suspend fun saveAllCategorySnapshots(uid: String, profileId: String = DEFAULT_PROFILE_ID) = saveMutex.withLock {
+    /**
+     * A rename or delete: the category lists plus only what [change] touched.
+     * It used to write every transaction of the profile whole from Room, so a
+     * phone that was offline undid another device's edits and brought back
+     * operations deleted there (audit 2026-12-22, SYN-1), while the renamed
+     * limits and recurring payments never reached the cloud at all (SYN-2).
+     */
+    suspend fun saveCategoryChange(uid: String, profileId: String, change: FinanceRepository.CategoryChange) = saveMutex.withLock {
         val categories = db.categoryDao().getAllOnce()
         val subcategories = db.subcategoryDao().getAllOnce()
         val icons = db.categoryIconDao().getAllOnce()
-        financeDocRef(uid, profileId).setFields(mapOf(
-                "categories" to mapOf(
-                    "income" to categories.filter { it.type == "INCOME" }.map { it.name },
-                    "expense" to categories.filter { it.type == "EXPENSE" }.map { it.name },
-                ),
-                "subcategories" to subcategories.groupBy({ "${it.categoryType.lowercase()}:${it.categoryName}" }, { it.name }),
-                "categoryIcons" to icons.associate { it.categoryName to it.iconName },
-                "updatedAt" to System.currentTimeMillis(),
-            )).enqueue()
+        financeDocRef(uid, profileId).setFields(buildMap {
+            put("categories", mapOf(
+                "income" to categories.filter { it.type == "INCOME" }.map { it.name },
+                "expense" to categories.filter { it.type == "EXPENSE" }.map { it.name },
+            ))
+            put("subcategories", subcategories.groupBy({ "${it.categoryType.lowercase()}:${it.categoryName}" }, { it.name }))
+            put("categoryIcons", icons.associate { it.categoryName to it.iconName })
+            if (change.budgets) put("budgets", db.budgetDao().getAllOnce().associate { it.category to it.amount })
+            if (change.recurring) put("recurring", db.recurringDao().getAllOnce().map { it.toRemoteMap() })
+            if (change.autoRules) put("autoRules", db.autoRuleDao().getAllOnce().map { it.toRemoteMap() })
+            put("updatedAt", System.currentTimeMillis())
+        }).enqueue()
+        val newName = change.newName ?: return@withLock
         val txCollection = financeDocRef(uid, profileId).collection("transactions")
-        db.transactionDao().getAllOnce().chunked(450).forEach { chunk ->
-            val batch = firestore.batch()
-            chunk.forEach { tx -> batch.set(txCollection.document(tx.id), tx.toRemoteMap()) }
-            batch.commit().enqueue()
+        // One update per doc, not a batch: a batch fails as a whole when one of
+        // its operations was meanwhile deleted on another device.
+        change.transactionIds.forEach { id ->
+            txCollection.document(id).update(mapOf("category" to newName, "updatedAt" to System.currentTimeMillis()))
+                .enqueueUnlessDeleted()
         }
     }
 }

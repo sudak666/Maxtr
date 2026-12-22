@@ -2,7 +2,9 @@ package ua.rytm.app.data
 
 import com.google.firebase.firestore.FirebaseFirestore
 import androidx.room.withTransaction
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import ua.rytm.app.data.local.RytmDatabase
 import ua.rytm.app.data.local.TransactionEntity
 
@@ -74,14 +76,46 @@ class TransactionsSyncRepository(private val db: RytmDatabase, private val fires
         txCollectionRef(uid, profileId).document(id).delete().enqueue()
     }
 
-    suspend fun saveTransactions(uid: String, profileId: String, transactions: List<TransactionEntity>) {
-        transactions.chunked(450).forEach { chunk ->
-            val batch = firestore.batch()
-            chunk.forEach { tx -> batch.set(txCollectionRef(uid, profileId).document(tx.id), tx.toRemoteMap()) }
-            batch.commit().enqueue()
+    /**
+     * Creates the [planned] recurring occurrences the cloud doesn't have yet and
+     * returns what now stands there: another device's version (maybe edited)
+     * when it was first, nothing for one the user deleted there. Null when the
+     * server can't be asked. A plain `set()` queued offline wrote the planned
+     * amount over an edit made meanwhile (audit 2026-12-22, SYN-3); the PWA's
+     * createMissingTransactions() works the same way.
+     */
+    suspend fun createMissingOccurrences(uid: String, profileId: String, planned: List<TransactionEntity>): List<TransactionEntity>? {
+        if (planned.isEmpty()) return emptyList()
+        val col = txCollectionRef(uid, profileId)
+        val finance = checkNotNull(col.parent)
+        return try {
+            withTimeoutOrNull(SERVER_WAIT_MS) {
+                planned.chunked(100).flatMap { chunk ->
+                    firestore.runTransaction { t ->
+                        val recurring = t.get(finance).get("recurring")
+                        val docs = chunk.map { t.get(col.document(it.id)) }
+                        chunk.mapIndexedNotNull { i, tx ->
+                            when {
+                                docs[i].exists() -> docs[i].data?.let(::parseRemoteTransaction)
+                                occurrenceSettledRemotely(tx, recurring) -> null
+                                else -> tx.also { t.set(docs[i].reference, it.toRemoteMap()) }
+                            }
+                        }
+                    }.await()
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("RytmSync", "Recurring occurrences not confirmed", e)
+            null
         }
     }
+
 }
+
+/** Offline the transaction retries for long; the sync that waits for it holds [LocalWriteLock]. */
+private const val SERVER_WAIT_MS = 8_000L
 
 internal fun TransactionEntity.toRemoteMap(): Map<String, Any?> = mapOf(
     "id" to id,

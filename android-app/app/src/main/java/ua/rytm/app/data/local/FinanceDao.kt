@@ -71,6 +71,9 @@ interface TransactionDao {
     @Query("DELETE FROM transactions")
     suspend fun clearAll()
 
+    @Query("SELECT id FROM transactions WHERE type = :type AND category = :category")
+    suspend fun idsInCategory(type: String, category: String): List<String>
+
     @Query("UPDATE transactions SET category = :newName WHERE type = :type AND category = :oldName")
     suspend fun renameCategory(type: String, oldName: String, newName: String)
 

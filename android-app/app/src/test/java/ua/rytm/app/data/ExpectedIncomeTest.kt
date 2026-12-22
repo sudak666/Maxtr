@@ -64,6 +64,28 @@ class ExpectedIncomeTest {
         assertEquals(d("2026-12-30"), out.getValue("rest").date)
     }
 
+    // Audit 2026-12-22, MON-1: from the 25th the advance's stored date is already
+    // next month, and its payment used to pass for the one due on the 30th.
+    @Test fun aSettledAdvanceDoesNotPassForTheNextPayment() {
+        val plans = listOf(plan("rest", 10_000.0, "2026-12-30"), plan("advance", 10_000.0, "2027-01-15"))
+        val paid = listOf(income("t1", 10_000.0, "2026-12-15"))
+        for (day in listOf("2026-12-25", "2026-12-29", "2027-01-02")) {
+            val out = ExpectedIncome.statuses(plans, paid, d(day))
+            assertEquals(day, d("2026-12-30"), out.getValue("rest").date)
+            assertEquals(day, d("2027-01-15"), out.getValue("advance").date)
+            // The settled advance is not reported as a payment from the stored date on.
+            assertTrue(day, out.getValue("advance").received.isEmpty())
+        }
+        val both = ExpectedIncome.statuses(plans, paid + income("t2", 10_000.0, "2026-12-29"), d("2026-12-29"))
+        assertEquals(d("2027-01-30"), both.getValue("rest").date)
+    }
+
+    @Test fun aSettledWeeklyPaymentDoesNotCoverAMonthlyOne() {
+        val plans = listOf(plan("month", 5_000.0, "2026-12-30"), plan("week", 5_000.0, "2026-12-25", frequency = "weekly"))
+        val paid = listOf(income("w1", 5_000.0, "2026-12-11"), income("w2", 5_000.0, "2026-12-18"))
+        assertEquals(d("2026-12-30"), ExpectedIncome.statuses(plans, paid, d("2026-12-22")).getValue("month").date)
+    }
+
     @Test fun anotherCategoryCountsOnlyWhenTheAmountIsClose() {
         val p = listOf(plan("pay", 30_000.0, "2026-12-10"))
         val sale = ExpectedIncome.statuses(p, listOf(income("t1", 26_000.0, "2026-12-10", category = "Продаж")), d("2026-12-11")).getValue("pay")

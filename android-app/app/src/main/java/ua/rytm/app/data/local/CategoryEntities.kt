@@ -160,9 +160,6 @@ interface CategoryIconDao {
     // Mirrors js/settings-managers.js's renameCategory()/deleteCategory()
     // moving/dropping AppState.categoryIcons[name] — see
     // FinanceRepository.renameCategory()/deleteCategory() for the callers.
-    @Query("UPDATE category_icons SET categoryName = :newName WHERE categoryName = :oldName")
-    suspend fun renameCategory(oldName: String, newName: String)
-
     @Query("DELETE FROM category_icons WHERE categoryName = :categoryName")
     suspend fun deleteForCategory(categoryName: String)
 }

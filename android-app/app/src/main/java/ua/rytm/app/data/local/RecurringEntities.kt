@@ -86,5 +86,9 @@ interface RecurringDao {
     // NOT cascade into recurring (only budgets/subcategories/categoryIcons), so
     // there's no matching delete-cascade query here — see FinanceRepository.deleteCategory().
     @Query("UPDATE recurring SET category = :newName WHERE type = :type AND category = :oldName")
-    suspend fun renameCategory(type: String, oldName: String, newName: String)
+    suspend fun renameCategory(type: String, oldName: String, newName: String): Int
+
+    /** Moves only the date, and only from the one it was computed from: an edit made meanwhile stays. */
+    @Query("UPDATE recurring SET nextDate = :next WHERE id = :id AND nextDate = :from")
+    suspend fun advance(id: String, from: String, next: String): Int
 }

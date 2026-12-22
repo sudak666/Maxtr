@@ -1,5 +1,6 @@
 package ua.rytm.app.data
 
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
@@ -129,16 +130,24 @@ class ProfileSyncCoordinator(private val app: RytmApplication) {
         }
         if (SyncDomain.TRANSACTIONS in domains) app.transactionsSyncRepository.syncTransactionsOnSignIn(uid, profileId)
         if (SyncDomain.DEBT in domains) app.debtSyncRepository.syncDebtsOnSignIn(uid, profileId)
+        // What follows writes to the profile on its own. A viewer's phone must
+        // not: the rules reject it and Room kept entries nobody else has (SYN-4).
+        val signedIn = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        if (!app.profilesRepository.canEditProfile(signedIn, uid, profileId)) return
         if (SyncDomain.FINANCE in domains || SyncDomain.TRANSACTIONS in domains) {
             // Materialized payments must reach Firestore together with the advanced
             // nextDate — local-only, the next sync restored the old date from the
             // cloud and the same payment was created again (5× seen live).
-            val run = app.financeRepository.runRecurring()
-            if (run.created.isNotEmpty()) app.transactionsSyncRepository.saveTransactions(uid, profileId, run.created)
-            if (run.created.isNotEmpty() || run.advanced) app.recurringSyncRepository.saveRecurringSnapshot(uid, profileId)
+            val run = app.financeRepository.planRecurring()
+            val saved = app.transactionsSyncRepository.createMissingOccurrences(uid, profileId, run.created)
+            // The server's answer takes a moment: the user may have switched
+            // profiles meanwhile, and Room is the other profile's by now.
+            val store = app.activeProfileStore
+            if (store.getActiveProfileId(signedIn) != profileId || (store.getActiveProfileOwnerUid(signedIn) ?: signedIn) != uid) return
+            if (app.financeRepository.applyRecurring(run, saved)) app.recurringSyncRepository.saveRecurringSnapshot(uid, profileId)
         }
         // Same "run the day-by-day catch-up once per cold sync" treatment as
-        // processRecurring() above — the PWA re-checks on every visibility
+        // planRecurring() above — the PWA re-checks on every visibility
         // change + a 5-minute interval (js/app-init.js), which this app has
         // no equivalent long-lived-tab lifecycle for; once per sign-in/
         // profile-switch is the honest Android analog, not a silent gap.
